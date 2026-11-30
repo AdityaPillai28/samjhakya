@@ -4,6 +4,9 @@
   "private": true,
   "description": "SamjhaKya — voice-first discharge teach-back for cardiac patients' caregivers",
   "type": "module",
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "dev": "concurrently -k \"npm:dev:server\" \"npm:dev:web\"",
     "dev:web": "vite",

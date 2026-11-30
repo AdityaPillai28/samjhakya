@@ -1,0 +1,26 @@
+# Render Blueprint for 1-click free-tier deployment (https://render.com/docs/blueprint-spec)
+services:
+  - type: web
+    name: samjhakya
+    runtime: node
+    plan: free
+    buildCommand: npm ci --include=dev && npm run build
+    startCommand: npm start
+    healthCheckPath: /api/health
+    envVars:
+      - key: NODE_VERSION
+        value: "20"
+      - key: DATA_DIR
+        value: /tmp/samjhakya-data
+      - key: NURSE_PIN
+        value: "1234"
+      - key: LLM_BASE_URL
+        value: https://api.groq.com/openai/v1
+      - key: LLM_MODEL
+        value: llama-3.3-70b-versatile
+      - key: LLM_API_KEY
+        sync: false
+      - key: SPEECH_PROVIDER
+        value: auto
+      - key: SARVAM_API_KEY
+        sync: false

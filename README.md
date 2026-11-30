@@ -38,6 +38,17 @@ npm test           # Vitest: rule grader, AI-reply parsing, session engine, demo
 npm run build && npm start   # production build served on :3000
 ```
 
+### Free-tier cloud deployment (HTTPS out of the box for Chrome mic)
+
+All major free tiers provide automatic HTTPS (required for Chrome microphone access on phones & desktops) and require **zero API keys** to boot:
+
+- **Render (Free Web Service via [render.yaml](render.yaml)):**
+  - Connect your GitHub repo on Render as a Blueprint (or Web Service: Build `npm ci --include=dev && npm run build`, Start `npm start`, Health check `/api/health`).
+  - Uses `DATA_DIR=/tmp/samjhakya-data`; on free-tier sleep/redeploy the store automatically re-seeds the 8 sample patients.
+- **Koyeb / Railway / Fly.io / Hugging Face Spaces (Docker):**
+  - Deploy straight from `Dockerfile` — the server binds `0.0.0.0:$PORT` automatically and the Docker `HEALTHCHECK` probes `http://127.0.0.1:${PORT:-3000}/api/health`.
+  - Optionally add `LLM_API_KEY`, `SARVAM_API_KEY`, or `TWILIO_*` in the host's Environment Variables panel.
+
 ## Demo (works without a microphone)
 
 The family screens hide a **Nurse** button (PIN `1234`, set with `NURSE_PIN`). Its menu has **Demo scenario A / B / C**: scripted transcripts are fed into the *same* engine — same grading, same speech, same alerts — and shown as the live transcript with a "Demo mode" label. It is not a typing box and families never see it.

@@ -138,7 +138,7 @@ export default function NurseDashboard() {
     a.href = url;
     a.download = 'samjhakya-ward-validation.csv';
     a.click();
-    URL.revokeObjectURL(url);
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
   };
 
   return (

@@ -147,9 +147,14 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       });
     try {
       es = new EventSource('/api/events');
+      es.onopen = () => setConnected(true);
       es.addEventListener('state', (ev) => {
         setConnected(true);
-        setState(JSON.parse((ev as MessageEvent).data));
+        try {
+          setState(JSON.parse((ev as MessageEvent).data));
+        } catch {
+          /* ignore malformed SSE frame */
+        }
       });
       es.onerror = () => setConnected(false);
     } catch {

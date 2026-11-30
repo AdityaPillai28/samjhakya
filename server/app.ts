@@ -347,6 +347,7 @@ export function createApp(store: Store) {
   });
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'not found' }));
+  app.get('/favicon.ico', (_req, res) => res.status(204).end());
 
   // ---------- static app + SPA fallback ----------
   if (DIST) {

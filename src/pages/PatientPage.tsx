@@ -29,7 +29,7 @@ function downloadCsv(filename: string, csv: string) {
   a.href = url;
   a.download = filename;
   a.click();
-  URL.revokeObjectURL(url);
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 export default function PatientPage() {

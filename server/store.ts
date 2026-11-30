@@ -1,5 +1,6 @@
 // In-memory store persisted to DATA_DIR/db.json, with change listeners for SSE.
 import fs from 'node:fs';
+import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
 import { buildInstructionFromDraft, type DraftInstructionInput } from '../src/shared/planBuilder';
@@ -56,18 +57,39 @@ export class Store {
     return seedState();
   }
 
+  private writeNow() {
+    try {
+      fs.mkdirSync(this.dataDir, { recursive: true });
+      const tmp = `${this.dbFile}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify(this.state, null, 1));
+      fs.renameSync(tmp, this.dbFile);
+    } catch (e) {
+      const fallbackDir = path.join(os.tmpdir(), 'samjhakya-data');
+      if (this.dataDir !== fallbackDir) {
+        console.warn(`[store] ${this.dataDir} not writable (${(e as Error).message}), falling back to ${fallbackDir}`);
+        this.dataDir = fallbackDir;
+        this.dbFile = path.join(fallbackDir, 'db.json');
+        this.writeNow();
+      } else {
+        console.warn('[store] save failed:', (e as Error).message);
+      }
+    }
+  }
+
   private save() {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
-      try {
-        fs.mkdirSync(this.dataDir, { recursive: true });
-        const tmp = `${this.dbFile}.tmp`;
-        fs.writeFileSync(tmp, JSON.stringify(this.state, null, 1));
-        fs.renameSync(tmp, this.dbFile);
-      } catch (e) {
-        console.warn('[store] save failed:', (e as Error).message);
-      }
+      this.saveTimer = null;
+      this.writeNow();
     }, 150);
+  }
+
+  flush() {
+    if (this.saveTimer) {
+      clearTimeout(this.saveTimer);
+      this.saveTimer = null;
+      this.writeNow();
+    }
   }
 
   get snapshot(): DbState {
