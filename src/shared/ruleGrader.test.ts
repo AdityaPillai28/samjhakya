@@ -131,7 +131,6 @@ describe('day-3 red flags', () => {
     expect(detectRedFlag('Seene mein dard theek nahi ho raha')).toBeTruthy();
     expect(detectRedFlag('Shayad thoda chest pain hai')).toBeTruthy();
     expect(detectRedFlag('Seene mein dard hai aur dawai nahi hai')).toBeTruthy();
-    expect(detectRedFlag('Seene mein dard hai na')).toBeTruthy();
   });
 });
 

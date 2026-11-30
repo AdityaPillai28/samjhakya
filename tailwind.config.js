@@ -4,14 +4,27 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        sans: ['"Noto Sans"', '"Noto Sans Devanagari"', '"Noto Sans Kannada"', 'system-ui', 'sans-serif'],
+        sans: ['"Plus Jakarta Sans"', '"Noto Sans Devanagari"', '"Noto Sans Kannada"', 'system-ui', 'sans-serif'],
+        display: ['"Outfit"', '"Plus Jakarta Sans"', '"Noto Sans Devanagari"', '"Noto Sans Kannada"', 'system-ui', 'sans-serif'],
       },
       colors: {
-        ink: '#0f172a',
-        brand: { 50: '#eef7f6', 100: '#d5ecea', 500: '#0f766e', 600: '#0d6560', 700: '#0b524e' },
+        ink: '#0F2942',
+        canvas: '#ECEFFA',
+        brand: {
+          50: '#F2F3FF',
+          100: '#E3E5FE',
+          200: '#C9CDFC',
+          500: '#5B57F5',
+          600: '#4844E2',
+          700: '#3834C2',
+        },
+      },
+      boxShadow: {
+        glass: '0 14px 40px -14px rgba(31, 41, 102, 0.14)',
+        soft: '0 6px 20px -6px rgba(31, 41, 102, 0.09)',
       },
       keyframes: {
-        ring: { '0%': { transform: 'scale(1)', opacity: '0.6' }, '100%': { transform: 'scale(1.7)', opacity: '0' } },
+        ring: { '0%': { transform: 'scale(1)', opacity: '0.55' }, '100%': { transform: 'scale(1.7)', opacity: '0' } },
         bar: { '0%,100%': { transform: 'scaleY(0.3)' }, '50%': { transform: 'scaleY(1)' } },
         slidein: { '0%': { transform: 'translateY(-12px)', opacity: '0' }, '100%': { transform: 'translateY(0)', opacity: '1' } },
         shake: { '0%,100%': { transform: 'translateX(0)' }, '25%': { transform: 'translateX(-6px)' }, '75%': { transform: 'translateX(6px)' } },

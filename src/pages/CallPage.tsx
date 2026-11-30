@@ -1,6 +1,7 @@
 // /call/:id — simulated day-3 home call (styled as a phone call), same engine with home questions.
 import { useEffect, useState } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { BrandMark, PhoneIcon, RepeatIcon } from '../components/Icons';
 import { MicButton } from '../components/MicButton';
 import { NurseMenu } from '../components/NurseMenu';
 import { Footer, Spinner } from '../components/common';
@@ -50,7 +51,15 @@ function DayThreeCall({ id, demo, auto }: { id: string; demo: ScenarioId | null;
     s.status === 'ready' ? 'Incoming call…' : s.status === 'running' ? timer : s.status === 'ended' ? 'Call ended' : 'Call failed';
 
   return (
-    <div className="min-h-full flex flex-col bg-gradient-to-b from-slate-900 via-slate-800 to-slate-900 text-white">
+    <div
+      className="min-h-full flex flex-col text-white"
+      style={{
+        backgroundImage:
+          "linear-gradient(180deg, rgba(4, 13, 30, 0.85) 0%, rgba(15, 23, 42, 0.9) 100%), url('/bg/bio-cell.jpg')",
+        backgroundSize: 'cover',
+        backgroundPosition: 'center',
+      }}
+    >
       <div className="flex items-center gap-2 px-4 pt-3">
         <span className="text-xs text-slate-400 mr-auto">Simulated day-3 call</span>
         {demo && <DemoBadge id={demo} />}
@@ -61,10 +70,10 @@ function DayThreeCall({ id, demo, auto }: { id: string; demo: ScenarioId | null;
 
       <main className="flex-1 flex flex-col items-center justify-between gap-6 px-4 py-6 text-center">
         <div className="flex flex-col items-center">
-          <div className="h-24 w-24 rounded-full bg-brand-500 grid place-items-center text-4xl font-black shadow-xl" aria-hidden>
-            स
+          <div className="h-20 w-20 rounded-full bg-white/15 backdrop-blur-md border border-white/25 grid place-items-center text-white shadow-xl" aria-hidden>
+            <BrandMark width={30} height={30} />
           </div>
-          <p className="mt-3 text-2xl font-bold">SamjhaKya · Hospital follow-up</p>
+          <p className="mt-3 font-display text-2xl font-bold">SamjhaKya · Hospital follow-up</p>
           <p className="text-slate-300">
             calling {s.patient.caregiver} about {s.patient.name}
           </p>
@@ -77,8 +86,9 @@ function DayThreeCall({ id, demo, auto }: { id: string; demo: ScenarioId | null;
           <div className="flex flex-col items-center gap-6 w-full">
             <p className="text-[28px] font-bold leading-snug max-w-2xl">{v.question || v.caption}</p>
             <MicButton state={v.mic} lang={lang} onClick={v.mic === 'listening' ? s.finishAnswer : undefined} />
-            <button className="rounded-xl border border-slate-500 px-6 min-h-[56px] text-lg font-semibold disabled:opacity-40" onClick={s.replay} disabled={v.phase !== 'LISTEN'}>
-              🔁 {UI_TEXT.replay[lang]}
+            <button className="inline-flex items-center gap-2 rounded-full border border-white/30 px-6 min-h-[52px] text-base font-semibold disabled:opacity-40" onClick={s.replay} disabled={v.phase !== 'LISTEN'}>
+              <RepeatIcon width={16} height={16} />
+              <span>{UI_TEXT.replay[lang]}</span>
             </button>
             <TranscriptBox text={v.transcript} lang={lang} dark />
           </div>
@@ -90,15 +100,15 @@ function DayThreeCall({ id, demo, auto }: { id: string; demo: ScenarioId | null;
         <div className="flex items-center gap-16">
           {s.status === 'ready' ? (
             <button
-              className="h-20 w-20 rounded-full bg-emerald-500 grid place-items-center text-3xl shadow-xl animate-pulse"
+              className="h-20 w-20 rounded-full bg-emerald-600 grid place-items-center text-white shadow-xl animate-pulse"
               onClick={() => void s.start()}
               aria-label="Answer call"
             >
-              📞
+              <PhoneIcon width={28} height={28} />
             </button>
           ) : null}
-          <button className="h-20 w-20 rounded-full bg-red-600 grid place-items-center text-3xl shadow-xl rotate-[135deg]" onClick={hangUp} aria-label="End call">
-            📞
+          <button className="h-20 w-20 rounded-full bg-rose-600 grid place-items-center text-white shadow-xl rotate-[135deg]" onClick={hangUp} aria-label="End call">
+            <PhoneIcon width={28} height={28} />
           </button>
         </div>
       </main>

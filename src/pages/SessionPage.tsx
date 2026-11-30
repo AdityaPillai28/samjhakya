@@ -1,6 +1,7 @@
 // /session/:id — full-screen family mode. No nav bar, no text inputs, no tap-to-answer.
 import { useState } from 'react';
 import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { RepeatIcon } from '../components/Icons';
 import { MicButton } from '../components/MicButton';
 import { NurseMenu } from '../components/NurseMenu';
 import { Footer, Spinner } from '../components/common';
@@ -49,67 +50,80 @@ function FamilySession({ id, kind, demo, auto }: { id: string; kind: SessionKind
   };
 
   return (
-    <div className="min-h-full flex flex-col bg-gradient-to-b from-brand-50 to-white">
-      <div className="flex items-center gap-3 px-4 pt-3">
-        <div className="mr-auto">
-          <p className="font-extrabold text-brand-700">SamjhaKya</p>
-          <p className="text-sm text-slate-600">
-            {s.patient.caregiver} ji · for {s.patient.name}
-          </p>
+    <div className="min-h-full flex flex-col">
+      <div className="max-w-3xl w-full mx-auto px-4 pt-4">
+        <div className="liquid-bar rounded-full flex items-center gap-3 px-4 py-2">
+          <div className="mr-auto flex items-center gap-3">
+            <img
+              src="/logo.jpg"
+              alt="SamjhaKya"
+              className="h-9 sm:h-10 w-auto object-contain mix-blend-multiply select-none"
+            />
+            <p className="text-xs text-slate-500 border-l border-slate-200 pl-3">
+              {s.patient.caregiver} ji · for {s.patient.name}
+            </p>
+          </div>
+          {demo && <DemoBadge id={demo} />}
+          {v && s.status === 'running' && v.total > 0 && (
+            <span className="rounded-full bg-slate-100 border border-slate-200 px-3 py-1 text-xs font-bold tabular-nums text-slate-800" aria-label="Progress">
+              {Math.min(v.index + 1, v.total)} of {v.total}
+            </span>
+          )}
+          <button className="text-xs font-semibold text-slate-700 border border-slate-200 rounded-full px-3 py-1.5 bg-white/80 hover:bg-white transition" onClick={() => setMenu(true)}>
+            Nurse
+          </button>
         </div>
-        {demo && <DemoBadge id={demo} />}
-        {v && s.status === 'running' && v.total > 0 && (
-          <span className="rounded-full bg-white border border-slate-200 px-3 py-1 font-bold text-slate-700" aria-label="Progress">
-            {Math.min(v.index + 1, v.total)} of {v.total}
-          </span>
-        )}
-        <button className="text-xs font-semibold text-slate-500 border border-slate-300 rounded-lg px-2.5 py-1.5 bg-white" onClick={() => setMenu(true)}>
-          Nurse
-        </button>
       </div>
 
       {s.voice?.fallback && (
-        <p className="mx-4 mt-2 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-sm px-3 py-2">
+        <p className="mx-auto max-w-2xl mt-3 rounded-2xl bg-white/85 backdrop-blur-md border border-white text-slate-800 text-sm px-4 py-2.5">
           No Kannada voice is installed on this device — questions are spoken in Hindi. Answers in Kannada are still understood.
         </p>
       )}
 
       <main className="flex-1 flex flex-col items-center justify-center gap-7 px-4 py-6 text-center">
         {s.status === 'ready' && (
-          <>
-            <p className="text-[28px] font-extrabold leading-tight">
-              {UI_TEXT.hello[s.patient.language]}, {s.patient.caregiver} ji
-            </p>
-            <p className="text-xl max-w-lg text-slate-700">{UI_TEXT.intro[s.patient.language]}</p>
+          <div className="card max-w-xl w-full p-8 flex flex-col items-center gap-6">
+            <div>
+              <p className="font-display text-[30px] font-bold tracking-tight text-slate-900 leading-tight">
+                {UI_TEXT.hello[s.patient.language]}, {s.patient.caregiver} ji
+              </p>
+              <p className="text-lg mt-2 text-slate-600">{UI_TEXT.intro[s.patient.language]}</p>
+            </div>
             <MicButton state="idle" lang={s.patient.language} onClick={() => void s.start()} />
-          </>
+          </div>
         )}
 
         {s.status === 'running' && v && (
-          <>
-            <p className="text-[28px] font-bold leading-snug max-w-2xl" aria-live="polite">
+          <div className="card max-w-2xl w-full p-7 sm:p-9 flex flex-col items-center gap-6">
+            <p className="font-display text-[28px] font-bold tracking-tight leading-snug text-slate-900" aria-live="polite">
               {v.question || v.caption}
             </p>
             {v.question && v.caption && v.caption !== v.question && v.mic === 'speaking' && (
-              <p className="text-lg text-slate-600 max-w-xl -mt-3">{v.caption}</p>
+              <p className="text-base text-slate-600 max-w-xl -mt-3">{v.caption}</p>
             )}
             <MicButton state={v.mic} lang={lang} onClick={v.mic === 'listening' ? s.finishAnswer : undefined} />
             <button
-              className="btn-secondary text-lg min-h-[56px] px-6"
+              className="btn-secondary text-base min-h-[48px] px-6"
               onClick={s.replay}
               disabled={v.phase !== 'LISTEN'}
               aria-label={UI_TEXT.replay[lang]}
             >
-              🔁 {UI_TEXT.replay[lang]}
+              <RepeatIcon width={16} height={16} />
+              <span>{UI_TEXT.replay[lang]}</span>
             </button>
             <TranscriptBox text={v.transcript} lang={lang} />
-          </>
+          </div>
         )}
 
-        {s.status === 'ended' && v && <EndSummary view={v} items={s.items ?? []} lang={lang} />}
+        {s.status === 'ended' && v && (
+          <div className="card max-w-2xl w-full p-7 sm:p-9 flex flex-col items-center">
+            <EndSummary view={v} items={s.items ?? []} lang={lang} />
+          </div>
+        )}
 
         {s.status === 'error' && (
-          <div className="max-w-md">
+          <div className="card max-w-md w-full p-7 flex flex-col items-center">
             <MicButton state="error" lang={lang} />
             <p className="mt-3 text-slate-700">{s.error}</p>
           </div>

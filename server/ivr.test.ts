@@ -40,7 +40,7 @@ describe('Twilio IVR Day-3 call state machine', () => {
     // Out-of-plan question -> logged and re-asked
     const oopXml = await ivr.handleGather(session.id, 'Kya papa chai pee sakte hain?', 'https://example.test');
     expect(oopXml).toContain('Yeh main nurse ko bata deta hoon.');
-    expect(store.snapshot.questions).toHaveLength(1);
+    expect(store.snapshot.questions.filter((q) => q.patient_id === 'ramesh')).toHaveLength(1);
 
     // Item 1 (clopidogrel) understood
     const q2Xml = await ivr.handleGather(
@@ -63,7 +63,7 @@ describe('Twilio IVR Day-3 call state machine', () => {
     expect(endXml).toContain('Bilkul sahi.');
     expect(endXml).toContain('<Hangup/>');
     expect(ivr.getCall(session.id)?.status).toBe('completed');
-    expect(store.snapshot.alerts).toHaveLength(0);
+    expect(store.snapshot.alerts.filter((a) => a.patient_id === 'ramesh')).toHaveLength(0);
     expect(store.snapshot.patients.find((p) => p.id === 'ramesh')?.active_session).toBeNull();
   });
 
@@ -79,8 +79,9 @@ describe('Twilio IVR Day-3 call state machine', () => {
     expect(rfXml).toContain('Abhi 108 par call kijiye.');
     expect(rfXml).toContain('<Hangup/>');
     expect(ivr.getCall(session.id)?.status).toBe('red_flag');
-    expect(store.snapshot.alerts).toHaveLength(1);
-    expect(store.snapshot.alerts[0].kind).toBe('red_flag');
+    const rameshAlerts = store.snapshot.alerts.filter((a) => a.patient_id === 'ramesh');
+    expect(rameshAlerts).toHaveLength(1);
+    expect(rameshAlerts[0].kind).toBe('red_flag');
     expect(store.snapshot.patients.find((p) => p.id === 'ramesh')?.status).toBe('alert');
   });
 

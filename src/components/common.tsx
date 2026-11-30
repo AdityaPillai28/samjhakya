@@ -5,27 +5,27 @@ import { useStore } from '../api';
 
 export function Footer({ dark = false }: { dark?: boolean }) {
   return (
-    <footer className={`py-3 px-4 text-center text-xs ${dark ? 'text-slate-300' : 'text-slate-500'}`}>
+    <footer className={`py-4 px-4 text-center text-xs ${dark ? 'text-slate-300' : 'text-slate-200/80'}`}>
       Sample data for demonstration, not medical advice.
     </footer>
   );
 }
 
-const STATUS: Record<PatientStatus, { label: string; icon: string; cls: string }> = {
-  alert: { label: 'ALERT', icon: '⚠', cls: 'bg-red-600 text-white border-red-700' },
-  in_progress: { label: 'In progress', icon: '◐', cls: 'bg-blue-50 text-blue-800 border-blue-300' },
-  not_started: { label: 'Not started', icon: '○', cls: 'bg-slate-100 text-slate-700 border-slate-300' },
-  all_clear: { label: 'All clear', icon: '✓', cls: 'bg-emerald-50 text-emerald-800 border-emerald-300' },
+const STATUS: Record<PatientStatus, { label: string; dot: string; cls: string }> = {
+  alert: { label: 'ALERT', dot: 'bg-white', cls: 'bg-rose-600 text-white border-rose-700' },
+  in_progress: { label: 'In progress', dot: 'bg-slate-700', cls: 'bg-slate-100 text-slate-800 border-slate-300/80' },
+  not_started: { label: 'Not started', dot: 'bg-slate-400', cls: 'bg-slate-50 text-slate-600 border-slate-200' },
+  all_clear: { label: 'All clear', dot: 'bg-white', cls: 'bg-slate-900 text-white border-slate-900' },
 };
 
 export function StatusPill({ status, big = false }: { status: PatientStatus; big?: boolean }) {
   const s = STATUS[status];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border font-bold ${s.cls} ${big ? 'px-4 py-1.5 text-base' : 'px-3 py-1 text-sm'}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border font-semibold tracking-tight ${s.cls} ${big ? 'px-4 py-1.5 text-sm' : 'px-3 py-1 text-xs'}`}
       aria-label={`Status: ${s.label}`}
     >
-      <span aria-hidden>{s.icon}</span>
+      <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} aria-hidden />
       {s.label}
     </span>
   );
@@ -33,18 +33,17 @@ export function StatusPill({ status, big = false }: { status: PatientStatus; big
 
 export const STATUS_ORDER: Record<PatientStatus, number> = { alert: 0, in_progress: 1, not_started: 2, all_clear: 3 };
 
-const VERDICT: Record<Verdict | 'none', { label: string; icon: string; cls: string }> = {
-  understood: { label: 'Understood', icon: '✓', cls: 'bg-emerald-50 text-emerald-800 border-emerald-300' },
-  partly: { label: 'Partly', icon: '◑', cls: 'bg-amber-50 text-amber-800 border-amber-300' },
-  wrong: { label: 'Wrong', icon: '✗', cls: 'bg-red-50 text-red-800 border-red-300' },
-  none: { label: 'Not asked', icon: '–', cls: 'bg-slate-50 text-slate-600 border-slate-300' },
+const VERDICT: Record<Verdict | 'none', { label: string; cls: string }> = {
+  understood: { label: 'Understood', cls: 'bg-slate-900 text-white border-slate-900' },
+  partly: { label: 'Partly', cls: 'bg-slate-200 text-slate-800 border-slate-300' },
+  wrong: { label: 'Wrong', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
+  none: { label: 'Not asked', cls: 'bg-slate-50 text-slate-500 border-slate-200' },
 };
 
 export function VerdictPill({ verdict }: { verdict: Verdict | null }) {
   const v = VERDICT[verdict ?? 'none'];
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-bold ${v.cls}`}>
-      <span aria-hidden>{v.icon}</span>
+    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${v.cls}`}>
       {v.label}
     </span>
   );
@@ -54,64 +53,55 @@ export function AiBadge() {
   const { aiGrader, speechProvider } = useStore();
   if (aiGrader === 'unknown') return null;
   const speechLabel =
-    speechProvider === 'sarvam'
-      ? 'Speech: Sarvam AI'
-      : speechProvider === 'bhashini'
-        ? 'Speech: Bhashini'
-        : 'Speech: Web Speech';
+    speechProvider === 'sarvam' ? 'Sarvam AI' : speechProvider === 'bhashini' ? 'Bhashini' : 'Web Speech';
+  const graderLabel = aiGrader === 'on' ? 'AI + Rule grader' : 'Rule grader';
   return (
-    <div className="flex flex-wrap items-center gap-2">
-      <span
-        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
-          speechProvider === 'sarvam' || speechProvider === 'bhashini'
-            ? 'bg-sky-50 border-sky-300 text-sky-900'
-            : 'bg-slate-100 border-slate-300 text-slate-700'
-        }`}
-        title="Set SARVAM_API_KEY or BHASHINI_* in .env for server Indian-language STT/TTS"
-      >
-        🎙 {speechLabel}
+    <span
+      className="hidden sm:inline-flex items-center gap-2 rounded-full bg-slate-100/90 border border-slate-200/80 px-3 py-1 text-xs font-medium text-slate-600"
+      title={
+        aiGrader === 'on'
+          ? 'AI grader active (stricter of rule + AI)'
+          : 'AI grader: key not set — using deterministic rule grader'
+      }
+    >
+      <span>{graderLabel}</span>
+      <span className="text-slate-300" aria-hidden>
+        |
       </span>
-      {aiGrader === 'on' ? (
-        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800 px-3 py-1 text-xs font-semibold">
-          <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden /> AI grader on (+ rule grader)
-        </span>
-      ) : (
-        <span
-          className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 px-3 py-1 text-xs font-semibold"
-          title="Set LLM_API_KEY in .env to enable the AI grader"
-        >
-          <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden /> AI grader: key not set — using rule grader
-        </span>
-      )}
-    </div>
+      <span>{speechLabel}</span>
+    </span>
   );
 }
 
 export function NurseShell({ children, right }: { children: ReactNode; right?: ReactNode }) {
   const { connected } = useStore();
   return (
-    <div className="min-h-full flex flex-col">
-      <header className="bg-white border-b border-slate-200 sticky top-0 z-20">
-        <div className="max-w-5xl mx-auto px-4 py-3 flex flex-wrap items-center gap-3">
-          <Link to="/nurse" className="flex items-center gap-2 mr-auto">
-            <span className="grid place-items-center h-9 w-9 rounded-xl bg-brand-500 text-white text-lg font-black" aria-hidden>
-              स
-            </span>
-            <span>
-              <span className="block font-extrabold text-lg leading-5">SamjhaKya</span>
-              <span className="block text-xs text-slate-500">Discharge teach-back · Nurse view</span>
+    <div className="min-h-full flex flex-col relative overflow-x-hidden">
+      <div className="max-w-6xl w-full mx-auto px-4 pt-4 sticky top-0 z-20">
+        <header className="liquid-bar rounded-2xl sm:rounded-full px-4 sm:px-5 py-2 flex flex-wrap items-center gap-3">
+          <Link to="/nurse" className="flex items-center gap-3 mr-auto">
+            <img
+              src="/logo.jpg"
+              alt="SamjhaKya"
+              className="h-10 sm:h-11 w-auto object-contain mix-blend-multiply select-none"
+            />
+            <span className="hidden md:inline text-xs font-medium text-slate-400 border-l border-slate-200 pl-3">
+              Cardiology Ward
             </span>
           </Link>
+
           <span
-            className={`h-2.5 w-2.5 rounded-full ${connected ? 'bg-emerald-500' : 'bg-slate-300'}`}
+            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 px-2"
             title={connected ? 'Live updates connected' : 'Connecting to live updates…'}
-            aria-label={connected ? 'Live' : 'Offline'}
-          />
+          >
+            <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-slate-800' : 'bg-slate-300'}`} />
+            {connected ? 'Live' : 'Syncing'}
+          </span>
           <AiBadge />
           {right}
-        </div>
-      </header>
-      <main className="flex-1 w-full max-w-5xl mx-auto px-4 py-5">{children}</main>
+        </header>
+      </div>
+      <main className="flex-1 w-full max-w-6xl mx-auto px-4 py-6">{children}</main>
       <Footer />
     </div>
   );
@@ -119,9 +109,9 @@ export function NurseShell({ children, right }: { children: ReactNode; right?: R
 
 export function Spinner({ label = 'Loading…' }: { label?: string }) {
   return (
-    <div className="flex items-center justify-center gap-3 py-16 text-slate-500" role="status">
-      <span className="h-5 w-5 rounded-full border-2 border-slate-300 border-t-brand-500 animate-spin" aria-hidden />
-      {label}
+    <div className="flex items-center justify-center gap-3 py-16 text-white" role="status">
+      <span className="h-5 w-5 rounded-full border-2 border-white/30 border-t-white animate-spin" aria-hidden />
+      <span className="font-medium text-sm">{label}</span>
     </div>
   );
 }

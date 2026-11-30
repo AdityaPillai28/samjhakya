@@ -1,15 +1,12 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import { Footer } from '../components/common';
 
-function InfoShell({ icon, title, children, back }: { icon: string; title: string; children: React.ReactNode; back?: string | null }) {
+function InfoShell({ title, children, back }: { title: string; children: React.ReactNode; back?: string | null }) {
   return (
-    <div className="min-h-full flex flex-col bg-slate-50">
+    <div className="min-h-full flex flex-col">
       <main className="flex-1 flex items-center justify-center p-4">
-        <div className="card max-w-lg w-full p-6">
-          <p className="text-5xl" aria-hidden>
-            {icon}
-          </p>
-          <h1 className="text-2xl font-extrabold mt-3">{title}</h1>
+        <div className="card max-w-lg w-full p-7">
+          <h1 className="font-display text-2xl font-bold text-slate-900">{title}</h1>
           <div className="mt-3 text-slate-700 space-y-3">{children}</div>
           <div className="flex flex-wrap gap-3 mt-6">
             {back && (
@@ -32,14 +29,14 @@ export function MicDeniedPage() {
   const [p] = useSearchParams();
   const code = p.get('code');
   return (
-    <InfoShell icon="🎙️" title="Microphone is blocked" back={p.get('back')}>
+    <InfoShell title="Microphone is blocked" back={p.get('back')}>
       <p>
         <b>Mic band hai.</b> SamjhaKya needs the microphone to hear the family’s answers.
         {code === 'audio-capture' && ' No microphone was found on this device.'}
       </p>
       <ol className="list-decimal ml-5 space-y-1">
         <li>
-          In Chrome, click the <b>🔒 / tune icon</b> at the left of the address bar.
+          In Chrome, click the <b>site info / tune icon</b> at the left of the address bar.
         </li>
         <li>
           Set <b>Microphone</b> to <b>Allow</b>.
@@ -58,7 +55,7 @@ export function MicDeniedPage() {
 export function UnsupportedPage() {
   const [p] = useSearchParams();
   return (
-    <InfoShell icon="🌐" title="Please use Google Chrome" back={p.get('back')}>
+    <InfoShell title="Please use Google Chrome" back={p.get('back')}>
       <p>
         This browser doesn’t support the speech features SamjhaKya needs (speech recognition in Hindi / Kannada / English and spoken replies).
       </p>
@@ -72,7 +69,7 @@ export function UnsupportedPage() {
 
 export function NotFoundPage() {
   return (
-    <InfoShell icon="🔎" title="Page not found">
+    <InfoShell title="Page not found">
       <p>That page doesn’t exist.</p>
     </InfoShell>
   );

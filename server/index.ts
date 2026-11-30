@@ -1,17 +1,367 @@
-// SamjhaKya server entry point.
-import { createApp } from './app';
-import { aiEnabled, checkModelOnStartup } from './aiGrader';
-import { ivrEnabled } from './ivr';
-import { activeSpeechProvider } from './speechProxy';
+// SamjhaKya server: serves the built React app (SPA fallback) + JSON API + SSE.
+import express from 'express';
+import path from 'node:path';
+import fs from 'node:fs';
+import { fileURLToPath } from 'node:url';
 import { Store } from './store';
+import { aiEnabled, checkModelOnStartup, gradeWithAi, suggestInstructionPlan } from './aiGrader';
+import { ivrEnabled, IvrManager, verifyTwilioSignature } from './ivr';
+import { activeSpeechProvider, synthesizeSpeech, transcribeSpeech } from './speechProxy';
+import { parseEhrPayload } from '../src/shared/ehrImport';
+import { gradeRule } from '../src/shared/ruleGrader';
+import { combineGrades } from '../src/shared/grade';
+import type { Lang, SessionKind, Verdict } from '../src/shared/types';
 
 const PORT = Number(process.env.PORT || 3000);
+const NURSE_PIN = process.env.NURSE_PIN || '1234';
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const DIST = [path.resolve(__dirname, '../dist'), path.resolve(process.cwd(), 'dist')].find((d) => fs.existsSync(d));
+
 const store = new Store();
-const { app } = createApp(store);
+const ivr = new IvrManager(store);
+const app = express();
+app.disable('x-powered-by');
+app.set('trust proxy', 1);
+app.use('/api/speech/stt', express.json({ limit: '6mb' }));
+app.use('/api/ehr', express.json({ limit: '2mb' }));
+app.use('/api/ivr', express.urlencoded({ extended: false }));
+app.use(express.json({ limit: '200kb' }));
+
+const isKind = (k: unknown): k is SessionKind => k === 'discharge' || k === 'day3';
+const isVerdict = (v: unknown): v is Verdict => v === 'understood' || v === 'partly' || v === 'wrong';
+const str = (v: unknown, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : '');
+const reqBaseUrl = (req: express.Request) => `${req.protocol}://${req.get('host') || `localhost:${PORT}`}`;
+
+// ---------- health / state ----------
+app.get('/api/health', (_req, res) => {
+  res.json({ ok: true, aiGrader: aiEnabled ? 'on' : 'off', speechProvider: activeSpeechProvider(), ivrEnabled });
+});
+
+app.get('/api/state', (_req, res) => {
+  res.json(store.snapshot);
+});
+
+// ---------- Server-Sent Events: whole state on every change (small dataset) ----------
+app.get('/api/events', (req, res) => {
+  res.set({
+    'content-type': 'text/event-stream',
+    'cache-control': 'no-cache, no-transform',
+    connection: 'keep-alive',
+    'x-accel-buffering': 'no',
+  });
+  res.flushHeaders();
+  const send = (s: unknown) => res.write(`event: state\ndata: ${JSON.stringify(s)}\n\n`);
+  send(store.snapshot);
+  const unsub = store.subscribe(send);
+  const ping = setInterval(() => res.write(': ping\n\n'), 20_000);
+  req.on('close', () => {
+    clearInterval(ping);
+    unsub();
+  });
+});
+
+// ---------- grading (rule + optional AI, stricter wins) ----------
+app.post('/api/grade', async (req, res) => {
+  const instructionId = str(req.body?.instructionId, 200);
+  const transcript = str(req.body?.transcript);
+  const lang = (['hi', 'kn', 'en'].includes(req.body?.lang) ? req.body.lang : 'hi') as Lang;
+  const item = store.snapshot.instructions.find((i) => i.id === instructionId);
+  if (!item) return res.status(404).json({ error: 'unknown instruction' });
+
+  const rule = gradeRule(item, transcript);
+  if (!aiEnabled) return res.json(combineGrades(rule, null, 'off'));
+  // Empty answer or a danger phrase is already "wrong" — no need to spend an AI call.
+  if (!transcript.trim() || rule.danger) return res.json(combineGrades(rule, null, 'on'));
+  const ai = await gradeWithAi(item, transcript, lang);
+  res.json(combineGrades(rule, ai, ai ? 'on' : 'unavailable'));
+});
+
+// ---------- writes ----------
+app.post('/api/patients/:id/session', (req, res) => {
+  const kind = req.body?.kind ?? null;
+  if (kind !== null && !isKind(kind)) return res.status(400).json({ error: 'bad kind' });
+  if (!store.setSession(req.params.id, kind)) return res.status(404).json({ error: 'unknown patient' });
+  res.json({ ok: true });
+});
+
+app.post('/api/attempts', (req, res) => {
+  const b = req.body ?? {};
+  if (!isKind(b.session_kind) || !isVerdict(b.verdict)) return res.status(400).json({ error: 'bad attempt' });
+  const rec = store.addAttempt({
+    patient_id: str(b.patient_id, 100),
+    instruction_id: str(b.instruction_id, 200),
+    session_kind: b.session_kind,
+    attempt_no: Number(b.attempt_no) || 1,
+    transcript: str(b.transcript),
+    verdict: b.verdict,
+    missing: Array.isArray(b.missing) ? b.missing.map((m: unknown) => str(m, 200)) : [],
+    grader_detail: str(b.grader_detail, 500),
+    demo: !!b.demo,
+  });
+  res.json(rec);
+});
+
+app.post('/api/alerts', (req, res) => {
+  const b = req.body ?? {};
+  const rec = store.addAlert({
+    patient_id: str(b.patient_id, 100),
+    instruction_id: b.instruction_id ? str(b.instruction_id, 200) : null,
+    kind: b.kind === 'red_flag' ? 'red_flag' : 'not_understood',
+    reason: str(b.reason, 300),
+    transcript: str(b.transcript),
+  });
+  console.log(`[alert] ${rec.patient_id}: ${rec.reason}`);
+  res.json(rec);
+});
+
+app.post('/api/alerts/:id/resolve', (req, res) => {
+  if (!store.resolveAlert(req.params.id)) return res.status(404).json({ error: 'unknown alert' });
+  res.json({ ok: true });
+});
+
+app.post('/api/questions', (req, res) => {
+  const b = req.body ?? {};
+  if (!isKind(b.session_kind)) return res.status(400).json({ error: 'bad kind' });
+  res.json(
+    store.addQuestion({
+      patient_id: str(b.patient_id, 100),
+      instruction_id: str(b.instruction_id, 200),
+      session_kind: b.session_kind,
+      transcript: str(b.transcript),
+    }),
+  );
+});
+
+app.post('/api/patients/:id/clear', (req, res) => {
+  store.clearPatientHistory(req.params.id);
+  res.json({ ok: true });
+});
+
+// ---------- nurse-authored patients, per-patient plans & EHR import ----------
+const isLang = (l: unknown): l is Lang => l === 'hi' || l === 'kn' || l === 'en';
+
+app.post('/api/patients', (req, res) => {
+  const b = req.body ?? {};
+  const name = str(b.name, 120).trim();
+  if (!name) return res.status(400).json({ error: 'patient name is required' });
+  const mode = b.planMode === 'blank' ? 'blank' : 'template';
+  const patient = store.addPatient(
+    {
+      name,
+      age: Number(b.age) > 0 && Number(b.age) < 130 ? Number(b.age) : 60,
+      condition: str(b.condition, 200).trim() || 'Post-discharge care',
+      caregiver: str(b.caregiver, 120).trim() || 'Family caregiver',
+      caregiver_relation: str(b.caregiver_relation, 60).trim() || 'family',
+      phone: str(b.phone, 40).trim() || '+91 90000 00000',
+      language: isLang(b.language) ? b.language : 'hi',
+      discharge_date: str(b.discharge_date, 20).trim() || new Date().toISOString().slice(0, 10),
+      ehr_mrn: b.ehr_mrn ? str(b.ehr_mrn, 60).trim() : undefined,
+    },
+    mode,
+  );
+  res.json(patient);
+});
+
+app.patch('/api/patients/:id', (req, res) => {
+  const b = req.body ?? {};
+  const patch: Record<string, unknown> = {};
+  if (typeof b.name === 'string' && b.name.trim()) patch.name = str(b.name, 120).trim();
+  if (Number(b.age) > 0 && Number(b.age) < 130) patch.age = Number(b.age);
+  if (typeof b.condition === 'string') patch.condition = str(b.condition, 200).trim();
+  if (typeof b.caregiver === 'string') patch.caregiver = str(b.caregiver, 120).trim();
+  if (typeof b.caregiver_relation === 'string') patch.caregiver_relation = str(b.caregiver_relation, 60).trim();
+  if (typeof b.phone === 'string') patch.phone = str(b.phone, 40).trim();
+  if (isLang(b.language)) patch.language = b.language;
+  if (typeof b.discharge_date === 'string') patch.discharge_date = str(b.discharge_date, 20).trim();
+  const updated = store.updatePatient(req.params.id, patch);
+  if (!updated) return res.status(404).json({ error: 'unknown patient' });
+  res.json(updated);
+});
+
+app.delete('/api/patients/:id', (req, res) => {
+  if (!store.deletePatient(req.params.id)) return res.status(404).json({ error: 'unknown patient' });
+  res.json({ ok: true });
+});
+
+app.post('/api/patients/:id/instructions', (req, res) => {
+  const b = req.body ?? {};
+  const text = str(b.text, 500).trim();
+  if (!text) return res.status(400).json({ error: 'instruction text is required' });
+  const created = store.addInstruction(req.params.id, {
+    text,
+    stage: b.stage === 'day3' ? 'day3' : 'discharge',
+    critical: typeof b.critical === 'boolean' ? b.critical : undefined,
+    simple_text: b.simple_text,
+    questions: b.questions,
+    key_elements: Array.isArray(b.key_elements) ? b.key_elements : undefined,
+    danger_phrases: Array.isArray(b.danger_phrases) ? b.danger_phrases : undefined,
+    source: 'nurse',
+  });
+  if (!created) return res.status(404).json({ error: 'unknown patient' });
+  res.json(created);
+});
+
+app.patch('/api/instructions/:id', (req, res) => {
+  const b = req.body ?? {};
+  const patch: Record<string, unknown> = {};
+  if (typeof b.text === 'string' && b.text.trim()) patch.text = str(b.text, 500).trim();
+  if (b.stage === 'discharge' || b.stage === 'day3') patch.stage = b.stage;
+  if (typeof b.critical === 'boolean') patch.critical = b.critical;
+  if (b.simple_text && typeof b.simple_text === 'object') patch.simple_text = b.simple_text;
+  if (b.questions && typeof b.questions === 'object') patch.questions = b.questions;
+  if (Array.isArray(b.key_elements)) patch.key_elements = b.key_elements;
+  if (Array.isArray(b.danger_phrases)) patch.danger_phrases = b.danger_phrases;
+  const updated = store.updateInstruction(req.params.id, patch);
+  if (!updated) return res.status(404).json({ error: 'unknown instruction' });
+  res.json(updated);
+});
+
+app.delete('/api/instructions/:id', (req, res) => {
+  if (!store.deleteInstruction(req.params.id)) return res.status(404).json({ error: 'unknown instruction' });
+  res.json({ ok: true });
+});
+
+app.post('/api/patients/:id/instructions/reorder', (req, res) => {
+  const ids = Array.isArray(req.body?.orderedIds) ? req.body.orderedIds.map((x: unknown) => str(x, 200)) : [];
+  if (!store.reorderInstructions(req.params.id, ids)) return res.status(404).json({ error: 'unknown patient' });
+  res.json({ ok: true });
+});
+
+app.post('/api/patients/:id/plan/template', (req, res) => {
+  if (!store.applyTemplatePlan(req.params.id)) return res.status(404).json({ error: 'unknown patient' });
+  res.json({ ok: true });
+});
+
+app.post('/api/instructions/suggest', async (req, res) => {
+  const text = str(req.body?.text, 500).trim();
+  if (!text) return res.status(400).json({ error: 'instruction text is required' });
+  const stage = req.body?.stage === 'day3' ? 'day3' : 'discharge';
+  res.json(await suggestInstructionPlan(text, stage));
+});
+
+app.post('/api/ehr/preview', (req, res) => {
+  try {
+    const raw = typeof req.body?.payload === 'string' ? req.body.payload : JSON.stringify(req.body?.payload ?? '');
+    res.json(parseEhrPayload(raw));
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message });
+  }
+});
+
+app.post('/api/ehr/import', (req, res) => {
+  try {
+    const raw = typeof req.body?.payload === 'string' ? req.body.payload : JSON.stringify(req.body?.payload ?? '');
+    const targetPatientId = typeof req.body?.targetPatientId === 'string' && req.body.targetPatientId.trim() ? req.body.targetPatientId.trim() : undefined;
+    const result = store.importEhr(raw, targetPatientId);
+    res.json(result);
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message });
+  }
+});
+
+app.post('/api/speech/stt', async (req, res) => {
+  if (activeSpeechProvider() === 'webspeech') return res.status(503).json({ error: 'server speech not configured' });
+  const b64 = typeof req.body?.audioBase64 === 'string' ? req.body.audioBase64 : '';
+  const mimeType = str(req.body?.mimeType, 80) || 'audio/wav';
+  const lang: Lang = isLang(req.body?.lang) ? req.body.lang : 'hi';
+  if (!b64) return res.status(400).json({ error: 'audioBase64 is required' });
+  const buf = Buffer.from(b64, 'base64');
+  const out = await transcribeSpeech(buf, mimeType, lang);
+  if (!out) return res.status(502).json({ error: 'speech transcription failed' });
+  res.json(out);
+});
+
+app.post('/api/speech/tts', async (req, res) => {
+  if (activeSpeechProvider() === 'webspeech') return res.status(503).json({ error: 'server speech not configured' });
+  const text = str(req.body?.text, 2400).trim();
+  const lang: Lang = isLang(req.body?.lang) ? req.body.lang : 'hi';
+  if (!text) return res.status(400).json({ error: 'text is required' });
+  const out = await synthesizeSpeech(text, lang);
+  if (!out) return res.status(502).json({ error: 'speech synthesis failed' });
+  res.json(out);
+});
+
+// ---------- Twilio Programmable Voice IVR (Day-3 calls) ----------
+app.post('/api/ivr/call', async (req, res) => {
+  const patientId = str(req.body?.patientId, 100);
+  if (!patientId) return res.status(400).json({ error: 'patientId is required' });
+  try {
+    res.json(await ivr.placeOutboundCall(patientId, reqBaseUrl(req)));
+  } catch (e) {
+    res.status(400).json({ error: (e as Error).message });
+  }
+});
+
+app.get('/api/ivr/calls', (req, res) => {
+  const patientId = typeof req.query.patientId === 'string' ? req.query.patientId : undefined;
+  res.json(ivr.listCalls(patientId));
+});
+
+app.post('/api/ivr/twiml', async (req, res) => {
+  const baseUrl = reqBaseUrl(req);
+  if (!verifyTwilioSignature(`${baseUrl}${req.originalUrl}`, req.body ?? {}, String(req.get('x-twilio-signature') ?? ''))) {
+    return res.status(403).send('Invalid Twilio signature');
+  }
+  const callId = String(req.query.callId ?? '');
+  const xml = await ivr.handleStart(callId, baseUrl);
+  res.type('text/xml').send(xml);
+});
+
+app.post('/api/ivr/gather', async (req, res) => {
+  const baseUrl = reqBaseUrl(req);
+  if (!verifyTwilioSignature(`${baseUrl}${req.originalUrl}`, req.body ?? {}, String(req.get('x-twilio-signature') ?? ''))) {
+    return res.status(403).send('Invalid Twilio signature');
+  }
+  const callId = String(req.query.callId ?? '');
+  const speechResult = req.query.empty === '1' ? '' : String(req.body?.SpeechResult ?? '');
+  const xml = await ivr.handleGather(callId, speechResult, baseUrl);
+  res.type('text/xml').send(xml);
+});
+
+app.post('/api/ivr/status', (req, res) => {
+  const callId = String(req.query.callId ?? '');
+  ivr.handleStatus(callId, String(req.body?.CallStatus ?? ''));
+  res.status(204).end();
+});
+
+app.get('/api/ivr/audio/:token.wav', (req, res) => {
+  const item = ivr.getAudio(req.params.token);
+  if (!item) return res.status(404).end();
+  res.type(item.mimeType).send(item.buf);
+});
+
+app.post('/api/attempts/:id/review', (req, res) => {
+  const v = req.body?.nurseVerdict;
+  if (!isVerdict(v)) return res.status(400).json({ error: 'valid nurseVerdict required' });
+  const updated = store.reviewAttempt(req.params.id, v, str(req.body?.note, 500));
+  if (!updated) return res.status(404).json({ error: 'unknown attempt' });
+  res.json(updated);
+});
+
+app.post('/api/reset', (_req, res) => {
+  store.reset();
+  res.json({ ok: true });
+});
+
+app.post('/api/pin', (req, res) => {
+  res.json({ ok: String(req.body?.pin ?? '') === NURSE_PIN });
+});
+
+app.use('/api', (_req, res) => res.status(404).json({ error: 'not found' }));
+
+// ---------- static app + SPA fallback ----------
+if (DIST) {
+  app.use(express.static(DIST, { index: false, maxAge: '1h' }));
+  app.get('*', (_req, res) => res.sendFile(path.join(DIST, 'index.html')));
+} else {
+  app.get('*', (_req, res) =>
+    res.status(503).send('<h1>SamjhaKya</h1><p>Frontend not built. Run <code>npm run build</code> (or use <code>npm run dev</code>).</p>'),
+  );
+}
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(
-    `SamjhaKya running on http://localhost:${PORT}  (AI grader: ${aiEnabled ? 'on' : 'off — rule grader only'}, speech: ${activeSpeechProvider()}, ivr: ${ivrEnabled ? 'twilio' : 'simulated'})`,
+    `SamjhaKya running on http://localhost:${PORT}  (AI grader: ${aiEnabled ? 'on' : 'off — rule grader only'}, speech: ${activeSpeechProvider()})`,
   );
   void checkModelOnStartup();
 });

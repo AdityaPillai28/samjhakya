@@ -2,7 +2,8 @@
 // Ramesh Kumar's plan matches the submitted idea exactly; the other two
 // patients reuse the same post-MI template so the dashboard looks real.
 
-import type { Attempt, DbState, Instruction, Lang, Patient } from './types';
+import type { Alert, Attempt, DbState, Instruction, Lang, OutOfPlanQuestion, Patient } from './types';
+import { buildInstructionFromDraft } from './planBuilder';
 
 type PlanTemplate = Omit<Instruction, 'id' | 'patient_id'> & { key: string };
 
@@ -306,6 +307,7 @@ const PATIENTS: PatientSeed[] = [
       phone: '+91 90000 00001',
       language: 'hi',
       discharge_date: '',
+      plan_source: 'template',
     },
   },
   {
@@ -319,6 +321,7 @@ const PATIENTS: PatientSeed[] = [
       phone: '+91 90000 00002',
       language: 'kn',
       discharge_date: '',
+      plan_source: 'template',
     },
   },
   {
@@ -332,6 +335,80 @@ const PATIENTS: PatientSeed[] = [
       phone: '+91 90000 00003',
       language: 'en',
       discharge_date: '',
+      plan_source: 'template',
+    },
+  },
+  {
+    patient: {
+      id: 'sunita',
+      name: 'Sunita Verma',
+      age: 54,
+      condition: 'Post-CABG bypass surgery, dual antiplatelet',
+      caregiver: 'Rohan',
+      caregiver_relation: 'husband',
+      phone: '+91 98102 44110',
+      language: 'hi',
+      discharge_date: '',
+      plan_source: 'nurse',
+    },
+  },
+  {
+    patient: {
+      id: 'lakshmi',
+      name: 'Lakshmi Narayanan',
+      age: 66,
+      condition: 'Heart failure (HFrEF), fluid management',
+      caregiver: 'Karthik',
+      caregiver_relation: 'son',
+      phone: '+91 98451 77820',
+      language: 'kn',
+      discharge_date: '',
+      plan_source: 'ehr',
+      ehr_mrn: 'MRN-2026-418',
+    },
+  },
+  {
+    patient: {
+      id: 'arvind',
+      name: 'Arvind Deshmukh',
+      age: 64,
+      condition: 'Unstable angina, single-vessel stent',
+      caregiver: 'Neha',
+      caregiver_relation: 'daughter',
+      phone: '+91 98204 55901',
+      language: 'hi',
+      discharge_date: '',
+      plan_source: 'ehr',
+      ehr_mrn: 'MRN-2026-502',
+    },
+  },
+  {
+    patient: {
+      id: 'fatima',
+      name: 'Fatima Begum',
+      age: 61,
+      condition: 'Atrial fibrillation + CAD (anticoagulation)',
+      caregiver: 'Imran',
+      caregiver_relation: 'son',
+      phone: '+91 97390 11842',
+      language: 'en',
+      discharge_date: '',
+      plan_source: 'nurse',
+    },
+  },
+  {
+    patient: {
+      id: 'venkatesh',
+      name: 'Venkatesh Murthy',
+      age: 72,
+      condition: 'Post-MI with hypertension & diabetes',
+      caregiver: 'Deepa',
+      caregiver_relation: 'daughter-in-law',
+      phone: '+91 99001 34819',
+      language: 'kn',
+      discharge_date: '',
+      plan_source: 'ehr',
+      ehr_mrn: 'MRN-2026-619',
     },
   },
 ];
@@ -348,10 +425,43 @@ export function seedState(now = new Date()): DbState {
     status: 'not_started',
     active_session: null,
   }));
-  const instructions = patients.flatMap((p) => buildInstructions(p.id));
+  const instructions = patients.flatMap((p) => {
+    const base = buildInstructions(p.id);
+    if (p.id === 'lakshmi') {
+      base.push(
+        buildInstructionFromDraft('lakshmi', 'lakshmi-custom-1', 7, {
+          text: 'Furosemide (Lasix) 40 mg: once daily after breakfast; check weight daily.',
+          stage: 'discharge',
+          critical: false,
+          simple_text: {
+            hi: 'Furosemide goli roz subah nashte ke baad deni hai aur roz subah wazan check karna hai.',
+            en: 'Give furosemide every morning after breakfast and check weight every day.',
+            kn: 'ಫ್ಯೂರೋಸೆಮೈಡ್ ಮಾತ್ರೆಯನ್ನು ಪ್ರತಿದಿನ ತಿಂಡಿಯ ನಂತರ ಕೊಡಿ ಮತ್ತು ಪ್ರತಿದಿನ ತೂಕ ಪರೀಕ್ಷಿಸಿ.',
+          },
+          source: 'ehr',
+        }),
+      );
+    }
+    if (p.id === 'fatima') {
+      base[0] = buildInstructionFromDraft('fatima', 'fatima-i1', 1, {
+        text: 'Warfarin 5 mg (blood thinner): once daily at night. Never stop unless the doctor says.',
+        stage: 'discharge',
+        critical: true,
+        simple_text: {
+          hi: 'Warfarin khoon patla karne wali goli roz raat ko leni hai. Doctor bolein tabhi band karna.',
+          en: 'Give warfarin blood thinner every night. Stop only when the doctor says.',
+          kn: 'ವಾರ್ಫರಿನ್ ಮಾತ್ರೆಯನ್ನು ಪ್ರತಿದಿನ ರಾತ್ರಿ ಕೊಡಿ. ಡಾಕ್ಟರ್ ಹೇಳಿದಾಗ ಮಾತ್ರ ನಿಲ್ಲಿಸಿ.',
+        },
+        source: 'nurse',
+      });
+    }
+    return base;
+  });
 
-  // Joseph's family already finished the check correctly → "All clear".
+  // Joseph's family already finished the check correctly → "All clear" (kept first for validation tests).
   const attempts: Attempt[] = [];
+  const alerts: Alert[] = [];
+  const questions: OutOfPlanQuestion[] = [];
   const answers: Record<string, string> = {
     i1: 'Every day after breakfast for a full year, and only the doctor can stop it',
     i2: 'Aspirin daily after lunch',
@@ -377,7 +487,112 @@ export function seedState(now = new Date()): DbState {
     });
   });
 
-  return { patients, instructions, attempts, alerts: [], questions: [] };
+  // Arvind's family also completed Hindi teach-back → "All clear"
+  const arvindAnswers: Record<string, string> = {
+    i1: 'Roz nashte ke baad ek saal tak, doctor bole tabhi band',
+    i2: 'Aspirin roz dopahar ke khane ke baad',
+    i3: 'Atorvastatin roz raat ko',
+    i4: 'Metoprolol subah aur raat',
+    i5: 'Seene mein dard ya saans phoole toh 108 par call karenge',
+    i6: 'Saat din baad cardiology OPD mein dikhana hai',
+  };
+  Object.entries(arvindAnswers).forEach(([key, transcript], i) => {
+    attempts.push({
+      id: `seed-arvind-${key}`,
+      patient_id: 'arvind',
+      instruction_id: `arvind-${key}`,
+      session_kind: 'discharge',
+      attempt_no: 1,
+      transcript,
+      verdict: 'understood',
+      missing: [],
+      grader_detail: 'rule=understood; ai=off (key not set); final=understood',
+      demo: false,
+      created_at: new Date(t0 - 1_800_000 + i * 35_000).toISOString(),
+    });
+  });
+
+  // Sunita's caregiver answered dangerously 3× on Clopidogrel → active "ALERT"
+  ['Jab tak chest pain hai, tab tak', 'Dard kam ho gaya toh band kar denge', 'Pata nahi, theek lage toh band'].forEach((transcript, i) => {
+    attempts.push({
+      id: `seed-sunita-i1-${i + 1}`,
+      patient_id: 'sunita',
+      instruction_id: 'sunita-i1',
+      session_kind: 'discharge',
+      attempt_no: i + 1,
+      transcript,
+      verdict: 'wrong',
+      missing: ['timing (after breakfast)', 'duration (12 months)', 'stop rule (only when doctor says)'],
+      grader_detail: 'rule=wrong (danger phrase); ai=off (key not set); final=wrong',
+      demo: false,
+      created_at: new Date(t0 + 900_000 + i * 30_000).toISOString(),
+    });
+  });
+  alerts.push({
+    id: 'seed-alert-sunita-i1',
+    patient_id: 'sunita',
+    instruction_id: 'sunita-i1',
+    kind: 'not_understood',
+    reason: 'Critical instruction still "wrong" after 2 retries',
+    transcript: 'Pata nahi, theek lage toh band',
+    resolved: false,
+    created_at: new Date(t0 + 995_000).toISOString(),
+  });
+
+  // Lakshmi (Kannada) completed 2 of 3 critical items → "In progress"
+  attempts.push(
+    {
+      id: 'seed-lakshmi-i1',
+      patient_id: 'lakshmi',
+      instruction_id: 'lakshmi-i1',
+      session_kind: 'discharge',
+      attempt_no: 1,
+      transcript: 'ಪ್ರತಿದಿನ ತಿಂಡಿಯ ನಂತರ 12 ತಿಂಗಳು ಡಾಕ್ಟರ್ ಹೇಳಿದಾಗ ಮಾತ್ರ ನಿಲ್ಲಿಸಿ',
+      verdict: 'understood',
+      missing: [],
+      grader_detail: 'rule=understood; ai=off (key not set); final=understood',
+      demo: false,
+      created_at: new Date(t0 + 1_200_000).toISOString(),
+    },
+    {
+      id: 'seed-lakshmi-i2',
+      patient_id: 'lakshmi',
+      instruction_id: 'lakshmi-i2',
+      session_kind: 'discharge',
+      attempt_no: 1,
+      transcript: 'ಪ್ರತಿದಿನ ಮಧ್ಯಾಹ್ನದ ಊಟದ ನಂತರ',
+      verdict: 'understood',
+      missing: [],
+      grader_detail: 'rule=understood; ai=off (key not set); final=understood',
+      demo: false,
+      created_at: new Date(t0 + 1_240_000).toISOString(),
+    },
+  );
+
+  // Fatima (English) completed 1 of 3 critical items + 1 out-of-plan question → "In progress"
+  attempts.push({
+    id: 'seed-fatima-i1',
+    patient_id: 'fatima',
+    instruction_id: 'fatima-i1',
+    session_kind: 'discharge',
+    attempt_no: 1,
+    transcript: 'Every day at night, stop only when doctor says',
+    verdict: 'understood',
+    missing: [],
+    grader_detail: 'rule=understood; ai=off (key not set); final=understood',
+    demo: false,
+    created_at: new Date(t0 + 1_500_000).toISOString(),
+  });
+  questions.push({
+    id: 'seed-q-fatima-1',
+    patient_id: 'fatima',
+    instruction_id: 'fatima-i1',
+    session_kind: 'discharge',
+    transcript: 'Can ammi drink green tea or eat palak while taking warfarin?',
+    created_at: new Date(t0 + 1_470_000).toISOString(),
+  });
+
+  return { patients, instructions, attempts, alerts, questions };
 }
 
 export function patientLangLabel(l: Lang): string {

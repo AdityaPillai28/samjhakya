@@ -1,11 +1,12 @@
 import type { EngineView } from '../shared/engine';
 import type { Instruction, Lang } from '../shared/types';
+import { PhoneIcon } from '../components/Icons';
 import { UI_TEXT } from './useFamilySession';
 
 export function DemoBadge({ id }: { id: string }) {
   return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-violet-600 text-white px-3 py-1 text-xs font-bold tracking-wide">
-      ▶ Demo mode · Scenario {id}
+    <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 text-white px-3 py-1 text-xs font-semibold tracking-wide">
+      Demo · Scenario {id}
     </span>
   );
 }
@@ -13,7 +14,11 @@ export function DemoBadge({ id }: { id: string }) {
 export function TranscriptBox({ text, lang, dark = false }: { text: string; lang: Lang; dark?: boolean }) {
   return (
     <div
-      className={`w-full max-w-xl rounded-2xl px-5 py-4 min-h-[84px] ${dark ? 'bg-white/10 text-white' : 'bg-white border border-slate-200 text-ink'}`}
+      className={`w-full max-w-xl rounded-3xl px-6 py-4 min-h-[88px] transition-all duration-200 ${
+        dark
+          ? 'bg-white/10 backdrop-blur-xl text-white border border-white/20'
+          : 'bg-white/75 backdrop-blur-xl border border-white/90 text-slate-900 shadow-sm'
+      }`}
       aria-live="polite"
     >
       <p className={`text-xs font-bold uppercase tracking-wide ${dark ? 'text-slate-300' : 'text-slate-500'}`}>{UI_TEXT.youSaid[lang]}</p>
@@ -35,7 +40,8 @@ export function RedFlagCard({ lang, flag, onNurse }: { lang: Lang; flag: string 
       <p className="text-lg mt-2 opacity-90">{UI_TEXT.nurseAlerted[lang]}</p>
       {flag && <p className="text-sm mt-1 opacity-75">Danger sign heard: “{flag}”</p>}
       <a href="tel:108" className="mt-8 inline-flex items-center gap-3 rounded-full bg-white text-red-700 px-10 py-5 text-2xl font-black shadow-2xl">
-        📞 Call 108
+        <PhoneIcon width={26} height={26} />
+        <span>Call 108</span>
       </a>
       <p className="mt-8 text-xs opacity-80">Sample data for demonstration, not medical advice.</p>
     </div>
@@ -45,7 +51,7 @@ export function RedFlagCard({ lang, flag, onNurse }: { lang: Lang; flag: string 
 export function EndSummary({ view, items, lang, dark = false }: { view: EngineView; items: Instruction[]; lang: Lang; dark?: boolean }) {
   return (
     <div className="w-full max-w-xl text-center">
-      <p className="text-[28px] font-extrabold leading-tight">{UI_TEXT.done[lang]}</p>
+      <p className={`font-display text-[28px] font-bold leading-tight ${dark ? 'text-white' : 'text-slate-900'}`}>{UI_TEXT.done[lang]}</p>
       <ul className="mt-5 space-y-2 text-left">
         {view.outcomes.map((o) => {
           const ins = items.find((i) => i.id === o.instruction_id);
@@ -53,10 +59,12 @@ export function EndSummary({ view, items, lang, dark = false }: { view: EngineVi
           return (
             <li
               key={o.instruction_id}
-              className={`flex items-start gap-3 rounded-xl px-4 py-3 ${dark ? 'bg-white/10' : 'bg-white border border-slate-200'}`}
+              className={`flex items-start gap-3 rounded-2xl px-4 py-3 ${
+                dark ? 'bg-white/10 text-white border border-white/20' : 'bg-white/80 border border-slate-200/80 text-slate-900'
+              }`}
             >
-              <span className={`text-2xl ${good ? 'text-emerald-500' : 'text-amber-500'}`} aria-hidden>
-                {good ? '✓' : '⚠'}
+              <span className={`text-lg font-bold ${good ? (dark ? 'text-white' : 'text-slate-900') : 'text-rose-600'}`} aria-hidden>
+                {good ? '✓' : '!'}
               </span>
               <span>
                 <span className="block font-semibold">{ins?.text.split(':')[0]}</span>
@@ -68,7 +76,7 @@ export function EndSummary({ view, items, lang, dark = false }: { view: EngineVi
           );
         })}
       </ul>
-      <p className="mt-5 text-lg font-semibold">{UI_TEXT.callNurse[lang]}</p>
+      <p className={`mt-5 text-lg font-semibold ${dark ? 'text-white' : 'text-slate-900'}`}>{UI_TEXT.callNurse[lang]}</p>
     </div>
   );
 }
