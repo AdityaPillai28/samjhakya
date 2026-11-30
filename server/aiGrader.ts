@@ -1,5 +1,6 @@
 // Generic OpenAI-compatible chat-completions client (plain fetch, no SDK).
 // Server-side only — the key never reaches the browser.
+import { buildInstructionFromDraft } from '../src/shared/planBuilder';
 import { parseAiVerdict } from '../src/shared/ruleGrader';
 import type { AiResult, Instruction, Lang } from '../src/shared/types';
 
@@ -94,5 +95,61 @@ export async function checkModelOnStartup() {
     }
   } catch (e) {
     console.warn('[ai] WARNING: could not list models:', (e as Error).message);
+  }
+}
+
+/** Optional nurse-authoring helper: drafts localized simple_text, 3 open-ended questions, and grading keys for nurse review. */
+export async function suggestInstructionPlan(doctorText: string, stage: 'discharge' | 'day3' = 'discharge') {
+  const fallback = buildInstructionFromDraft('draft', 'draft', 1, { text: doctorText, stage });
+  if (!aiEnabled) return { draft: fallback, source: 'rule' as const };
+
+  const prompt = `You help a hospital nurse prepare a discharge teach-back item from a doctor's instruction.
+Return ONLY JSON (no prose) with keys:
+- "critical": boolean (true for blood thinners, insulin, anticoagulants, emergency 108 rules, or dangerous if skipped)
+- "simple_text": {"hi": string (Roman Hindi), "en": string, "kn": string (Kannada script)}
+- "questions": {"hi": [3 open-ended Roman Hindi questions], "en": [3 open-ended English questions], "kn": [3 open-ended Kannada questions]}
+- "key_elements": [{"name": string, "phrases": [Roman Hindi, Devanagari, Kannada, and English words/phrases]}]
+- "danger_phrases": [common wrong/dangerous caregiver answers]
+Never write yes/no questions. Keep simple_text short, clear, and warm.`;
+
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 5000);
+  try {
+    const res = await fetch(`${BASE_URL}/chat/completions`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', authorization: `Bearer ${API_KEY}` },
+      body: JSON.stringify({
+        model: MODEL,
+        temperature: 0.2,
+        max_tokens: 700,
+        response_format: { type: 'json_object' },
+        messages: [
+          { role: 'system', content: prompt },
+          { role: 'user', content: `Doctor's instruction: ${doctorText}` },
+        ],
+      }),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) return { draft: fallback, source: 'rule' as const };
+    const json: any = await res.json();
+    const raw = String(json?.choices?.[0]?.message?.content ?? '')
+      .trim()
+      .replace(/^```(?:json)?\s*/i, '')
+      .replace(/```\s*$/i, '');
+    const obj = JSON.parse(raw);
+    const merged = buildInstructionFromDraft('draft', 'draft', 1, {
+      text: doctorText,
+      stage,
+      critical: typeof obj.critical === 'boolean' ? obj.critical : fallback.critical,
+      simple_text: obj.simple_text,
+      questions: obj.questions,
+      key_elements: Array.isArray(obj.key_elements) && obj.key_elements.length ? obj.key_elements : fallback.key_elements,
+      danger_phrases: Array.isArray(obj.danger_phrases) ? obj.danger_phrases : fallback.danger_phrases,
+    });
+    return { draft: merged, source: 'ai' as const };
+  } catch {
+    return { draft: fallback, source: 'rule' as const };
+  } finally {
+    clearTimeout(timer);
   }
 }

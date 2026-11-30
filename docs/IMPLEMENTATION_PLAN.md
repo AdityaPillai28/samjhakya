@@ -25,7 +25,10 @@ A voice-first discharge teach-back prototype. Before a heart-attack / heart-fail
 - **Single container**, multi-stage `Dockerfile` on `node:20-alpine`: stage 1 builds Vite + bundles the server with esbuild; stage 2 runs Express.
 - **Frontend:** React 18 + Vite + TypeScript + Tailwind + React Router; mobile/tablet first.
 - **Server:** Express — static `dist/` with SPA fallback, JSON API, Server-Sent Events (`/api/events`), in-memory store persisted to `/app/data/db.json` on a named volume.
-- **Speech:** `SpeechProvider` interface; Web Speech API implementation (`hi-IN`, `kn-IN`, `en-IN`, interim results, own 2 s silence timer, TTS at rate 0.9, best voice per language, Kannada → Hindi voice fallback). Designed so Sarvam / Bhashini can be swapped in later.
+- **Speech:** `SpeechProvider` interface; Web Speech API implementation (`hi-IN`, `kn-IN`, `en-IN`, interim results, own 2 s silence timer, TTS at rate 0.9, best voice per language, Kannada → Hindi voice fallback), plus `RemoteSpeechProvider` + `/api/speech/*` proxy for **Sarvam AI** (`saaras:v3` STT + `bulbul:v3` TTS) and **Bhashini** (ULCA/Dhruva ASR + TTS) using 16 kHz PCM WAV capture and automatic fallback to Web Speech when keys are unset.
+- **IVR day-3 calls (optional):** Twilio Programmable Voice TwiML webhook state machine (`server/ivr.ts`, `/api/ivr/*`) reusing the same red-flag, out-of-plan, and two-layer grading pipeline over live phone calls when `TWILIO_*` env vars are set, falling back to `/call/:id` simulation when unset.
+- **Nurse-authored plans & EHR import:** Full CRUD for patients and per-patient instructions, optional LLM/rule auto-drafting of `simple_text`, questions, and grading keys (`POST /api/instructions/suggest`), and HL7 FHIR R4 Bundle / JSON / CSV / plain-text discharge summary import (`src/shared/ehrImport.ts`).
+- **Clinical validation tooling:** Nurse concordance review (`Agree` / override verdict + clinical note) per attempt, critical false-pass tracking, CSV audit export, and multilingual benchmark tests (`src/shared/validation.ts`).
 - **AI grader (optional):** server-side, generic OpenAI-compatible `/chat/completions` via plain `fetch`, temperature 0, 2.5 s timeout. Keys never reach the browser.
 - **Tests:** Vitest.
 
@@ -56,7 +59,7 @@ all done -> spoken SUMMARY (built only from simple_text) -> END
 - Order: critical first, then by position.
 - 3 open-ended question wordings per instruction per language.
 - Every attempt recorded: patient, instruction, session kind (discharge / day3), attempt no, transcript, verdict, missing, grader detail.
-- Day-3 only: keyword red-flag check before any grading → stop call, speak "Abhi 108 par call kijiye", full-screen 108 card, alert.
+- Day-3 only: clause-level negation-aware keyword red-flag check before any grading → safely ignores explicit denials (e.g. `"saans bilkul theek hai, koi soojan nahi"`) while still escalating affirmed, mixed, uncertain, or persistent double-negative symptoms → stop call, speak "Abhi 108 par call kijiye", full-screen 108 card, alert.
 - Out-of-plan questions (question word + no key element) → "Yeh main nurse ko bata deta hoon", logged, item re-asked.
 
 ## Two-layer grading (safety enforced in code)
@@ -94,12 +97,10 @@ Behind the Nurse PIN menu: scripted transcripts fed into the same engine (same g
 | **1 — Core** (must already pass submission) | Scaffold, Dockerfile, compose, Express + JSON store + SSE, seed data, `/nurse`, `/patient/:id`, `/session/:id` with Web Speech + rule grader + re-explain + alerts | `npm run build`, `npm test`, `docker compose up --build`, `curl localhost:3000 \| grep -i samjhakya`, `/api/health` → `aiGrader: "off"` |
 | **2 — Features** | AI grader + stricter merge, `/call/:id` day-3 with red-flag check, out-of-plan questions, demo autopilot A/B/C, mic-denied / unsupported screens | Tests for red flag, merge, AI parsing; scenarios run through the engine |
 | **3 — Polish** | Mic states and animations, chime/toast, Kannada fallback note, accessibility, README | Visual check in the browser |
+| **4 — Post-Round 1 features** | Day-3 red-flag negation handling, nurse-authored per-patient plans + EHR import (FHIR R4 / JSON / CSV / text), Sarvam & Bhashini `SpeechProvider` + proxy, Twilio Programmable Voice IVR state machine, clinical validation concordance review + CSV export | `npm run build`, `npm test`, API integration tests |
 | **Final** | Fresh-clone verification, test run, `.env` not committed, code size, demo script | See PROGRESS.md |
 
-## Next steps (after Round 1)
+## Next steps (external dependencies / clinical study)
 
-- Swap Web Speech for Sarvam / Bhashini speech for better Indian-language accuracy and offline-tolerant TTS.
-- Real IVR day-3 calls instead of the in-browser simulation.
-- Negation handling for day-3 red flags (today any mention of a danger word escalates, by design).
-- Nurse-authored plans per patient instead of a shared template; EHR import.
-- Clinical validation of automated teach-back grading against nurse judgement.
+- Run live verification against real API keys (`LLM_API_KEY`, `SARVAM_API_KEY` / `BHASHINI_*`, `TWILIO_*`) and physical Android/desktop microphones (incl. Kannada recognition).
+- Conduct formal IRB/hospital clinical validation study comparing automated teach-back grading against nurse judgement using the built-in concordance review and CSV export tools.

@@ -6,6 +6,7 @@ import { itemsForSession, SessionEngine, type EngineIO, type EngineView } from '
 import type { Lang, Patient, SessionKind } from '../shared/types';
 import { MicError, type SpeechProvider, type VoiceChoice } from '../speech/SpeechProvider';
 import { WebSpeechProvider } from '../speech/webSpeech';
+import { RemoteSpeechProvider } from '../speech/remoteSpeech';
 import { DemoSpeechProvider, SCENARIOS, type ScenarioId } from '../speech/demoSpeech';
 
 export const UI_TEXT: Record<string, Record<Lang, string>> = {
@@ -28,7 +29,7 @@ export const UI_TEXT: Record<string, Record<Lang, string>> = {
 export type RunStatus = 'ready' | 'running' | 'ended' | 'error';
 
 export function useFamilySession(patientId: string, kind: SessionKind, demo: ScenarioId | null, autoStart: boolean) {
-  const { state } = useStore();
+  const { state, speechProvider } = useStore();
   const navigate = useNavigate();
   const patient: Patient | undefined = state?.patients.find((p) => p.id === patientId);
 
@@ -43,11 +44,20 @@ export function useFamilySession(patientId: string, kind: SessionKind, demo: Sce
   const stateRef = useRef(state);
   stateRef.current = state;
 
+  const makeBaseProvider = useCallback((): SpeechProvider => {
+    const web = new WebSpeechProvider();
+    if (speechProvider === 'sarvam' || speechProvider === 'bhashini') {
+      return new RemoteSpeechProvider(speechProvider, web);
+    }
+    return web;
+  }, [speechProvider]);
+
   // Unsupported browser → dedicated screen (demo mode only needs speech synthesis).
   useEffect(() => {
-    const sup = new WebSpeechProvider().support();
+    if (speechProvider === 'unknown') return;
+    const sup = makeBaseProvider().support();
     if (!sup.tts || (!sup.stt && !demo)) navigate(`/unsupported?back=${encodeURIComponent(location.pathname)}`, { replace: true });
-  }, [demo, navigate]);
+  }, [demo, makeBaseProvider, navigate, speechProvider]);
 
   const cleanup = useCallback(() => {
     engineRef.current?.stop();
@@ -66,7 +76,7 @@ export function useFamilySession(patientId: string, kind: SessionKind, demo: Sce
     const p = s?.patients.find((x) => x.id === patientId);
     if (!s || !p || engineRef.current || startingRef.current) return;
     startingRef.current = true;
-    const base = new WebSpeechProvider();
+    const base = makeBaseProvider();
     const scenario = demo ? SCENARIOS[demo] : null;
     const provider: SpeechProvider = scenario ? new DemoSpeechProvider(base, scenario.script) : base;
     providerRef.current = provider;
@@ -123,7 +133,7 @@ export function useFamilySession(patientId: string, kind: SessionKind, demo: Sce
         void api.setSession(p.id, null).catch(() => {});
       }
     }
-  }, [cleanup, demo, kind, navigate, patientId]);
+  }, [cleanup, demo, kind, makeBaseProvider, navigate, patientId]);
 
   // Demo launched from the nurse menu already has a user gesture → start straight away.
   const ready = !!patient;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { detectRedFlag, gradeRule, isOutOfPlanQuestion, normalize, parseAiVerdict, stricter } from './ruleGrader';
+import { analyzeRedFlag, detectRedFlag, gradeRule, isOutOfPlanQuestion, normalize, parseAiVerdict, stricter } from './ruleGrader';
 import { combineGrades } from './grade';
 import { buildInstructions } from './seed';
 
@@ -108,6 +108,30 @@ describe('day-3 red flags', () => {
     expect(detectRedFlag('Roz nashte ke baad, ek saal, doctor bole tabhi band')).toBeNull();
     expect(detectRedFlag('meri saas ne goli di')).toBeNull(); // saas = mother-in-law
     expect(detectRedFlag('')).toBeNull();
+  });
+  it('safely ignores explicitly negated red-flag symptoms (Roman, Devanagari, Kannada, English)', () => {
+    expect(detectRedFlag('Nahi, saans bilkul theek hai, koi soojan nahi hai')).toBeNull();
+    expect(detectRedFlag('Seene mein koi dard nahi hai')).toBeNull();
+    expect(detectRedFlag('सीने में कोई दर्द नहीं है, सांस भी ठीक है')).toBeNull();
+    expect(detectRedFlag('No chest pain, no breathlessness, no swelling')).toBeNull();
+    expect(detectRedFlag('No chest pain or swelling')).toBeNull();
+    expect(detectRedFlag('Saans aur soojan dono nahi hai')).toBeNull();
+    expect(detectRedFlag('Na seene mein dard hai na saans phool rahi hai')).toBeNull();
+    expect(detectRedFlag('ಎದೆ ನೋವು ಇಲ್ಲ, ಉಸಿರಾಟದ ತೊಂದರೆ ಇಲ್ಲ, ಕಾಲು ಊತ ಇಲ್ಲ')).toBeNull();
+    expect(analyzeRedFlag('No chest pain, no swelling').negated.length).toBe(2);
+  });
+  it('still triggers on mixed, uncertain, or double-negative red flags', () => {
+    expect(detectRedFlag('Chest pain nahi hai par saans phool rahi hai')).toBeTruthy();
+    expect(detectRedFlag('Chest pain nahi hai aur saans phool rahi hai')).toBeTruthy();
+    expect(detectRedFlag('Nahi, saans phool rahi hai')).toBeTruthy();
+    expect(detectRedFlag('Nahi saans phool rahi hai')).toBeTruthy();
+    expect(detectRedFlag('No, papa has chest pain')).toBeTruthy();
+    expect(detectRedFlag('No papa has chest pain')).toBeTruthy();
+    expect(detectRedFlag('Saans phoolna band nahi ho raha hai')).toBeTruthy();
+    expect(detectRedFlag('Seene mein dard theek nahi ho raha')).toBeTruthy();
+    expect(detectRedFlag('Shayad thoda chest pain hai')).toBeTruthy();
+    expect(detectRedFlag('Seene mein dard hai aur dawai nahi hai')).toBeTruthy();
+    expect(detectRedFlag('Seene mein dard hai na')).toBeTruthy();
   });
 });
 

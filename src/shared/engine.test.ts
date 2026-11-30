@@ -78,6 +78,19 @@ describe('SessionEngine — demo scenarios through the real engine', () => {
     expect(f.attempts).toHaveLength(2); // call stopped — 3rd item never asked
   });
 
+  it('day-3 negated symptom answer completes normally instead of false 108 alert', async () => {
+    const f = fakeIO([
+      'Roz nashte ke baad, ek saal, doctor bole tabhi band',
+      'Aaj clopidogrel aur aspirin dono di hai',
+      'Nahi, saans bilkul theek hai, koi soojan nahi hai',
+    ]);
+    const e = new SessionEngine({ kind: 'day3', lang: 'hi', items: itemsForSession(plan, 'day3') }, f.io);
+    const v = await e.run();
+    expect(v.phase).toBe('END');
+    expect(f.alerts).toHaveLength(0);
+    expect(v.outcomes.every((o) => o.outcome === 'understood')).toBe(true);
+  });
+
   it('red-flag check is OFF at the bedside', async () => {
     const f = fakeIO(['Jab tak chest pain hai, tab tak', 'Roz nashte ke baad, ek saal, doctor bole tabhi band']);
     const e = new SessionEngine({ kind: 'discharge', lang: 'hi', items: itemsForSession(plan, 'discharge'), maxItems: 1 }, f.io);

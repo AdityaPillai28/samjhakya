@@ -1,9 +1,11 @@
 // /nurse — today's discharges, ALERT first, live via SSE with chime + toast on new alerts.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { api, useStore } from '../api';
+import { AddPatientModal, EhrImportModal } from '../components/PatientPlanModals';
 import { NurseShell, STATUS_ORDER, Spinner, StatusPill, playChime } from '../components/common';
 import { patientLangLabel } from '../shared/seed';
+import { computeValidationStats, exportValidationCsv } from '../shared/validation';
 import type { Alert, DbState, Patient } from '../shared/types';
 
 interface Toast {
@@ -26,8 +28,11 @@ function criticalProgress(state: DbState, p: Patient) {
 
 export default function NurseDashboard() {
   const { state } = useStore();
+  const navigate = useNavigate();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [pinnedAlert, setPinned] = useState<string | null>(null);
+  const [showAdd, setShowAdd] = useState(false);
+  const [showEhr, setShowEhr] = useState(false);
   const seen = useRef<Set<string> | null>(null);
 
   // Detect alerts that arrive after the page loaded → chime + toast + pin to top.
@@ -70,9 +75,17 @@ export default function NurseDashboard() {
   return (
     <NurseShell
       right={
-        <button className="btn-secondary !min-h-[40px] text-sm" onClick={reset}>
-          ↺ Reset demo data
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          <button className="btn-primary !min-h-[40px] text-sm" onClick={() => setShowAdd(true)}>
+            + Add patient
+          </button>
+          <button className="btn-secondary !min-h-[40px] text-sm" onClick={() => setShowEhr(true)}>
+            ⬇ Import EHR
+          </button>
+          <button className="btn-secondary !min-h-[40px] text-sm" onClick={reset}>
+            ↺ Reset demo data
+          </button>
+        </div>
       }
     >
       <div className="fixed top-20 right-4 z-30 space-y-2 w-[min(92vw,380px)]" aria-live="assertive">
@@ -88,15 +101,42 @@ export default function NurseDashboard() {
         ))}
       </div>
 
-      <div className="flex items-end justify-between gap-3 mb-4">
+      <div className="flex flex-wrap items-end justify-between gap-3 mb-4">
         <div>
           <h1 className="text-2xl font-extrabold">Today’s discharges</h1>
           <p className="text-slate-500 text-sm">Cardiology ward · family teach-back status</p>
         </div>
         {state && (
-          <p className="text-sm text-slate-500">
-            {state.patients.filter((p) => p.status === 'alert').length} alert · {state.patients.length} patients
-          </p>
+          <div className="flex flex-wrap items-center gap-3 text-sm text-slate-500">
+            {(() => {
+              const v = computeValidationStats(state.attempts, state.instructions);
+              return (
+                <>
+                  <span>
+                    {state.patients.filter((p) => p.status === 'alert').length} alert · {state.patients.length} patients
+                  </span>
+                  {v.totalAttempts > 0 && (
+                    <button
+                      type="button"
+                      className="rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-slate-100"
+                      onClick={() => {
+                        const csv = exportValidationCsv(state);
+                        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8' });
+                        const url = URL.createObjectURL(blob);
+                        const a = document.createElement('a');
+                        a.href = url;
+                        a.download = 'samjhakya-ward-validation.csv';
+                        a.click();
+                        URL.revokeObjectURL(url);
+                      }}
+                    >
+                      ⬇ Export audit CSV ({v.reviewedCount}/{v.totalAttempts} reviewed{v.agreementRate !== null ? ` · ${v.agreementRate}% agree` : ''})
+                    </button>
+                  )}
+                </>
+              );
+            })()}
+          </div>
         )}
       </div>
 
@@ -128,9 +168,21 @@ export default function NurseDashboard() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div>
-                      <p className="text-lg font-bold">
-                        {p.name}, {p.age}
-                      </p>
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="text-lg font-bold">
+                          {p.name}, {p.age}
+                        </p>
+                        {p.plan_source === 'ehr' && (
+                          <span className="rounded-full bg-indigo-50 border border-indigo-200 text-indigo-800 text-[11px] font-bold px-2 py-0.5">
+                            EHR
+                          </span>
+                        )}
+                        {p.plan_source === 'nurse' && (
+                          <span className="rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[11px] font-bold px-2 py-0.5">
+                            Custom
+                          </span>
+                        )}
+                      </div>
                       <p className="text-sm text-slate-500">{p.condition}</p>
                     </div>
                     <StatusPill status={p.status} />
@@ -159,6 +211,24 @@ export default function NurseDashboard() {
             );
           })}
       </ul>
+      {showAdd && (
+        <AddPatientModal
+          onClose={() => setShowAdd(false)}
+          onCreated={(p) => {
+            setShowAdd(false);
+            navigate(`/patient/${p.id}`);
+          }}
+        />
+      )}
+      {showEhr && (
+        <EhrImportModal
+          onClose={() => setShowEhr(false)}
+          onImported={(p) => {
+            setShowEhr(false);
+            navigate(`/patient/${p.id}`);
+          }}
+        />
+      )}
     </NurseShell>
   );
 }

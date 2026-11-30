@@ -77,10 +77,11 @@ export function orderItems(items: Instruction[]): Instruction[] {
   return [...items].sort((a, b) => Number(b.critical) - Number(a.critical) || a.position - b.position);
 }
 
-/** Items for a session: bedside = discharge plan; day-3 = re-check of instruction 1 + home questions. */
+/** Items for a session: bedside = discharge plan; day-3 = re-check of top critical discharge item + home questions. */
 export function itemsForSession(all: Instruction[], kind: SessionKind): Instruction[] {
   if (kind === 'discharge') return orderItems(all.filter((i) => i.stage === 'discharge'));
-  const recheck = all.filter((i) => i.stage === 'discharge' && i.position === 1);
+  const orderedDischarge = orderItems(all.filter((i) => i.stage === 'discharge'));
+  const recheck = orderedDischarge.slice(0, 1);
   const home = all.filter((i) => i.stage === 'day3').sort((a, b) => a.position - b.position);
   return [...recheck, ...home];
 }

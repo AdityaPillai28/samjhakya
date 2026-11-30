@@ -1,0 +1,191 @@
+import fs from 'node:fs';
+import http from 'node:http';
+import os from 'node:os';
+import path from 'node:path';
+import { Socket } from 'node:net';
+import type { Express } from 'express';
+import { afterEach, describe, expect, it } from 'vitest';
+import { createApp } from './app';
+import { Store } from './store';
+import { SAMPLE_FHIR_BUNDLE } from '../src/shared/ehrImport';
+
+const cleanups: (() => void)[] = [];
+
+function makeTestApp() {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'samjhakya-api-'));
+  const store = new Store(dir);
+  const { app, ivr } = createApp(store);
+  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+  return { app, store, ivr };
+}
+
+async function invokeApp(
+  app: Express,
+  method: string,
+  url: string,
+  body?: unknown,
+  headers: Record<string, string> = {},
+): Promise<{ status: number; headers: http.OutgoingHttpHeaders; text: string; json: <T = any>() => T }> {
+  const sock = new Socket();
+  const req = new http.IncomingMessage(sock);
+  req.method = method;
+  req.url = url;
+  const reqHeaders: Record<string, string> = { host: 'localhost:3000', ...headers };
+
+  let rawBody: Buffer | null = null;
+  if (body !== undefined) {
+    if (typeof body === 'string') {
+      rawBody = Buffer.from(body);
+    } else {
+      rawBody = Buffer.from(JSON.stringify(body));
+      reqHeaders['content-type'] ??= 'application/json';
+    }
+    reqHeaders['content-length'] = String(rawBody.length);
+  }
+  req.headers = reqHeaders;
+
+  const res = new http.ServerResponse(req);
+  const chunks: Buffer[] = [];
+  const origWrite = res.write.bind(res);
+  const origEnd = res.end.bind(res);
+
+  res.write = ((chunk: any, ...rest: any[]) => {
+    if (chunk) chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+    return (origWrite as any)(chunk, ...rest);
+  }) as any;
+
+  const done = new Promise<void>((resolve) => {
+    res.end = ((chunk?: any, ...rest: any[]) => {
+      if (chunk && typeof chunk !== 'function') chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
+      const ret = (origEnd as any)(chunk, ...rest);
+      resolve();
+      return ret;
+    }) as any;
+  });
+
+  app(req, res);
+  if (rawBody) req.push(rawBody);
+  req.push(null);
+  await done;
+
+  const text = Buffer.concat(chunks).toString('utf8');
+  return {
+    status: res.statusCode,
+    headers: res.getHeaders(),
+    text,
+    json: <T = any>() => JSON.parse(text) as T,
+  };
+}
+
+afterEach(() => {
+  while (cleanups.length) cleanups.pop()!();
+});
+
+describe('Express API & SPA routes end-to-end', () => {
+  it('serves health, SPA routes, PIN check, and clean zero-key defaults', async () => {
+    const { app } = makeTestApp();
+
+    const health = (await invokeApp(app, 'GET', '/api/health')).json();
+    expect(health).toEqual({
+      ok: true,
+      aiGrader: 'off',
+      speechProvider: 'webspeech',
+      ivrEnabled: false,
+    });
+
+    for (const route of ['/', '/nurse', '/patient/ramesh', '/session/ramesh', '/call/ramesh']) {
+      const res = await invokeApp(app, 'GET', route);
+      expect(res.status).toBe(200);
+      expect(res.text.toLowerCase()).toContain('samjhakya');
+    }
+
+    const pinOk = (await invokeApp(app, 'POST', '/api/pin', { pin: '1234' })).json();
+    expect(pinOk.ok).toBe(true);
+    const pinBad = (await invokeApp(app, 'POST', '/api/pin', { pin: '0000' })).json();
+    expect(pinBad.ok).toBe(false);
+
+    const ttsRes = await invokeApp(app, 'POST', '/api/speech/tts', { text: 'Namaste', lang: 'hi' });
+    expect(ttsRes.status).toBe(503);
+  });
+
+  it('supports nurse patient creation, custom instructions, EHR FHIR import, validation review, and IVR webhook flow', async () => {
+    const { app, ivr } = makeTestApp();
+
+    // 1. Create custom patient with blank plan
+    const createdPat = (
+      await invokeApp(app, 'POST', '/api/patients', {
+        name: 'Test Patient',
+        age: 64,
+        condition: 'CAD',
+        caregiver: 'Amit',
+        language: 'hi',
+        planMode: 'blank',
+      })
+    ).json();
+    expect(createdPat.id).toBe('test-patient');
+    expect(createdPat.plan_source).toBe('nurse');
+
+    // 2. Suggest & add custom instruction
+    const suggested = (
+      await invokeApp(app, 'POST', '/api/instructions/suggest', {
+        text: 'Atorvastatin 40 mg: once daily at night',
+        stage: 'discharge',
+      })
+    ).json();
+    expect(suggested.source).toBe('rule');
+
+    const addedIns = (
+      await invokeApp(app, 'POST', `/api/patients/${createdPat.id}/instructions`, suggested.draft)
+    ).json();
+    expect(addedIns.patient_id).toBe(createdPat.id);
+
+    // 3. EHR FHIR R4 Bundle import
+    const imported = (
+      await invokeApp(app, 'POST', '/api/ehr/import', { payload: SAMPLE_FHIR_BUNDLE })
+    ).json();
+    expect(imported.format).toBe('fhir_r4');
+    expect(imported.patient.name).toBe('Lakshmi Devi');
+    expect(imported.instructions.length).toBeGreaterThanOrEqual(4);
+
+    // 4. Grade, record attempt, and nurse concordance review
+    const grade = (
+      await invokeApp(app, 'POST', '/api/grade', {
+        instructionId: addedIns.id,
+        transcript: 'Roz raat ko leni hai',
+        lang: 'hi',
+      })
+    ).json();
+    expect(grade.verdict).toBe('understood');
+
+    const att = (
+      await invokeApp(app, 'POST', '/api/attempts', {
+        patient_id: createdPat.id,
+        instruction_id: addedIns.id,
+        session_kind: 'discharge',
+        attempt_no: 1,
+        transcript: 'Roz raat ko leni hai',
+        verdict: grade.verdict,
+        missing: grade.missing,
+        grader_detail: grade.detail,
+      })
+    ).json();
+
+    const reviewed = (
+      await invokeApp(app, 'POST', `/api/attempts/${att.id}/review`, {
+        nurseVerdict: 'understood',
+        note: 'Verified at bedside',
+      })
+    ).json();
+    expect(reviewed.clinician_review.agrees).toBe(true);
+    expect(reviewed.clinician_review.note).toBe('Verified at bedside');
+
+    // 5. IVR call simulated check + live TwiML webhook execution
+    const simCall = (await invokeApp(app, 'POST', '/api/ivr/call', { patientId: 'ramesh' })).json();
+    expect(simCall.mode).toBe('simulated');
+
+    const session = ivr.createSession('ramesh');
+    const twiml = await invokeApp(app, 'POST', `/api/ivr/twiml?callId=${encodeURIComponent(session.id)}`);
+    expect(twiml.status).toBe(200);
+    expect(twiml.text).toContain('<Gather');
+  });
+});

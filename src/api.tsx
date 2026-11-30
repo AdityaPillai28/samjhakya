@@ -1,19 +1,38 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Alert, Attempt, DbState, GradeResult, Instruction, Lang, OutOfPlanQuestion, SessionKind } from './shared/types';
+import type { Alert, Attempt, DbState, GradeResult, Instruction, KeyElement, Lang, OutOfPlanQuestion, Patient, SessionKind, Verdict } from './shared/types';
+import type { ImportedEhrRecord } from './shared/ehrImport';
 import { gradeLocally } from './shared/grade';
 
-async function post<T = unknown>(url: string, body?: unknown): Promise<T> {
+async function request<T = unknown>(url: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown): Promise<T> {
   const res = await fetch(url, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: JSON.stringify(body ?? {}),
+    method,
+    headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
   });
-  if (!res.ok) throw new Error(`${url} → HTTP ${res.status}`);
+  if (!res.ok) {
+    let msg = `${url} → HTTP ${res.status}`;
+    try {
+      const err = (await res.json()) as { error?: string };
+      if (err?.error) msg = err.error;
+    } catch {
+      /* ignore */
+    }
+    throw new Error(msg);
+  }
   return res.json() as Promise<T>;
 }
 
+const post = <T = unknown>(url: string, body?: unknown) => request<T>(url, 'POST', body ?? {});
+const patch = <T = unknown>(url: string, body: unknown) => request<T>(url, 'PATCH', body);
+const del = <T = unknown>(url: string) => request<T>(url, 'DELETE');
+
 export const api = {
-  health: async (): Promise<{ ok: boolean; aiGrader: 'on' | 'off' }> => (await fetch('/api/health')).json(),
+  health: async (): Promise<{
+    ok: boolean;
+    aiGrader: 'on' | 'off';
+    speechProvider?: 'sarvam' | 'bhashini' | 'webspeech';
+    ivrEnabled?: boolean;
+  }> => (await fetch('/api/health')).json(),
   state: async (): Promise<DbState> => (await fetch('/api/state')).json(),
   setSession: (patientId: string, kind: SessionKind | null) => post(`/api/patients/${patientId}/session`, { kind }),
   attempt: (a: Omit<Attempt, 'id' | 'created_at'>) => post<Attempt>('/api/attempts', a),
@@ -23,6 +42,47 @@ export const api = {
   clearPatient: (id: string) => post(`/api/patients/${id}/clear`),
   reset: () => post('/api/reset'),
   checkPin: async (pin: string) => (await post<{ ok: boolean }>('/api/pin', { pin })).ok,
+  // Patient & nurse-authored plan CRUD + EHR import
+  createPatient: (
+    p: Omit<Patient, 'id' | 'status' | 'active_session' | 'discharge_date'> & { discharge_date?: string; planMode: 'template' | 'blank' },
+  ) => post<Patient>('/api/patients', p),
+  updatePatient: (id: string, p: Partial<Patient>) => patch<Patient>(`/api/patients/${id}`, p),
+  deletePatient: (id: string) => del(`/api/patients/${id}`),
+  addInstruction: (
+    patientId: string,
+    ins: {
+      text: string;
+      stage: SessionKind;
+      critical: boolean;
+      simple_text: Record<Lang, string>;
+      questions: Record<Lang, string[]>;
+      key_elements: KeyElement[];
+      danger_phrases: string[];
+    },
+  ) => post<Instruction>(`/api/patients/${patientId}/instructions`, ins),
+  updateInstruction: (id: string, ins: Partial<Instruction>) => patch<Instruction>(`/api/instructions/${id}`, ins),
+  deleteInstruction: (id: string) => del(`/api/instructions/${id}`),
+  reorderInstructions: (patientId: string, orderedIds: string[]) => post(`/api/patients/${patientId}/instructions/reorder`, { orderedIds }),
+  applyTemplatePlan: (patientId: string) => post(`/api/patients/${patientId}/plan/template`),
+  suggestInstruction: (text: string, stage: SessionKind) =>
+    post<{ draft: Instruction; source: 'ai' | 'rule' }>('/api/instructions/suggest', { text, stage }),
+  previewEhr: (payload: string) => post<ImportedEhrRecord>('/api/ehr/preview', { payload }),
+  importEhr: (payload: string, targetPatientId?: string) =>
+    post<{ patient: Patient; instructions: Instruction[]; format: string; warnings: string[] }>('/api/ehr/import', {
+      payload,
+      targetPatientId,
+    }),
+  reviewAttempt: (attemptId: string, nurseVerdict: Verdict, note: string) =>
+    post<Attempt>(`/api/attempts/${attemptId}/review`, { nurseVerdict, note }),
+  startIvrCall: (patientId: string) =>
+    post<{ mode: 'twilio' | 'simulated'; callId?: string; sid?: string; status?: string; callUrl?: string; message?: string }>(
+      '/api/ivr/call',
+      { patientId },
+    ),
+  listIvrCalls: async (patientId?: string) =>
+    (await fetch(patientId ? `/api/ivr/calls?patientId=${encodeURIComponent(patientId)}` : '/api/ivr/calls')).json() as Promise<
+      { id: string; patientId: string; status: string; to: string; createdAt: string; lastTranscript?: string }[]
+    >,
   /** Server grade (rule + AI). Falls back to the local rule grader if the server can't be reached. */
   grade: async (item: Instruction, transcript: string, lang: Lang): Promise<GradeResult> => {
     const ctrl = new AbortController();
@@ -46,23 +106,45 @@ export const api = {
 };
 
 // ---------- live store via Server-Sent Events ----------
+export type SpeechBackend = 'sarvam' | 'bhashini' | 'webspeech' | 'unknown';
+
 interface StoreValue {
   state: DbState | null;
   connected: boolean;
   aiGrader: 'on' | 'off' | 'unknown';
+  speechProvider: SpeechBackend;
+  ivrEnabled: boolean;
 }
-const StoreCtx = createContext<StoreValue>({ state: null, connected: false, aiGrader: 'unknown' });
+const StoreCtx = createContext<StoreValue>({
+  state: null,
+  connected: false,
+  aiGrader: 'unknown',
+  speechProvider: 'unknown',
+  ivrEnabled: false,
+});
 
 export function StoreProvider({ children }: { children: ReactNode }) {
   const [state, setState] = useState<DbState | null>(null);
   const [connected, setConnected] = useState(false);
   const [aiGrader, setAi] = useState<'on' | 'off' | 'unknown'>('unknown');
+  const [speechProvider, setSpeechProvider] = useState<SpeechBackend>('unknown');
+  const [ivrEnabled, setIvrEnabled] = useState(false);
 
   useEffect(() => {
     let es: EventSource | null = null;
     let cancelled = false;
     api.state().then((s) => !cancelled && setState(s)).catch(() => {});
-    api.health().then((h) => !cancelled && setAi(h.aiGrader)).catch(() => {});
+    api
+      .health()
+      .then((h) => {
+        if (cancelled) return;
+        setAi(h.aiGrader);
+        setSpeechProvider(h.speechProvider ?? 'webspeech');
+        setIvrEnabled(!!h.ivrEnabled);
+      })
+      .catch(() => {
+        if (!cancelled) setSpeechProvider('webspeech');
+      });
     try {
       es = new EventSource('/api/events');
       es.addEventListener('state', (ev) => {
@@ -79,7 +161,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  return <StoreCtx.Provider value={{ state, connected, aiGrader }}>{children}</StoreCtx.Provider>;
+  return <StoreCtx.Provider value={{ state, connected, aiGrader, speechProvider, ivrEnabled }}>{children}</StoreCtx.Provider>;
 }
 
 export const useStore = () => useContext(StoreCtx);

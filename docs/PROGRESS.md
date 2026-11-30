@@ -2,16 +2,17 @@
 
 Status against [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Last updated: 30 Nov 2026.
 
-**Overall: Phases 1–3 complete and verified. Submission-ready.**
+**Overall: Phases 1–4 software features complete and verified (`61 / 61` tests passing, clean production build, zero-key startup preserved).**
 
 ## Phase status
 
-| Phase | Status | Commit |
+| Phase | Status | Commit / Notes |
 |---|---|---|
 | 1 — Core: scaffold, Docker, store + SSE, seed, rule grader + tests | ✅ Done | `14097d0` |
 | 1 — Core: session engine, Web Speech provider, dashboard, report, family session | ✅ Done | `280bb96` |
 | 2 — Day-3 call + red-flag 108 card, demo autopilot A/B/C, mic-denied / unsupported screens, AI grader | ✅ Done | `df237fd` |
 | 3 — README, polish, accessibility | ✅ Done | `9018010` |
+| 4 — Red-flag negation handling, nurse-authored per-patient plans + EHR import, Sarvam/Bhashini `SpeechProvider`, Twilio IVR backend, clinical validation concordance review & CSV export | ✅ Done | Working tree (ready to commit) |
 
 ## Feature checklist
 
@@ -26,26 +27,30 @@ Status against [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Last updated: 3
 ### Core product
 - [x] Express server: static app + SPA fallback, JSON API, SSE live updates, `db.json` on a named volume
 - [x] Seed: Ramesh Kumar (Hindi, son Suresh), Manjunath Gowda (Kannada, Not started), Joseph D'Souza (English, All clear); Reset demo data
+- [x] Nurse-authored per-patient plans: Add/Edit/Delete patients, Add/Edit/Reorder/Delete instructions, AI/rule key auto-drafting (`POST /api/instructions/suggest`), template reset
+- [x] EHR import (`src/shared/ehrImport.ts`): HL7 FHIR R4 Bundle, structured JSON, CSV, and plain-text discharge summary parser + preview UI + 1-click samples
 - [x] Session engine state machine: critical-first ordering, 3 wordings per item, re-explain from `simple_text`, max 2 retries, alert / needs-review, spoken summary
 - [x] Every attempt recorded with transcript, verdict, missing elements and grader detail
 - [x] Live patient status: Not started / In progress / All clear / ALERT
 - [x] Web Speech provider: `hi-IN` / `kn-IN` / `en-IN`, interim results, 2 s silence timer, TTS rate 0.9, best voice per language, Kannada → Hindi voice fallback with on-screen note
-- [x] `SpeechProvider` interface ready for Sarvam / Bhashini
+- [x] Sarvam AI & Bhashini `SpeechProvider` (`src/speech/remoteSpeech.ts`, `server/speechProxy.ts`): 16 kHz mono WAV capture + RMS silence timer + `/api/speech/stt` & `/api/speech/tts`, with seamless fallback to Web Speech when keys are unset
+- [x] Twilio Programmable Voice IVR (`server/ivr.ts`): `/api/ivr/call`, `/api/ivr/twiml`, `/api/ivr/gather`, `/api/ivr/status` reusing the same red-flag, out-of-plan, and two-layer grading pipeline; falls back to `/call/:id` simulator when Twilio env vars are unset
 
-### Grading & safety
+### Grading, safety & clinical validation
 - [x] Rule grader with Roman + Devanagari + Kannada phrases and number word forms
 - [x] Danger phrases force "wrong"
 - [x] AI grader (OpenAI-compatible, plain `fetch`, temp 0, 2.5 s timeout, `response_format: json_object`, code-fence stripping)
 - [x] Invalid JSON / confidence < 0.7 → wrong; AI unavailable → rule verdict (logged)
 - [x] Final verdict = stricter of rule and AI
 - [x] Startup check of `LLM_MODEL` against `GET /models`
-- [x] Day-3 red-flag keyword check before grading; off at the bedside
+- [x] Day-3 red-flag keyword check before grading with clause-level negation handling (ignores explicit denials while escalating affirmed, mixed, uncertain, or double-negative symptoms); off at the bedside
 - [x] Out-of-plan questions → "Yeh main nurse ko bata deta hoon", logged to report
+- [x] Clinical validation review tools (`src/shared/validation.ts`): per-attempt nurse concordance (`Agree` / override + clinical note), critical false-pass counter, CSV audit export, and 20-case multilingual benchmark test
 
 ### Screens
-- [x] `/nurse` — ALERT pinned first, colour + icon + word, chime + toast, empty state, AI badge
-- [x] `/patient/:id` — Plan and Report tabs, Mark resolved, out-of-plan questions
-- [x] `/session/:id` — full screen, 28 px question, 120 px mic with 5 states, "Phir se suniye", "3 of 6", live transcript, PIN-gated exit
+- [x] `/nurse` — ALERT pinned first, colour + icon + word, chime + toast, empty state, AI & speech badges, Add patient, Import EHR, Ward audit CSV export
+- [x] `/patient/:id` — Plan (nurse CRUD + reorder) and Report tabs, Mark resolved, out-of-plan questions, nurse concordance review, Real IVR call trigger
+- [x] `/session/:id` — full screen, 28 px question, 120 px mic with 5 states, "Phir se suniye", "3 of 6", live transcript, no nav bar, exit only via PIN
 - [x] `/call/:id` — phone-call styling, timer, answer / hang up, full-screen 108 card
 - [x] `/mic-denied` and `/unsupported`
 - [x] Footer "Sample data for demonstration, not medical advice." on every screen
@@ -59,25 +64,22 @@ Status against [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Last updated: 3
 
 | Check | Result |
 |---|---|
-| Fresh clone (no `.env`) → `docker compose up --build -d` | ✅ Container healthy |
-| `/`, `/nurse`, `/patient/ramesh`, `/session/ramesh`, `/call/ramesh` | ✅ All 200, serve the SamjhaKya app |
-| `GET /api/health` with no `.env` | ✅ `{"ok":true,"aiGrader":"off"}` |
-| `npm test` | ✅ 43 / 43 passing (rule grader, Devanagari / Kannada / English cases, red flags, merge, AI parsing, engine, scenarios A/B/C) |
-| `git ls-files \| grep '^\.env$'` | ✅ Empty — `.env` never committed |
-| Scenario B in the browser | ✅ 3 wrong attempts → ALERT on dashboard |
-| Scenario C in the browser (fresh-clone container) | ✅ Red-flag → 108 screen → nurse alerted |
-| AI grader with unreachable endpoint | ✅ Timed out at 2.5 s, logged, rule verdict used |
-| Code size | ~3,450 lines in `src/` + `server/` |
+| `npm ci` + `npm run build` (`tsc --noEmit`, Vite, esbuild) | ✅ Clean pass (`dist/` 258.16 kB JS, `dist-server/index.mjs` 124.3 kb) |
+| `npm test` (Vitest) | ✅ 61 / 61 passing across 7 suites (`ruleGrader`, `engine`, `ehrImport`, `validation`, `wav`, `ivr`, `api`) |
+| Express SPA + zero-key API routes (`/`, `/nurse`, `/patient/ramesh`, `/session/ramesh`, `/call/ramesh`, `/api/health`) | ✅ All 200; `/api/health` returns `{ ok: true, aiGrader: "off", speechProvider: "webspeech", ivrEnabled: false }` |
+| Fresh clone (no `.env`) → `docker compose up --build -d` (Round 1 verification) | ✅ Container healthy on commit `9018010` (`docker` CLI not installed in current host environment) |
+| `.env` not tracked | ✅ `.env` does not exist and is gitignored |
+| Code size | ~7,440 lines across `src/` + `server/` |
 
-## Not yet verified
+## Remaining external / real-world verification (requires keys, hardware, or clinical study)
 
-- [ ] Live microphone session in Chrome (the build environment's browser has no mic; the demo autopilot covers the same engine path)
-- [ ] AI grader with a real Groq / Gemini key
-- [ ] Kannada recognition on a real device
+- [ ] Live Chrome UI verification with remote debugging (`DevToolsActivePort` not active in current host Chrome session) and real microphone audio
+- [ ] Live external API tests with user-supplied credentials (`LLM_API_KEY` for Groq/Gemini, `SARVAM_API_KEY` or `BHASHINI_*` for Indian-language speech, `TWILIO_*` + `PUBLIC_BASE_URL` for PSTN phone calls)
+- [ ] Physical device verification for Kannada speech recognition
+- [ ] Prospective hospital/IRB clinical validation study comparing automated teach-back grading against nurse judgement (tooling ready in Report tab + CSV export)
 
 ## Known limitations
 
-- Day-3 red-flag check is keyword-based and over-triages on purpose: any mention of a danger word (even "saans theek hai") ends the call.
-- Day-3 calls are simulated in the browser, not real IVR.
-- Chrome's `hi-IN` / `kn-IN` recognition needs internet; the mic needs localhost or HTTPS.
-- Automated teach-back grading is not clinically validated. Sample data, not medical advice.
+- Without `TWILIO_*` credentials, day-3 calls run via the in-browser simulator (`/call/:id`); Twilio webhook flow is verified via unit/API tests.
+- Without `SARVAM_API_KEY` or `BHASHINI_*`, speech runs via browser Web Speech API (`hi-IN`/`kn-IN` recognition requires internet in Chrome; mic requires `localhost` or HTTPS).
+- Automated teach-back grading is not yet validated in a live clinical trial. Sample data, not medical advice.

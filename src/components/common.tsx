@@ -51,19 +51,39 @@ export function VerdictPill({ verdict }: { verdict: Verdict | null }) {
 }
 
 export function AiBadge() {
-  const { aiGrader } = useStore();
+  const { aiGrader, speechProvider } = useStore();
   if (aiGrader === 'unknown') return null;
-  return aiGrader === 'on' ? (
-    <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800 px-3 py-1 text-xs font-semibold">
-      <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden /> AI grader on (+ rule grader)
-    </span>
-  ) : (
-    <span
-      className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 px-3 py-1 text-xs font-semibold"
-      title="Set LLM_API_KEY in .env to enable the AI grader"
-    >
-      <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden /> AI grader: key not set — using rule grader
-    </span>
+  const speechLabel =
+    speechProvider === 'sarvam'
+      ? 'Speech: Sarvam AI'
+      : speechProvider === 'bhashini'
+        ? 'Speech: Bhashini'
+        : 'Speech: Web Speech';
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      <span
+        className={`inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-semibold ${
+          speechProvider === 'sarvam' || speechProvider === 'bhashini'
+            ? 'bg-sky-50 border-sky-300 text-sky-900'
+            : 'bg-slate-100 border-slate-300 text-slate-700'
+        }`}
+        title="Set SARVAM_API_KEY or BHASHINI_* in .env for server Indian-language STT/TTS"
+      >
+        🎙 {speechLabel}
+      </span>
+      {aiGrader === 'on' ? (
+        <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-50 border border-emerald-300 text-emerald-800 px-3 py-1 text-xs font-semibold">
+          <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden /> AI grader on (+ rule grader)
+        </span>
+      ) : (
+        <span
+          className="inline-flex items-center gap-1.5 rounded-full bg-amber-50 border border-amber-300 text-amber-900 px-3 py-1 text-xs font-semibold"
+          title="Set LLM_API_KEY in .env to enable the AI grader"
+        >
+          <span className="h-2 w-2 rounded-full bg-amber-500" aria-hidden /> AI grader: key not set — using rule grader
+        </span>
+      )}
+    </div>
   );
 }
 

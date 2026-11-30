@@ -24,6 +24,8 @@ export interface Patient {
   /** Set while a family check / day-3 call is running. */
   active_session: SessionKind | null;
   discharge_date: string;
+  ehr_mrn?: string;
+  plan_source?: 'template' | 'nurse' | 'ehr';
 }
 
 export interface Instruction {
@@ -41,6 +43,14 @@ export interface Instruction {
   critical: boolean;
   key_elements: KeyElement[];
   danger_phrases: string[];
+  source?: 'template' | 'nurse' | 'ehr';
+}
+
+export interface ClinicianReview {
+  nurse_verdict: Verdict;
+  agrees: boolean;
+  note: string;
+  reviewed_at: string;
 }
 
 export interface Attempt {
@@ -55,6 +65,7 @@ export interface Attempt {
   grader_detail: string;
   demo: boolean;
   created_at: string;
+  clinician_review?: ClinicianReview;
 }
 
 export interface Alert {

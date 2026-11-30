@@ -2,11 +2,23 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { seedState } from '../src/shared/seed';
-import type { Alert, Attempt, DbState, OutOfPlanQuestion, PatientStatus, SessionKind } from '../src/shared/types';
+import { buildInstructionFromDraft, type DraftInstructionInput } from '../src/shared/planBuilder';
+import { materializeImportedInstructions, parseEhrPayload } from '../src/shared/ehrImport';
+import { buildInstructions, seedState } from '../src/shared/seed';
+import type {
+  Alert,
+  Attempt,
+  ClinicianReview,
+  DbState,
+  Instruction,
+  OutOfPlanQuestion,
+  Patient,
+  PatientStatus,
+  SessionKind,
+  Verdict,
+} from '../src/shared/types';
 
-const DATA_DIR = process.env.DATA_DIR || path.resolve(process.cwd(), 'data');
-const DB_FILE = path.join(DATA_DIR, 'db.json');
+const DEFAULT_DATA_DIR = process.env.DATA_DIR || path.resolve(process.cwd(), 'data');
 
 type Listener = (s: DbState) => void;
 
@@ -14,8 +26,12 @@ export class Store {
   private state: DbState;
   private listeners = new Set<Listener>();
   private saveTimer: NodeJS.Timeout | null = null;
+  private dataDir: string;
+  private dbFile: string;
 
-  constructor() {
+  constructor(dataDir = DEFAULT_DATA_DIR) {
+    this.dataDir = dataDir;
+    this.dbFile = path.join(dataDir, 'db.json');
     this.state = this.load();
     this.recomputeAll();
     this.save();
@@ -23,13 +39,13 @@ export class Store {
 
   private load(): DbState {
     try {
-      if (fs.existsSync(DB_FILE)) {
-        const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) as DbState;
+      if (fs.existsSync(this.dbFile)) {
+        const parsed = JSON.parse(fs.readFileSync(this.dbFile, 'utf8')) as DbState;
         if (parsed?.patients && parsed?.instructions) {
           parsed.questions ??= [];
           // a server restart ends any session that was running
           parsed.patients.forEach((p) => (p.active_session = null));
-          console.log(`[store] loaded ${DB_FILE}`);
+          console.log(`[store] loaded ${this.dbFile}`);
           return parsed;
         }
       }
@@ -44,10 +60,10 @@ export class Store {
     if (this.saveTimer) clearTimeout(this.saveTimer);
     this.saveTimer = setTimeout(() => {
       try {
-        fs.mkdirSync(DATA_DIR, { recursive: true });
-        const tmp = `${DB_FILE}.tmp`;
+        fs.mkdirSync(this.dataDir, { recursive: true });
+        const tmp = `${this.dbFile}.tmp`;
         fs.writeFileSync(tmp, JSON.stringify(this.state, null, 1));
-        fs.renameSync(tmp, DB_FILE);
+        fs.renameSync(tmp, this.dbFile);
       } catch (e) {
         console.warn('[store] save failed:', (e as Error).message);
       }
@@ -69,7 +85,7 @@ export class Store {
     for (const fn of this.listeners) fn(this.state);
   }
 
-  /** ALERT if any unresolved alert; In progress during a session; All clear when every critical item is understood. */
+  /** ALERT if any unresolved alert; In progress during a session; All clear when required discharge items are understood. */
   computeStatus(patientId: string): PatientStatus {
     const s = this.state;
     const p = s.patients.find((x) => x.id === patientId);
@@ -78,8 +94,11 @@ export class Store {
     if (p.active_session) return 'in_progress';
     const attempts = s.attempts.filter((a) => a.patient_id === patientId);
     if (attempts.length === 0) return 'not_started';
-    const critical = s.instructions.filter((i) => i.patient_id === patientId && i.stage === 'discharge' && i.critical);
-    const allUnderstood = critical.every((ins) => {
+    const discharge = s.instructions.filter((i) => i.patient_id === patientId && i.stage === 'discharge');
+    if (discharge.length === 0) return 'in_progress';
+    const critical = discharge.filter((i) => i.critical);
+    const required = critical.length > 0 ? critical : discharge;
+    const allUnderstood = required.every((ins) => {
       const latest = attempts
         .filter((a) => a.instruction_id === ins.id && a.session_kind === 'discharge')
         .sort((a, b) => a.created_at.localeCompare(b.created_at))
@@ -141,5 +160,174 @@ export class Store {
     s.alerts = s.alerts.filter((a) => a.patient_id !== patientId);
     s.questions = s.questions.filter((a) => a.patient_id !== patientId);
     this.changed();
+  }
+
+  private uniquePatientId(baseName: string, preferredId?: string): string {
+    const slug = (preferredId || baseName)
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, '-')
+      .replace(/^-|-$/g, '')
+      .slice(0, 28) || 'patient';
+    if (!this.state.patients.some((p) => p.id === slug)) return slug;
+    let n = 2;
+    while (this.state.patients.some((p) => p.id === `${slug}-${n}`)) n++;
+    return `${slug}-${n}`;
+  }
+
+  addPatient(
+    input: Omit<Patient, 'id' | 'status' | 'active_session'> & { id?: string },
+    planMode: 'template' | 'blank' = 'template',
+  ): Patient {
+    const id = this.uniquePatientId(input.name, input.id);
+    const patient: Patient = {
+      ...input,
+      id,
+      discharge_date: input.discharge_date || new Date().toISOString().slice(0, 10),
+      status: 'not_started',
+      active_session: null,
+      plan_source: planMode === 'template' ? 'template' : 'nurse',
+    };
+    this.state.patients.push(patient);
+    if (planMode === 'template') {
+      this.state.instructions.push(...buildInstructions(id));
+    }
+    this.changed();
+    return patient;
+  }
+
+  updatePatient(
+    patientId: string,
+    patch: Partial<Pick<Patient, 'name' | 'age' | 'condition' | 'caregiver' | 'caregiver_relation' | 'phone' | 'language' | 'discharge_date' | 'ehr_mrn'>>,
+  ): Patient | null {
+    const p = this.state.patients.find((x) => x.id === patientId);
+    if (!p) return null;
+    Object.assign(p, patch);
+    this.changed();
+    return p;
+  }
+
+  deletePatient(patientId: string): boolean {
+    const before = this.state.patients.length;
+    this.state.patients = this.state.patients.filter((p) => p.id !== patientId);
+    if (this.state.patients.length === before) return false;
+    this.state.instructions = this.state.instructions.filter((i) => i.patient_id !== patientId);
+    this.state.attempts = this.state.attempts.filter((a) => a.patient_id !== patientId);
+    this.state.alerts = this.state.alerts.filter((a) => a.patient_id !== patientId);
+    this.state.questions = this.state.questions.filter((q) => q.patient_id !== patientId);
+    this.changed();
+    return true;
+  }
+
+  addInstruction(patientId: string, draft: DraftInstructionInput): Instruction | null {
+    const p = this.state.patients.find((x) => x.id === patientId);
+    if (!p) return null;
+    const stage = draft.stage ?? 'discharge';
+    const existingSameStage = this.state.instructions.filter((i) => i.patient_id === patientId && i.stage === stage);
+    const maxPos = existingSameStage.reduce((m, i) => Math.max(m, i.position), stage === 'day3' ? 100 : 0);
+    const ins = buildInstructionFromDraft(patientId, `${patientId}-${randomUUID().slice(0, 8)}`, draft.position ?? maxPos + 1, {
+      ...draft,
+      source: draft.source ?? 'nurse',
+    });
+    this.state.instructions.push(ins);
+    p.plan_source = p.plan_source === 'ehr' ? 'ehr' : 'nurse';
+    this.changed();
+    return ins;
+  }
+
+  updateInstruction(
+    instructionId: string,
+    patch: Partial<Omit<Instruction, 'id' | 'patient_id'>>,
+  ): Instruction | null {
+    const ins = this.state.instructions.find((i) => i.id === instructionId);
+    if (!ins) return null;
+    Object.assign(ins, patch);
+    if (patch.source === undefined) ins.source = 'nurse';
+    const p = this.state.patients.find((x) => x.id === ins.patient_id);
+    if (p && p.plan_source === 'template') p.plan_source = 'nurse';
+    this.changed();
+    return ins;
+  }
+
+  deleteInstruction(instructionId: string): boolean {
+    const before = this.state.instructions.length;
+    this.state.instructions = this.state.instructions.filter((i) => i.id !== instructionId);
+    if (this.state.instructions.length === before) return false;
+    this.changed();
+    return true;
+  }
+
+  reorderInstructions(patientId: string, orderedIds: string[]): boolean {
+    const items = this.state.instructions.filter((i) => i.patient_id === patientId);
+    if (items.length === 0) return false;
+    let dPos = 1;
+    let hPos = 101;
+    const byId = new Map(items.map((i) => [i.id, i]));
+    const seen = new Set<string>();
+    for (const id of orderedIds) {
+      const ins = byId.get(id);
+      if (!ins || seen.has(id)) continue;
+      seen.add(id);
+      ins.position = ins.stage === 'day3' ? hPos++ : dPos++;
+    }
+    for (const ins of items) {
+      if (!seen.has(ins.id)) ins.position = ins.stage === 'day3' ? hPos++ : dPos++;
+    }
+    this.changed();
+    return true;
+  }
+
+  applyTemplatePlan(patientId: string): boolean {
+    const p = this.state.patients.find((x) => x.id === patientId);
+    if (!p) return false;
+    this.state.instructions = this.state.instructions.filter((i) => i.patient_id !== patientId);
+    this.state.instructions.push(...buildInstructions(patientId));
+    p.plan_source = 'template';
+    this.changed();
+    return true;
+  }
+
+  importEhr(rawPayload: string, targetPatientId?: string): { patient: Patient; instructions: Instruction[]; format: string; warnings: string[] } {
+    const parsed = parseEhrPayload(rawPayload);
+    let patient: Patient | undefined;
+
+    if (targetPatientId) {
+      patient = this.state.patients.find((p) => p.id === targetPatientId);
+      if (!patient) throw new Error(`Unknown patient "${targetPatientId}"`);
+      Object.assign(patient, { ...parsed.patient, id: patient.id, plan_source: 'ehr' });
+      this.state.instructions = this.state.instructions.filter((i) => i.patient_id !== patient!.id);
+    } else if (parsed.patient.ehr_mrn && this.state.patients.some((p) => p.ehr_mrn === parsed.patient.ehr_mrn)) {
+      patient = this.state.patients.find((p) => p.ehr_mrn === parsed.patient.ehr_mrn)!;
+      Object.assign(patient, { ...parsed.patient, id: patient.id, plan_source: 'ehr' });
+      this.state.instructions = this.state.instructions.filter((i) => i.patient_id !== patient!.id);
+    } else {
+      const id = this.uniquePatientId(parsed.patient.name, parsed.patient.id);
+      patient = {
+        ...parsed.patient,
+        id,
+        status: 'not_started',
+        active_session: null,
+        plan_source: 'ehr',
+      };
+      this.state.patients.push(patient);
+    }
+
+    const instructions = materializeImportedInstructions(patient.id, parsed.instructions);
+    this.state.instructions.push(...instructions);
+    this.changed();
+    return { patient, instructions, format: parsed.format, warnings: parsed.warnings };
+  }
+
+  reviewAttempt(attemptId: string, nurseVerdict: Verdict, note = ''): Attempt | null {
+    const att = this.state.attempts.find((a) => a.id === attemptId);
+    if (!att) return null;
+    const review: ClinicianReview = {
+      nurse_verdict: nurseVerdict,
+      agrees: att.verdict === nurseVerdict,
+      note: note.trim(),
+      reviewed_at: new Date().toISOString(),
+    };
+    att.clinician_review = review;
+    this.changed();
+    return att;
   }
 }
