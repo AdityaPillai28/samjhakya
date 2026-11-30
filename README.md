@@ -4,6 +4,8 @@
 
 Built for the Scaler × Wispr Flow hackathon (Round 1). Voice is the product: the family screens never offer typing, tap-to-answer, yes/no or multiple choice.
 
+📋 **[Implementation plan](docs/IMPLEMENTATION_PLAN.md)** · ✅ **[Progress log & verification results](docs/PROGRESS.md)**
+
 ## The problem
 
 - After a heart attack, the person who actually manages the pills at home is usually a family caregiver — who gets a rushed, English, paper discharge summary.
