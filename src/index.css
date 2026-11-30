@@ -1,0 +1,15 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+html, body, #root { height: 100%; }
+body { @apply bg-slate-50 text-ink antialiased; -webkit-tap-highlight-color: transparent; }
+:focus-visible { outline: 3px solid #f59e0b; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; }
+}
+.btn { @apply inline-flex items-center justify-center gap-2 rounded-xl px-4 min-h-[48px] font-semibold transition active:scale-[0.98] disabled:opacity-50; }
+.btn-primary { @apply btn bg-brand-500 text-white hover:bg-brand-600; }
+.btn-secondary { @apply btn bg-white text-ink border border-slate-300 hover:bg-slate-100; }
+.btn-danger { @apply btn bg-red-600 text-white hover:bg-red-700; }
+.card { @apply bg-white rounded-2xl border border-slate-200 shadow-sm; }

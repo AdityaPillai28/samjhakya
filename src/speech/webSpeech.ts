@@ -1,0 +1,214 @@
+// Browser Web Speech API implementation of SpeechProvider.
+import { ReplayRequest, StopRequest } from '../shared/engine';
+import type { Lang } from '../shared/types';
+import { BCP47, MicError, type SpeechProvider, type SpeechSupport, type VoiceChoice } from './SpeechProvider';
+
+const SILENCE_MS = 2000; // our own end-of-answer timer
+const NO_SPEECH_MS = 9000; // nothing heard at all → resolve ""
+const HARD_LIMIT_MS = 30000;
+const RATE = 0.9;
+
+const w = (typeof window !== 'undefined' ? window : {}) as any;
+const SR: any = w.SpeechRecognition || w.webkitSpeechRecognition;
+
+function loadVoices(): Promise<SpeechSynthesisVoice[]> {
+  if (!('speechSynthesis' in w)) return Promise.resolve([]);
+  const now = speechSynthesis.getVoices();
+  if (now.length) return Promise.resolve(now);
+  return new Promise((resolve) => {
+    const t = setTimeout(() => resolve(speechSynthesis.getVoices()), 1500);
+    speechSynthesis.addEventListener(
+      'voiceschanged',
+      () => {
+        clearTimeout(t);
+        resolve(speechSynthesis.getVoices());
+      },
+      { once: true },
+    );
+  });
+}
+
+function score(v: SpeechSynthesisVoice): number {
+  const n = v.name.toLowerCase();
+  return (n.includes('google') ? 4 : 0) + (n.includes('natural') || n.includes('online') ? 3 : 0) + (v.localService ? 0 : 1);
+}
+
+function bestVoice(voices: SpeechSynthesisVoice[], bcp: string): SpeechSynthesisVoice | null {
+  const norm = (s: string) => s.replace('_', '-').toLowerCase();
+  const exact = voices.filter((v) => norm(v.lang) === bcp.toLowerCase());
+  const prefix = voices.filter((v) => norm(v.lang).startsWith(bcp.slice(0, 2).toLowerCase()));
+  const pool = exact.length ? exact : prefix;
+  return pool.sort((a, b) => score(b) - score(a))[0] ?? null;
+}
+
+/** Split long text: Chrome silently cuts utterances longer than ~15 s. */
+function chunks(text: string): string[] {
+  return text
+    .split(/(?<=[.!?।])\s+/)
+    .map((s) => s.trim())
+    .filter(Boolean);
+}
+
+export class WebSpeechProvider implements SpeechProvider {
+  readonly name = 'Web Speech API (browser)';
+  private voices: SpeechSynthesisVoice[] = [];
+  private active: { finish: () => void; abort: (r: 'replay' | 'stop') => void } | null = null;
+  private speakToken = 0;
+
+  support(): SpeechSupport {
+    return { stt: !!SR, tts: 'speechSynthesis' in w && 'SpeechSynthesisUtterance' in w };
+  }
+
+  async chooseVoice(lang: Lang): Promise<VoiceChoice> {
+    this.voices = await loadVoices();
+    const v = bestVoice(this.voices, BCP47[lang]);
+    if (v) return { speakLang: lang, fallback: false, voiceName: v.name };
+    if (lang === 'kn') {
+      const hi = bestVoice(this.voices, BCP47.hi);
+      return { speakLang: 'hi', fallback: true, voiceName: hi?.name ?? null };
+    }
+    return { speakLang: lang, fallback: false, voiceName: null };
+  }
+
+  speak(text: string, lang: Lang): Promise<void> {
+    if (!this.support().tts) return Promise.resolve();
+    const token = ++this.speakToken;
+    speechSynthesis.cancel();
+    const voice = bestVoice(this.voices.length ? this.voices : speechSynthesis.getVoices(), BCP47[lang]);
+    const parts = chunks(text);
+    return new Promise<void>((resolve) => {
+      let i = 0;
+      const next = () => {
+        if (token !== this.speakToken || i >= parts.length) return resolve();
+        const part = parts[i++];
+        const u = new SpeechSynthesisUtterance(part);
+        u.lang = voice?.lang ?? BCP47[lang];
+        if (voice) u.voice = voice;
+        u.rate = RATE;
+        // Chrome occasionally never fires onend — guard with a length-based timeout.
+        const guard = setTimeout(done, 2500 + part.length * 110);
+        let finished = false;
+        function done() {
+          if (finished) return;
+          finished = true;
+          clearTimeout(guard);
+          next();
+        }
+        u.onend = done;
+        u.onerror = done;
+        speechSynthesis.speak(u);
+        if (speechSynthesis.paused) speechSynthesis.resume();
+      };
+      next();
+    });
+  }
+
+  cancelSpeech() {
+    this.speakToken++;
+    if (this.support().tts) speechSynthesis.cancel();
+  }
+
+  listen(lang: Lang, onInterim: (text: string) => void): Promise<string> {
+    if (!SR) return Promise.reject(new MicError('unsupported'));
+    return new Promise<string>((resolve, reject) => {
+      const rec = new SR();
+      rec.lang = BCP47[lang];
+      rec.interimResults = true;
+      rec.continuous = true;
+      rec.maxAlternatives = 1;
+
+      let text = '';
+      let heard = false;
+      let settled = false;
+      let silence: ReturnType<typeof setTimeout> | undefined;
+      const noSpeech = setTimeout(() => finish(), NO_SPEECH_MS);
+      const hard = setTimeout(() => finish(), HARD_LIMIT_MS);
+      const clear = () => {
+        clearTimeout(silence);
+        clearTimeout(noSpeech);
+        clearTimeout(hard);
+        this.active = null;
+      };
+      const finish = () => {
+        if (settled) return;
+        settled = true;
+        clear();
+        try {
+          rec.stop();
+        } catch {
+          /* ignore */
+        }
+        resolve(text.trim());
+      };
+      const fail = (err: Error) => {
+        if (settled) return;
+        settled = true;
+        clear();
+        try {
+          rec.abort();
+        } catch {
+          /* ignore */
+        }
+        reject(err);
+      };
+
+      rec.onresult = (e: any) => {
+        // Rebuild from all results — robust against duplicate partials on Android.
+        let finals = '';
+        let interim = '';
+        for (let i = 0; i < e.results.length; i++) {
+          const r = e.results[i];
+          if (r.isFinal) finals += ` ${r[0].transcript}`;
+          else interim += ` ${r[0].transcript}`;
+        }
+        text = `${finals} ${interim}`.replace(/\s+/g, ' ').trim();
+        if (text) {
+          heard = true;
+          clearTimeout(noSpeech);
+        }
+        onInterim(text);
+        clearTimeout(silence);
+        silence = setTimeout(finish, SILENCE_MS);
+      };
+      rec.onerror = (e: any) => {
+        const code = e?.error;
+        if (code === 'aborted') return;
+        if (code === 'no-speech') return finish();
+        if (code === 'not-allowed' || code === 'service-not-allowed' || code === 'audio-capture') return fail(new MicError(code));
+        if (code === 'network') return fail(new MicError('network'));
+        finish();
+      };
+      rec.onend = () => {
+        if (settled) return;
+        if (!heard) {
+          // Chrome sometimes ends early before anyone spoke — keep listening.
+          try {
+            rec.start();
+            return;
+          } catch {
+            /* fall through */
+          }
+        }
+        finish();
+      };
+
+      this.active = {
+        finish,
+        abort: (reason) => fail(reason === 'replay' ? new ReplayRequest() : new StopRequest()),
+      };
+      try {
+        rec.start();
+      } catch (err) {
+        fail(new MicError('start-failed'));
+      }
+    });
+  }
+
+  finishListen() {
+    this.active?.finish();
+  }
+
+  abortListen(reason: 'replay' | 'stop') {
+    this.active?.abort(reason);
+  }
+}
