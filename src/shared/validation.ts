@@ -11,6 +11,10 @@ export interface ValidationStats {
   criticalFalsePasses: number;
   /** Conservative metric: automated grader marked "partly"/"wrong", nurse marked "understood". */
   overStrictCount: number;
+  /** Attempts where the rule and AI graders disagreed. */
+  disagreements: number;
+  /** ...of which no nurse has reviewed yet. */
+  disagreementsUnreviewed: number;
   matrix: Record<Verdict, Record<Verdict, number>>;
 }
 
@@ -27,8 +31,14 @@ export function computeValidationStats(attempts: Attempt[], instructions: Instru
   let agreements = 0;
   let criticalFalsePasses = 0;
   let overStrictCount = 0;
+  let disagreements = 0;
+  let disagreementsUnreviewed = 0;
 
   for (const a of attempts) {
+    if (a.needs_review) {
+      disagreements++;
+      if (!a.clinician_review) disagreementsUnreviewed++;
+    }
     const rev = a.clinician_review;
     if (!rev) continue;
     reviewedCount++;
@@ -53,6 +63,8 @@ export function computeValidationStats(attempts: Attempt[], instructions: Instru
     agreementRate: reviewedCount > 0 ? Math.round((agreements / reviewedCount) * 100) : null,
     criticalFalsePasses,
     overStrictCount,
+    disagreements,
+    disagreementsUnreviewed,
     matrix,
   };
 }
@@ -87,6 +99,7 @@ export function exportValidationCsv(state: DbState, patientId?: string): string 
     'agrees',
     'nurse_note',
     'reviewed_at',
+    'graders_disagree',
   ];
 
   const lines = [header.join(',')];
@@ -115,6 +128,7 @@ export function exportValidationCsv(state: DbState, patientId?: string): string 
         r ? String(r.agrees) : '',
         r?.note ?? '',
         r?.reviewed_at ?? '',
+        a.needs_review ? 'true' : 'false',
       ]
         .map(csvCell)
         .join(','),

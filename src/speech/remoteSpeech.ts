@@ -97,9 +97,22 @@ export class RemoteSpeechProvider implements SpeechProvider {
     this.fallback.cancelSpeech();
   }
 
+  /** True when the last listen() went to the browser fallback, whose n-best and confidence are then meaningful. */
+  private listenedViaFallback = false;
+
+  lastAlternatives(): string[] {
+    return this.listenedViaFallback ? (this.fallback.lastAlternatives?.() ?? []) : [];
+  }
+
+  lastConfidence(): number | null {
+    return this.listenedViaFallback ? (this.fallback.lastConfidence?.() ?? null) : null;
+  }
+
   async listen(lang: Lang, onInterim: (text: string) => void): Promise<string> {
+    this.listenedViaFallback = false;
     const AudioCtx = (window as any).AudioContext || (window as any).webkitAudioContext;
     if (!navigator.mediaDevices?.getUserMedia || !AudioCtx) {
+      this.listenedViaFallback = true;
       return this.fallback.listen(lang, onInterim);
     }
 

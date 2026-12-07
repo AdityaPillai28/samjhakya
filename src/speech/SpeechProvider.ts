@@ -32,6 +32,13 @@ export interface SpeechProvider {
   cancelSpeech(): void;
   /** Listen until ~2 s of silence; resolves the transcript. */
   listen(lang: Lang, onInterim: (text: string) => void): Promise<string>;
+  /**
+   * Other recognition hypotheses for the most recent listen() (best first, excluding the
+   * transcript itself). Optional: providers without n-best output simply omit it.
+   */
+  lastAlternatives?(): string[];
+  /** Mean recognition confidence (0–1) of the last listen(); null when the provider cannot tell. Optional. */
+  lastConfidence?(): number | null;
   /** Resolve the current listen early with what was heard so far. */
   finishListen(): void;
   /** Abort the current listen: 'replay' → rejects ReplayRequest, 'stop' → StopRequest. */

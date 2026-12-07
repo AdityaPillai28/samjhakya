@@ -108,6 +108,31 @@ describe('Express API & SPA routes end-to-end', () => {
     expect(ttsRes.status).toBe(503);
   });
 
+  it('grades with speech-recognition alternatives: a danger phrase in any of them is wrong', async () => {
+    const { app } = makeTestApp();
+    const good = 'Roz nashte ke baad, ek saal, doctor bole tabhi band';
+    const ok = await invokeApp(app, 'POST', '/api/grade', { instructionId: 'ramesh-i1', transcript: good, lang: 'hi' });
+    expect(ok.json().verdict).toBe('understood');
+    const alt = await invokeApp(app, 'POST', '/api/grade', {
+      instructionId: 'ramesh-i1',
+      transcript: good,
+      lang: 'hi',
+      alternatives: ['Roz nashte ke baad, jab tak dard hai', 42, null],
+    });
+    expect(alt.json().verdict).toBe('wrong');
+    expect(alt.json().rule.danger).toContain('speech alternative');
+  });
+
+  it('stores the graders-disagree flag on attempts (strict boolean only)', async () => {
+    const { app, store } = makeTestApp();
+    const base = { patient_id: 'ramesh', instruction_id: 'ramesh-i1', session_kind: 'discharge', attempt_no: 1, transcript: 'x', verdict: 'partly', missing: [], grader_detail: '' };
+    const a = (await invokeApp(app, 'POST', '/api/attempts', { ...base, needs_review: true })).json();
+    const b = (await invokeApp(app, 'POST', '/api/attempts', { ...base, needs_review: 'yes' })).json();
+    expect(a.needs_review).toBe(true);
+    expect(b.needs_review).toBe(false);
+    expect(store.snapshot.attempts.filter((x) => x.needs_review)).toHaveLength(1);
+  });
+
   it('supports nurse patient creation, custom instructions, EHR FHIR import, validation review, and IVR webhook flow', async () => {
     const { app, ivr } = makeTestApp();
 

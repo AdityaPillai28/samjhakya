@@ -387,13 +387,18 @@ export function InstructionEditorModal({
     setBusy(true);
     try {
       const key_elements: KeyElement[] = keyRows
-        .map((r) => ({
-          name: r.name.trim(),
-          phrases: r.phrases
-            .split(',')
-            .map((p) => p.trim())
-            .filter(Boolean),
-        }))
+        .map((r) => {
+          // Keep an element's approved follow-up question across edits (matched by element name).
+          const followup = existing?.key_elements.find((k) => k.name === r.name.trim())?.followup;
+          return {
+            name: r.name.trim(),
+            phrases: r.phrases
+              .split(',')
+              .map((p) => p.trim())
+              .filter(Boolean),
+            ...(followup ? { followup } : {}),
+          };
+        })
         .filter((k) => k.name && k.phrases.length > 0);
       const qList = questionsPrimary
         .split(/\r?\n/)

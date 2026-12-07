@@ -343,6 +343,13 @@ function ReportTab({ state, patient, items }: { state: DbState; patient: Patient
                 <b className={stats.criticalFalsePasses > 0 ? 'text-rose-600' : 'text-slate-900'}>{stats.criticalFalsePasses}</b>
               </>
             )}
+            {stats.disagreements > 0 && (
+              <>
+                {' '}
+                · Graders disagreed: <b className="text-slate-900">{stats.disagreements}</b>
+                {stats.disagreementsUnreviewed > 0 && <b className="text-amber-700"> ({stats.disagreementsUnreviewed} to review)</b>}
+              </>
+            )}
           </p>
         </div>
         <button
@@ -449,6 +456,14 @@ function InstructionReport({ ins, attempts }: { ins: Instruction; attempts: Atte
                 </span>
                 <VerdictPill verdict={a.verdict} />
                 {a.demo && <span className="rounded-full bg-slate-200 text-slate-700 text-[11px] font-semibold px-2 py-0.5">demo</span>}
+                {a.needs_review && !a.clinician_review && (
+                  <span
+                    className="rounded-full bg-amber-100 text-amber-900 border border-amber-300 text-[11px] font-semibold px-2 py-0.5"
+                    title="The rule grader and the AI grader disagreed about whether this was understood. The stricter verdict was used."
+                  >
+                    ⚠ Graders disagree — please review
+                  </span>
+                )}
                 <span className="text-xs text-slate-400 ml-auto">{fmtTime(a.created_at)}</span>
               </div>
               <p className="mt-1 text-base text-slate-900">“{a.transcript || '(no answer)'}”</p>

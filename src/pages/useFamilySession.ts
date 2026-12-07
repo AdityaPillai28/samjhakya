@@ -91,7 +91,8 @@ export function useFamilySession(patientId: string, kind: SessionKind, demo: Sce
     const io: EngineIO = {
       speak: (text) => provider.speak(text, lang),
       listen: (onInterim) => provider.listen(p.language, onInterim),
-      grade: (item, transcript) => api.grade(item, transcript, lang),
+      grade: (item, transcript) => api.grade(item, transcript, lang, provider.lastAlternatives?.() ?? []),
+      listenConfidence: () => provider.lastConfidence?.() ?? null,
       recordAttempt: async (a) => {
         await api.attempt({ ...a, patient_id: p.id, demo: !!demo }).catch(() => {});
       },

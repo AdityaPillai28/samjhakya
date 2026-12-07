@@ -34,7 +34,9 @@ Any OpenAI-compatible `/chat/completions` endpoint works. On start the server ca
 ```bash
 npm ci
 npm run dev        # Express API on :3000 + Vite on :5173 (proxied)
-npm test           # Vitest: rule grader, AI-reply parsing, session engine, demo scenarios
+npm test           # Vitest: rule grader, AI-reply parsing, session engine, demo scenarios, grader eval gate
+npm run eval       # grader report on the gold set (tuning + held-out), with every failure explained
+npm run eval:ai    # same, live against the AI grader (needs LLM_API_KEY)
 npm run build && npm start   # production build served on :3000
 ```
 
@@ -102,20 +104,25 @@ Session flow (`src/shared/engine.ts`):
 ```
 ASK -> LISTEN -> GRADE -> understood: CONFIRM ("Bilkul sahi") -> NEXT
                        partly/wrong: REEXPLAIN (simple_text) -> ASK with a DIFFERENT wording (max 2 retries)
+                       partly & the missing element has an approved follow-up question:
+                           REEXPLAIN -> ask ONLY about that element -> grade previous + new answer together
                        critical & still wrong after 2 retries: ALERT -> NEXT
                        non-critical & still wrong after 2 retries: needs review -> NEXT
 all done -> spoken SUMMARY (only simple_text) -> END
 ```
 
+If Chrome reports low recognition confidence (< 0.5) and the answer is not understood and has no danger phrase, the family hears *"Maaf kijiye, theek se sunai nahi diya. Phir se boliye"* once per item, without using an attempt.
+
 Items are asked **critical first**, then by position.
 
 ## Safety rules (enforced in code, not left to the AI)
 
-1. **Rule grader always runs** (`src/shared/ruleGrader.ts`). Each instruction has `key_elements` and `danger_phrases` in Roman, **Devanagari** (Chrome's `hi-IN` output) and **Kannada script** (`kn-IN` output), with digit and word forms of numbers. Text is normalised (NFC, lowercase, punctuation/danda stripped, native digits → ASCII, nukta and chandrabindu unified). All elements → understood; some → partly; none, any danger phrase, or empty → wrong.
-2. **AI grader is optional and can only make things stricter.** Final verdict = stricter of rule and AI (wrong > partly > understood). Invalid JSON or confidence < 0.7 → wrong. No key / network error / timeout (2.5 s) → rule verdict alone (logged). A critical item is never marked understood on a guess.
+1. **Rule grader always runs** (`src/shared/ruleGrader.ts`). Each instruction has `key_elements` and `danger_phrases` in Roman, **Devanagari** (Chrome's `hi-IN` output) and **Kannada script** (`kn-IN` output), with digit and word forms of numbers. Text is normalised (NFC, lowercase, punctuation/danda stripped, native digits → ASCII, nukta and chandrabindu unified). Speech-recognition spelling drift is matched phonetically (`src/shared/phonetic.ts`: *nashte/naste/nasthe*, *daktar/doctor*, Devanagari ↔ Roman), but short words never match fuzzily. A key element right next to a negator (*"nashte ke baad nahi"*, *"not after breakfast"*) does not count, while correct double negatives (*"jab tak doctor nahi bolte, band nahi karenge"*) do. On critical items, planning to stop a medicine on their own (*"khud band kar denge"*) is a danger phrase unless forbidden in the same clause. Chrome's top-3 recognition alternatives are graded too: a danger phrase in **any** of them → wrong; *understood* comes only from the top transcript. All elements → understood; some → partly; none, any danger phrase, or empty → wrong.
+2. **AI grader is optional and can only make things stricter.** Final verdict = stricter of rule and AI (wrong > partly > understood). The AI judges **each key element** (correct / missing / contradicted) and must quote the transcript as evidence; the verdict is computed in code from those judgements, and a "correct" claim whose quote is not in the transcript counts as missing. The prompt carries four few-shot examples (code-mixed, noisy Devanagari, a self-stop danger, Kannada). Invalid JSON or confidence < 0.7 → wrong. No key / network error / timeout (`LLM_TIMEOUT_MS`, default 3.5 s) → rule verdict alone (logged). A critical item is never marked understood on a guess.
 3. **The app never generates medical content.** Every re-explanation and the final summary are built only from the doctor-approved `simple_text`.
 4. **Day-3 red-flag check runs before any grading/AI call** (chest pain, saans/सांस, behosh/बेहोश, pasina/पसीना, soojan/सूजन, ಎದೆ ನೋವು …) with **clause-level negation handling**: explicit denials like *"Nahi, saans bilkul theek hai, koi soojan nahi hai"* or *"No chest pain, no swelling"* proceed normally, while any affirmed, mixed, uncertain, or persistent double-negative mention (*"saans phoolna band nahi ho raha"*) immediately stops the call, says "Abhi 108 par call kijiye", shows a full-screen 108 card, and alerts the nurse. It is **off at the bedside**, so an answer like "jab tak chest pain hai" is graded, not escalated.
 5. **Escalation:** a critical item still not understood after 2 retries raises an alert on the nurse dashboard.
+5a. **Grader disagreement is surfaced, not hidden:** when the rule grader and the AI disagree about "understood", the stricter verdict is still used, the attempt is marked **⚠ Graders disagree — please review** on the Report, counted on the dashboard, and exported in the audit CSV (`graders_disagree`). With `LLM_SAMPLES` > 1 each answer is graded several times; the strictest sample wins and confidence becomes the agreement rate.
 6. **Questions outside the plan** (question word + no key element) → "Yeh main nurse ko bata deta hoon", logged to the report, then the item is asked again. The second time, it is graded normally.
 7. API keys stay on the server; the browser only calls `/api/grade`, `/api/speech/*`, and `/api/ivr/*`.
 
@@ -140,6 +147,17 @@ All optional integrations live in `.env.example` and fall back cleanly when unse
 - Use **Chrome on desktop or Android**. Firefox/Safari lack Indian-language speech recognition in Web Speech mode (→ `/unsupported`).
 - The mic needs a **secure context**: `http://localhost` or HTTPS. Opening the app via a LAN IP over plain http (e.g. `http://192.168.1.5:3000` on a phone) blocks the mic. Use HTTPS (e.g. a tunnel) or Chrome's "insecure origins treated as secure" flag for phone testing.
 - Chrome's `hi-IN`/`kn-IN` recognition runs on Google's servers, so it needs internet.
+
+## Grader evaluation
+
+`src/shared/eval/` holds a labelled teach-back set — what a cardiac nurse would judge each answer to be — across Roman Hindi, Devanagari, Kannada, English and code-mixed speech, with label-preserving speech-recognition noise (fillers, no punctuation, *naste/daktar/sal/roj*-style spellings). `npm test` fails if any critical instruction is passed when it should not be, or if accuracy drops below the ratchet.
+
+| Set | Cases | Accuracy | Cohen's κ | Critical false passes |
+|---|---|---|---|---|
+| Tuning (grader fixes were made against it) | 341 | 99.7% | 0.995 | 0 |
+| **Held-out** (written after tuning, never tuned on) | 120 | **87.5%** | 0.805 | 0 |
+
+The held-out number is the honest one. Its main gap: dangerous plans phrased in ways no keyword list anticipates (*"pankha chala denge, theek ho jayega"*) are graded *partly* — the family is re-asked, but the danger is not named. Catching those is the AI grader's job; measure it with `npm run eval:ai`. Both sets were written by the developers, not taken from real wards: they are a regression gate, not clinical validation.
 
 ## Limitations
 

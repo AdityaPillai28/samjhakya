@@ -69,7 +69,11 @@ export function createApp(store: Store) {
     const item = store.snapshot.instructions.find((i) => i.id === instructionId);
     if (!item) return res.status(404).json({ error: 'unknown instruction' });
 
-    const rule = gradeRule(item, transcript);
+    const alternatives = (Array.isArray(req.body?.alternatives) ? req.body.alternatives : [])
+      .slice(0, 3)
+      .map((a: unknown) => str(a))
+      .filter(Boolean);
+    const rule = gradeRule(item, transcript, alternatives);
     if (!aiEnabled) return res.json(combineGrades(rule, null, 'off'));
     if (!transcript.trim() || rule.danger) return res.json(combineGrades(rule, null, 'on'));
     const ai = await gradeWithAi(item, transcript, lang);
@@ -95,8 +99,9 @@ export function createApp(store: Store) {
       transcript: str(b.transcript),
       verdict: b.verdict,
       missing: Array.isArray(b.missing) ? b.missing.map((m: unknown) => str(m, 200)) : [],
-      grader_detail: str(b.grader_detail, 500),
+      grader_detail: str(b.grader_detail, 1000),
       demo: !!b.demo,
+      needs_review: b.needs_review === true,
     });
     res.json(rec);
   });

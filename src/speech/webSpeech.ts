@@ -7,6 +7,8 @@ const SILENCE_MS = 2000; // our own end-of-answer timer
 const NO_SPEECH_MS = 9000; // nothing heard at all → resolve ""
 const HARD_LIMIT_MS = 30000;
 const RATE = 0.9;
+/** n-best hypotheses requested from Chrome; extra ones are only used to catch danger phrases. */
+const MAX_ALTERNATIVES = 3;
 
 const w = (typeof window !== 'undefined' ? window : {}) as any;
 const SR: any = w.SpeechRecognition || w.webkitSpeechRecognition;
@@ -54,6 +56,16 @@ export class WebSpeechProvider implements SpeechProvider {
   private voices: SpeechSynthesisVoice[] = [];
   private active: { finish: () => void; abort: (r: 'replay' | 'stop') => void } | null = null;
   private speakToken = 0;
+  private alternatives: string[] = [];
+  private confidence: number | null = null;
+
+  lastAlternatives(): string[] {
+    return this.alternatives;
+  }
+
+  lastConfidence(): number | null {
+    return this.confidence;
+  }
 
   support(): SpeechSupport {
     return { stt: !!SR, tts: 'speechSynthesis' in w && 'SpeechSynthesisUtterance' in w };
@@ -115,7 +127,9 @@ export class WebSpeechProvider implements SpeechProvider {
       rec.lang = BCP47[lang];
       rec.interimResults = true;
       rec.continuous = true;
-      rec.maxAlternatives = 1;
+      rec.maxAlternatives = MAX_ALTERNATIVES;
+      this.alternatives = [];
+      this.confidence = null;
 
       let text = '';
       let heard = false;
@@ -162,6 +176,28 @@ export class WebSpeechProvider implements SpeechProvider {
           else interim += ` ${r[0].transcript}`;
         }
         text = `${finals} ${interim}`.replace(/\s+/g, ' ').trim();
+        // Alternative k = every segment's k-th hypothesis (or its best one if it has fewer).
+        const alts: string[] = [];
+        for (let k = 1; k < MAX_ALTERNATIVES; k++) {
+          let alt = '';
+          let differs = false;
+          for (let i = 0; i < e.results.length; i++) {
+            const r = e.results[i];
+            const pick = r.length > k ? r[k] : r[0];
+            if (r.length > k) differs = true;
+            alt += ` ${pick?.transcript ?? ''}`;
+          }
+          alt = alt.replace(/\s+/g, ' ').trim();
+          if (differs && alt && alt !== text) alts.push(alt);
+        }
+        this.alternatives = alts;
+        // Chrome reports 0 when it has no estimate; only average real values from final segments.
+        const confs: number[] = [];
+        for (let i = 0; i < e.results.length; i++) {
+          const c = Number(e.results[i].isFinal ? e.results[i][0]?.confidence : 0);
+          if (c > 0) confs.push(c);
+        }
+        this.confidence = confs.length ? confs.reduce((a, b) => a + b, 0) / confs.length : null;
         if (text) {
           heard = true;
           clearTimeout(noSpeech);

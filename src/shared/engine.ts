@@ -4,15 +4,22 @@
 //                          partly/wrong: REEXPLAIN (simple_text) -> ASK (different wording), max 2 retries
 //                          critical & still wrong after 2 retries: ALERT -> NEXT
 //                          non-critical & still wrong after 2 retries: needs-review -> NEXT
+//                          partly + missing element has an approved follow-up question:
+//                            REEXPLAIN -> ask only about that element -> grade (previous + new answer together)
 //   all done -> SUMMARY (built only from simple_text) -> END
+//
+// Unclear audio: if speech recognition reports low confidence and the answer is not
+// understood (and has no danger phrase), the family gets one free "please say it again".
 //
 // Day-3 only: a keyword red-flag check runs on every transcript BEFORE grading;
 // a hit stops the call and speaks "Abhi 108 par call kijiye".
 
-import { detectRedFlag, isOutOfPlanQuestion } from './ruleGrader';
+import { detectRedFlag, gradeRule, isOutOfPlanQuestion } from './ruleGrader';
 import type { GradeResult, Instruction, Lang, SessionKind, Verdict } from './types';
 
 export const MAX_RETRIES = 2; // => at most 3 attempts per instruction
+/** Below this speech-recognition confidence (0–1) a not-understood answer earns one free re-listen. 0 = unknown, ignored. */
+export const LOW_ASR_CONFIDENCE = 0.5;
 
 export type Phase =
   | 'IDLE'
@@ -61,6 +68,11 @@ export const PHRASES: Record<string, Record<Lang, string>> = {
     kn: 'ಇದನ್ನು ನಾನು ನರ್ಸ್‌ಗೆ ತಿಳಿಸುತ್ತೇನೆ.',
   },
   noAnswer: { hi: 'Phir se boliye.', en: 'Please say that again.', kn: 'ಮತ್ತೊಮ್ಮೆ ಹೇಳಿ.' },
+  notClear: {
+    hi: 'Maaf kijiye, theek se sunai nahi diya. Phir se boliye.',
+    en: "Sorry, I didn't hear that clearly. Please say it again.",
+    kn: 'ಕ್ಷಮಿಸಿ, ಸರಿಯಾಗಿ ಕೇಳಿಸಲಿಲ್ಲ. ಮತ್ತೊಮ್ಮೆ ಹೇಳಿ.',
+  },
   redFlag: { hi: 'Abhi 108 par call kijiye.', en: 'Call 108 right now.', kn: 'ಈಗಲೇ 108 ಗೆ ಕರೆ ಮಾಡಿ.' },
   summary: { hi: 'Ek baar poora plan sun lijiye.', en: 'Here is the whole plan once more.', kn: 'ಒಮ್ಮೆ ಪೂರ್ತಿ ಯೋಜನೆ ಕೇಳಿ.' },
   bye: {
@@ -114,6 +126,17 @@ export interface AttemptRecord {
   verdict: Verdict;
   missing: string[];
   grader_detail: string;
+  needs_review?: boolean;
+}
+
+/** Follow-up for a "partly" answer: ask about one missing element, then grade old + new answer together. */
+export function pickFollowup(item: Instruction, missing: string[], lang: Lang): { element: string; question: string } | null {
+  for (const name of missing) {
+    const el = item.key_elements.find((k) => k.name === name);
+    const q = el?.followup?.[lang] || el?.followup?.hi;
+    if (el && q) return { element: el.name, question: q };
+  }
+  return null;
 }
 
 export interface EngineIO {
@@ -121,6 +144,8 @@ export interface EngineIO {
   /** Resolves with the final transcript. Rejects with ReplayRequest when the user asks to hear the question again. */
   listen(onInterim: (text: string) => void): Promise<string>;
   grade(item: Instruction, transcript: string): Promise<GradeResult>;
+  /** Speech-recognition confidence (0–1) of the last listen(); null or 0 when unknown. Optional. */
+  listenConfidence?(): number | null;
   recordAttempt(a: AttemptRecord): Promise<void>;
   raiseAlert(a: { instruction_id: string | null; kind: 'not_understood' | 'red_flag'; reason: string; transcript: string }): Promise<void>;
   logQuestion(q: { instruction_id: string; transcript: string }): Promise<void>;
@@ -254,10 +279,12 @@ export class SessionEngine {
     let attemptNo = 1;
     let freeRelistens = 1; // one silent "Phir se boliye" per item before an empty answer counts
     let oopUsed = false; // one out-of-plan question per item does not consume an attempt
+    let unclearRelistens = 1; // one free re-listen when speech recognition was unsure
+    let followup: { element: string; question: string; carry: string } | null = null;
     let askAgain = true;
     while (true) {
       this.check();
-      const question = pickQuestion(item, lang, attemptNo);
+      const question = followup?.question ?? pickQuestion(item, lang, attemptNo);
       if (askAgain) {
         this.set({ attemptNo, question, transcript: '' });
         await this.say(question, 'ASK');
@@ -321,11 +348,31 @@ export class SessionEngine {
         continue; // re-ask (same attempt number)
       }
 
+      // A follow-up answer is graded together with the answer it completes.
+      const graded: string = followup ? `${followup.carry} ${transcript}` : transcript;
+
+      // Unclear audio: low recognition confidence + not understood + no danger → ask again, free.
+      const conf = this.io.listenConfidence?.() ?? null;
+      if (unclearRelistens > 0 && conf !== null && conf > 0 && conf < LOW_ASR_CONFIDENCE) {
+        const local = gradeRule(item, graded);
+        if (local.verdict !== 'understood' && !local.danger) {
+          unclearRelistens--;
+          this.set({ mic: 'error' });
+          await this.say(PHRASES.notClear[lang]);
+          askAgain = false;
+          continue;
+        }
+      }
+
       // GRADE
       this.set({ phase: 'GRADE', mic: 'thinking' });
-      const g = await this.io.grade(item, transcript);
+      const g = await this.io.grade(item, graded);
       this.check();
       this.set({ lastVerdict: g.verdict, lastMissing: g.missing, aiStatus: g.aiStatus });
+      const notes = [
+        followup ? `follow-up on "${followup.element}", graded with previous answer "${followup.carry}"` : '',
+        conf ? `asr confidence ${Math.round(conf * 100) / 100}` : '',
+      ].filter(Boolean);
       await this.io.recordAttempt({
         instruction_id: item.id,
         session_kind: kind,
@@ -333,7 +380,8 @@ export class SessionEngine {
         transcript,
         verdict: g.verdict,
         missing: g.missing,
-        grader_detail: g.detail,
+        grader_detail: [...notes, g.detail].join('; '),
+        needs_review: g.needsReview,
       });
 
       const d = decide(item, attemptNo, g.verdict);
@@ -346,6 +394,9 @@ export class SessionEngine {
       if (d === 'reexplain') {
         await this.say(`${PHRASES.reexplain[lang]} ${item.simple_text[lang]}`, 'REEXPLAIN');
         attemptNo++;
+        // Only a "partly" answer (something right, nothing dangerous) is carried into a follow-up.
+        const next = g.verdict === 'partly' && !g.rule.danger ? pickFollowup(item, g.rule.missing, lang) : null;
+        followup = next ? { ...next, carry: graded } : null;
         continue;
       }
       if (d === 'alert') {

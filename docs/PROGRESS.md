@@ -39,7 +39,10 @@ Status against [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Last updated: 3
 ### Grading, safety & clinical validation
 - [x] Rule grader with Roman + Devanagari + Kannada phrases and number word forms
 - [x] Danger phrases force "wrong"
-- [x] AI grader (OpenAI-compatible, plain `fetch`, temp 0, 2.5 s timeout, `response_format: json_object`, code-fence stripping)
+- [x] AI grader (OpenAI-compatible, plain `fetch`, temp 0, `LLM_TIMEOUT_MS` timeout (default 3.5 s), `response_format: json_object`, code-fence stripping)
+- [x] **Grader upgrade, phase 2:** labelled gold set (341 tuning + 120 held-out cases, 5 language forms, ASR-noise augmentation) with `npm run eval` / `npm run eval:ai` reports (accuracy, Cohen's κ, critical false passes, false-fail rate, per-language/tag/instruction slices) and a CI gate in `src/shared/eval/gate.test.ts`; rule/AI disagreement flagged for nurse review (Report badge, dashboard count, CSV column); optional self-consistency sampling (`LLM_SAMPLES`)
+- [x] **Grader upgrade, phase 3:** targeted follow-up questions for a missing element (graded together with the previous answer; approved wordings in `FOLLOWUPS`, kept across nurse edits); one free re-listen when speech-recognition confidence is low
+- [x] **Grader upgrade, phase 1:** per-element AI judgement with transcript-quoted evidence verified in code, few-shot prompt (HI/Devanagari/KN, includes a self-stop danger), phonetic matching for ASR drift (`src/shared/phonetic.ts`), key-element negation with double-negative guard, self-stop danger on critical items, top-3 ASR alternatives checked for danger phrases
 - [x] Invalid JSON / confidence < 0.7 → wrong; AI unavailable → rule verdict (logged)
 - [x] Final verdict = stricter of rule and AI
 - [x] Startup check of `LLM_MODEL` against `GET /models`
@@ -65,7 +68,8 @@ Status against [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Last updated: 3
 | Check | Result |
 |---|---|
 | `npm ci` + `npm run build` (`tsc --noEmit`, Vite, esbuild) | ✅ Clean pass (`dist/` 258.16 kB JS, `dist-server/index.mjs` 124.3 kb) |
-| `npm test` (Vitest) | ✅ 61 / 61 passing across 7 suites (`ruleGrader`, `engine`, `ehrImport`, `validation`, `wav`, `ivr`, `api`) |
+| `npm test` (Vitest) | ✅ 108 / 108 passing across 12 suites (`ruleGrader`, `phase1Grader`, `aiElements`, `phase2Review`, `phase3Engine`, `eval/gate`, `engine`, `ehrImport`, `validation`, `wav`, `ivr`, `api`) |
+| `npm run eval` (rule grader) | ✅ Tuning 341 cases 99.7% (κ 0.995), held-out 120 cases 87.5% (κ 0.805); 0 critical false passes on both |
 | Express SPA + zero-key API routes (`/`, `/nurse`, `/patient/ramesh`, `/session/ramesh`, `/call/ramesh`, `/api/health`) | ✅ All 200; `/api/health` returns `{ ok: true, aiGrader: "off", speechProvider: "webspeech", ivrEnabled: false }` |
 | Fresh clone (no `.env`) → `docker compose up --build -d` (Round 1 verification) | ✅ Container healthy on commit `9018010` (`docker` CLI not installed in current host environment) |
 | `.env` not tracked | ✅ `.env` does not exist and is gitignored |

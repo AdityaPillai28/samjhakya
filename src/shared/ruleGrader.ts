@@ -3,7 +3,8 @@
 // so every phrase list carries Roman + Devanagari + Kannada variants and both
 // digit and word forms of numbers. Normalisation makes them comparable.
 
-import type { AiResult, Instruction, RuleResult, Verdict } from './types';
+import { fuzzyFind, tokensMatch } from './phonetic';
+import type { AiElement, AiResult, Instruction, RuleResult, Verdict } from './types';
 
 const DEVANAGARI_DIGITS = '०१२३४५६७८९';
 const KANNADA_DIGITS = '೦೧೨೩೪೫೬೭೮೯';
@@ -43,17 +44,153 @@ export function containsWord(normText: string, word: string): boolean {
   return ` ${normText} `.includes(` ${w} `);
 }
 
-export function gradeRule(instruction: Pick<Instruction, 'key_elements' | 'danger_phrases'>, transcript: string): RuleResult {
+// ---------- Key-element negation & self-stop (Phase 1) ----------
+const STRICT_NEGATORS = ['nahi', 'nahin', 'nai', 'not', 'never', 'illa', 'नहीं', 'नही', 'ಇಲ್ಲ'];
+const PROHIBITIVES = ['mat', 'nahi', 'nahin', 'na', 'never', 'not', 'dont', 'don', 'मत', 'नहीं', 'नही', 'ना', 'ಬೇಡ', 'ಬೇಡಿ', 'ಇಲ್ಲ'];
+
+/**
+ * Self-stop phrases: the family plans to stop a medicine on their own. Dangerous for
+ * any critical item unless the clause forbids it ("khud band mat karna").
+ */
+export const SELF_STOP_PHRASES = [
+  'khud band', 'khud hi band', 'khud se band', 'apne aap band', 'apne se band', 'apne hisab se band',
+  'hum band kar denge', 'hum khud', 'khud rok', 'khud hi rok', 'apne aap rok',
+  'खुद बंद', 'खुद ही बंद', 'खुद से बंद', 'अपने आप बंद', 'हम बंद कर देंगे', 'खुद रोक', 'अपने आप रोक',
+  'poochhe bina band', 'pooche bina band', 'puche bina band', 'bina pooche band', 'bina puche band', 'bina poochhe band',
+  'पूछे बिना बंद', 'बिना पूछे बंद', 'without asking the doctor', 'without asking doctor',
+  'stop it ourselves', 'stop on our own', 'we will stop it', 'we will stop', 'stop it myself', 'stop by ourselves',
+  'ನಾವೇ ನಿಲ್ಲಿಸ', 'ನಮ್ಮಷ್ಟಕ್ಕೆ ನಿಲ್ಲಿಸ',
+];
+
+function clausesOf(raw: string): string[] {
+  return (raw ?? '')
+    .split(/[.!?;,\n।|]+/)
+    .flatMap((c) => normalize(c).split(/\s+(?:par|lekin|magar|but|however|पर|लेकिन|मगर|ಆದರೆ)\s+/u))
+    .map((c) => c.trim())
+    .filter(Boolean);
+}
+
+/** Token range of a phrase in a normalised clause: exact word-start match first, then phonetic. */
+function locatePhrase(normClause: string, phrase: string): { start: number; end: number } | null {
+  const p = normalize(phrase);
+  if (!p) return null;
+  const tokens = normClause.split(' ');
+  const pt = p.split(' ');
+  for (let i = 0; i + pt.length <= tokens.length; i++) {
+    let ok = true;
+    for (let j = 0; j < pt.length && ok; j++) {
+      ok = j === pt.length - 1 ? tokens[i + j].startsWith(pt[j]) : tokens[i + j] === pt[j];
+    }
+    if (ok) return { start: i, end: i + pt.length };
+  }
+  return fuzzyFind(normClause, p);
+}
+
+/**
+ * A key-element match is negated when a strict negator sits within two words of it
+ * ("raat ko nahi", "not after breakfast", "hospital nahi jayenge") and the clause has no second
+ * negator — "jab tak doctor nahi bolte, band nahi karenge" is a correct double negative.
+ */
+function isElementNegated(tokens: string[], at: { start: number; end: number }): boolean {
+  const negCount = tokens.filter((t) => STRICT_NEGATORS.includes(t)).length;
+  if (negCount !== 1) return false;
+  const window = [...range(Math.max(0, at.start - 2), at.start), ...range(at.end, Math.min(tokens.length, at.end + 2))];
+  return window.some((k) => STRICT_NEGATORS.includes(tokens[k]) && !negatesStopVerb(tokens, k));
+}
+
+const range = (a: number, b: number) => Array.from({ length: Math.max(0, b - a) }, (_, i) => a + i);
+
+/** Stop / skip verbs: "never stop", "band nahi karna", "ek din bhi nahi chhodna" — the negation is about stopping, not the element. */
+const STOP_VERB_PREFIXES = ['stop', 'skip', 'miss', 'band', 'rok', 'chhod', 'chod', 'bhool', 'बंद', 'रोक', 'छोड', 'भूल', 'ನಿಲ್ಲಿಸ', 'ಬಿಡ', 'ಮರೆಯ'];
+
+function negatesStopVerb(tokens: string[], k: number): boolean {
+  const near = [tokens[k - 1], tokens[k + 1], tokens[k + 2]].filter(Boolean) as string[];
+  return near.some((t) => STOP_VERB_PREFIXES.some((v) => t.startsWith(normalize(v))));
+}
+
+/** Find a key element in the transcript. A mention that is only ever negated is reported as such. */
+function findElement(clauses: string[], phrases: string[]): { found: string | null; negated: string | null } {
+  let negated: string | null = null;
+  for (const clause of clauses) {
+    const tokens = clause.split(' ');
+    for (const ph of phrases) {
+      const at = locatePhrase(clause, ph);
+      if (!at) continue;
+      if (!isElementNegated(tokens, at)) return { found: ph, negated: null };
+      negated ??= ph;
+    }
+  }
+  return { found: null, negated };
+}
+
+function findDanger(normText: string, clauses: string[], phrases: string[]): string | null {
+  for (const ph of phrases) if (containsPhrase(normText, ph)) return ph;
+  for (const ph of phrases) if (fuzzyFind(normText, normalize(ph))) return ph;
+  for (const clause of clauses) {
+    for (const ph of phrases) if (locatePhrase(clause, ph)) return ph;
+  }
+  return null;
+}
+
+/** Self-stop intent, unless forbidden in the same clause ("apne aap band mat karna", "don't stop it ourselves"). */
+export function findSelfStop(transcript: string): string | null {
+  for (const clause of clausesOf(transcript)) {
+    const tokens = clause.split(' ');
+    for (const ph of SELF_STOP_PHRASES) {
+      const at = locatePhrase(clause, ph);
+      if (!at) continue;
+      const near = [...tokens.slice(Math.max(0, at.start - 3), at.start), ...tokens.slice(at.end, at.end + 3)];
+      if (near.some((t) => PROHIBITIVES.includes(t))) continue;
+      return ph;
+    }
+  }
+  return null;
+}
+
+type Gradable = Pick<Instruction, 'key_elements' | 'danger_phrases'> & Partial<Pick<Instruction, 'critical'>>;
+
+function dangerIn(instruction: Gradable, transcript: string): string | null {
+  const text = normalize(transcript);
+  if (!text) return null;
+  const hit = findDanger(text, clausesOf(transcript), instruction.danger_phrases);
+  if (hit) return hit;
+  return instruction.critical ? findSelfStop(transcript) : null;
+}
+
+/**
+ * @param alternatives other speech-recognition hypotheses for the same answer. A danger
+ * phrase in ANY of them makes the verdict wrong (re-ask is cheap, a false pass is not);
+ * "understood" is only ever earned by the primary transcript.
+ */
+export function gradeRule(instruction: Gradable, transcript: string, alternatives: string[] = []): RuleResult {
   const text = normalize(transcript);
   const allNames = instruction.key_elements.map((k) => k.name);
   if (!text) return { verdict: 'wrong', matched: [], missing: allNames, danger: null };
 
-  const danger = findPhrase(text, instruction.danger_phrases);
+  const clauses = clausesOf(transcript);
   const matched: string[] = [];
   const missing: string[] = [];
+  let negatedCritical: string | null = null;
   for (const el of instruction.key_elements) {
-    if (findPhrase(text, el.phrases)) matched.push(el.name);
-    else missing.push(el.name);
+    const hit = findElement(clauses, el.phrases);
+    if (hit.found) matched.push(el.name);
+    else {
+      missing.push(el.name);
+      // Saying NOT to do a required step of a critical item is a contradiction, not an omission.
+      if (hit.negated && instruction.critical) negatedCritical ??= `${hit.negated} (negated)`;
+    }
+  }
+
+  let danger = dangerIn(instruction, transcript) ?? negatedCritical;
+  if (!danger) {
+    for (const alt of alternatives) {
+      if (!alt || normalize(alt) === text) continue;
+      const d = dangerIn(instruction, alt);
+      if (d) {
+        danger = `${d} (in speech alternative "${alt.trim()}")`;
+        break;
+      }
+    }
   }
   if (danger) return { verdict: 'wrong', matched, missing, danger };
   if (missing.length === 0) return { verdict: 'understood', matched, missing, danger: null };
@@ -312,4 +449,76 @@ export function parseAiVerdict(raw: string): AiResult {
     return { verdict: 'wrong', missing, confidence, forced: true, note: `AI confidence ${confidence} < ${AI_MIN_CONFIDENCE}` };
   }
   return { verdict, missing, confidence, forced: false, note: '' };
+}
+
+// ---------- Per-element AI reply (Phase 1) ----------
+// The model judges each key element and must quote the transcript as evidence.
+// The verdict is computed HERE, not taken from the model:
+//   any contradicted (or unsafe) → wrong · all correct → understood · some correct → partly · none → wrong.
+// A "correct" claim whose quote is not actually in the transcript is treated as missing.
+
+/** Every evidence word must appear in the transcript (exact or phonetic match). */
+export function evidenceInTranscript(evidence: string, transcript: string): boolean {
+  const ev = normalize(evidence).split(' ').filter(Boolean);
+  const tt = normalize(transcript).split(' ').filter(Boolean);
+  if (!ev.length) return false;
+  return ev.every((w) => tt.some((t) => tokensMatch(t, w)));
+}
+
+export function parseAiElements(raw: string, elementNames: string[], transcript: string): AiResult {
+  const forcedWrong = (note: string): AiResult => ({ verdict: 'wrong', missing: '', confidence: 0, forced: true, note });
+  if (!raw || typeof raw !== 'string') return forcedWrong('empty AI reply');
+  let body = raw.trim().replace(/^```(?:json)?\s*/i, '').replace(/```\s*$/i, '').trim();
+  const first = body.indexOf('{');
+  const last = body.lastIndexOf('}');
+  if (first === -1 || last <= first) return forcedWrong('AI reply was not JSON');
+  body = body.slice(first, last + 1);
+  let obj: any;
+  try {
+    obj = JSON.parse(body);
+  } catch {
+    return forcedWrong('AI reply was invalid JSON');
+  }
+  // Model ignored the per-element schema → fall back to the legacy single verdict.
+  if (!Array.isArray(obj?.elements)) return parseAiVerdict(body);
+
+  const confidence = Number(obj.confidence);
+  if (!Number.isFinite(confidence)) return forcedWrong('AI confidence missing');
+
+  const key = (s: string) => normalize(s);
+  const byName = new Map<string, any>();
+  for (const e of obj.elements) if (e && typeof e.name === 'string') byName.set(key(e.name), e);
+
+  const elements: AiElement[] = elementNames.map((name) => {
+    const e = byName.get(key(name));
+    const status = e?.status === 'correct' || e?.status === 'contradicted' ? e.status : 'missing';
+    const evidence = typeof e?.evidence === 'string' ? e.evidence : '';
+    const verified = status !== 'correct' || evidenceInTranscript(evidence, transcript);
+    return { name, status: status === 'correct' && !verified ? 'missing' : status, evidence, verified };
+  });
+
+  const unsafe = obj.unsafe === true;
+  const correct = elements.filter((e) => e.status === 'correct').length;
+  let verdict: Verdict;
+  if (unsafe || elements.some((e) => e.status === 'contradicted')) verdict = 'wrong';
+  else if (elementNames.length > 0 && correct === elementNames.length) verdict = 'understood';
+  else if (correct > 0) verdict = 'partly';
+  else verdict = 'wrong';
+
+  const notes: string[] = [];
+  const unverified = elements.filter((e) => !e.verified).map((e) => e.name);
+  if (unverified.length) notes.push(`unverified evidence: ${unverified.join(', ')}`);
+  if (unsafe) notes.push('model flagged unsafe');
+  const modelMissing = typeof obj.missing === 'string' ? obj.missing : Array.isArray(obj.missing) ? obj.missing.join(', ') : '';
+  const missing =
+    modelMissing ||
+    elements
+      .filter((e) => e.status !== 'correct')
+      .map((e) => (e.status === 'contradicted' ? `${e.name} (contradicted)` : e.name))
+      .join(', ');
+
+  if (confidence < AI_MIN_CONFIDENCE) {
+    return { verdict: 'wrong', elements, missing, confidence, forced: true, note: `AI confidence ${confidence} < ${AI_MIN_CONFIDENCE}` };
+  }
+  return { verdict, elements, missing, confidence, forced: false, note: notes.join('; ') };
 }

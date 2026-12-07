@@ -2,7 +2,7 @@
   "name": "samjhakya",
   "version": "1.0.0",
   "private": true,
-  "description": "SamjhaKya — voice-first discharge teach-back for cardiac patients' caregivers",
+  "description": "SamjhaKya \u2014 voice-first discharge teach-back for cardiac patients' caregivers",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -15,7 +15,9 @@
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node20 --packages=external --outfile=dist-server/index.mjs",
     "start": "node dist-server/index.mjs",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "eval": "tsx scripts/eval.ts",
+    "eval:ai": "tsx scripts/eval-ai.ts"
   },
   "dependencies": {
     "express": "4.21.2"

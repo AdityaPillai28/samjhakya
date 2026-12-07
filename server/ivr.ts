@@ -277,6 +277,7 @@ export class IvrManager {
       missing: g.missing,
       grader_detail: `ivr; ${g.detail}`,
       demo: false,
+      needs_review: g.needsReview,
     });
 
     const d = decide(item, session.attemptNo, g.verdict);

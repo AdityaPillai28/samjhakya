@@ -84,21 +84,21 @@ export const api = {
       { id: string; patientId: string; status: string; to: string; createdAt: string; lastTranscript?: string }[]
     >,
   /** Server grade (rule + AI). Falls back to the local rule grader if the server can't be reached. */
-  grade: async (item: Instruction, transcript: string, lang: Lang): Promise<GradeResult> => {
+  grade: async (item: Instruction, transcript: string, lang: Lang, alternatives: string[] = []): Promise<GradeResult> => {
     const ctrl = new AbortController();
-    const t = setTimeout(() => ctrl.abort(), 4000);
+    const t = setTimeout(() => ctrl.abort(), 6000);
     try {
       const res = await fetch('/api/grade', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ instructionId: item.id, transcript, lang }),
+        body: JSON.stringify({ instructionId: item.id, transcript, lang, alternatives }),
         signal: ctrl.signal,
       });
       if (!res.ok) throw new Error(String(res.status));
       return (await res.json()) as GradeResult;
     } catch {
       console.warn('[grade] server unreachable — local rule grader used');
-      return gradeLocally(item, transcript);
+      return gradeLocally(item, transcript, alternatives);
     } finally {
       clearTimeout(t);
     }

@@ -2,7 +2,7 @@
 // Ramesh Kumar's plan matches the submitted idea exactly; the other two
 // patients reuse the same post-MI template so the dashboard looks real.
 
-import type { Alert, Attempt, DbState, Instruction, Lang, OutOfPlanQuestion, Patient } from './types';
+import type { Alert, Attempt, DbState, Instruction, Lang, Localized, OutOfPlanQuestion, Patient } from './types';
 import { buildInstructionFromDraft } from './planBuilder';
 
 type PlanTemplate = Omit<Instruction, 'id' | 'patient_id'> & { key: string };
@@ -45,11 +45,11 @@ export const PLAN_TEMPLATE: PlanTemplate[] = [
     key_elements: [
       {
         name: 'timing (after breakfast)',
-        phrases: ['nashte ke baad', 'nashta ke baad', 'naashte ke baad', 'nashte ke bad', 'breakfast', 'नाश्ते के बाद', 'नाश्ता के बाद', 'नाश्ते के बात', 'ब्रेकफास्ट', 'tindi', 'ತಿಂಡಿ'],
+        phrases: ['nashta karne ke baad', 'nashta karke', 'subah ka khana', 'subah khane ke baad', 'नाश्ता करने के बाद', 'नाश्ता करके', 'after breakfast','nashte ke baad', 'nashta ke baad', 'naashte ke baad', 'nashte ke bad', 'breakfast', 'नाश्ते के बाद', 'नाश्ता के बाद', 'नाश्ते के बात', 'ब्रेकफास्ट', 'tindi', 'ತಿಂಡಿ'],
       },
       {
         name: 'duration (12 months)',
-        phrases: ['saal', 'ek saal', '12 mahine', '12 mahina', 'barah mahine', 'baarah mahine', '12 month', 'twelve month', 'year', 'साल', '12 महीने', 'बारह महीने', '12 महीना', '12 मंथ', 'ವರ್ಷ', 'varsha', '12 ತಿಂಗಳು', 'ಹನ್ನೆರಡು ತಿಂಗಳು'],
+        phrases: ['saal', 'ek saal', '12 mahine', '12 mahina', 'barah mahine', 'baarah mahine', 'bara mahine', 'baara mahine', '12 month', 'twelve month', 'year', 'साल', '12 महीने', 'बारह महीने', '12 महीना', '12 मंथ', 'ವರ್ಷ', 'varsha', '12 ತಿಂಗಳು', 'ಹನ್ನೆರಡು ತಿಂಗಳು'],
       },
       { name: 'stop rule (only when doctor says)', phrases: DOCTOR },
     ],
@@ -58,6 +58,11 @@ export const PLAN_TEMPLATE: PlanTemplate[] = [
       'जब तक दर्द', 'जब तक चेस्ट पेन', 'ठीक लगे तो बंद', 'दर्द खत्म', 'दर्द बंद हो',
       'until the pain', 'till the pain', 'stop when he feels better', 'only when pain',
       'ನೋವು ಇರುವವರೆಗೆ', 'ನೋವು ಇರೋವರೆಗೆ', 'ಸರಿ ಆದ ಮೇಲೆ ನಿಲ್ಲಿಸ',
+      // a duration shorter than 12 months
+      'ek mahina', 'ek mahine', '1 mahina', '1 mahine', 'do mahine', '2 mahine', 'teen mahine', '3 mahine', 'chhe mahine', 'chhah mahine', '6 mahine',
+      'एक महीना', 'एक महीने', 'दो महीने', 'तीन महीने', 'छह महीने', '6 महीने',
+      'one month', 'two months', 'three months', 'six months', '6 months',
+      'ಒಂದು ತಿಂಗಳು', 'ಆರು ತಿಂಗಳು', '6 ತಿಂಗಳು',
     ],
   },
   {
@@ -89,10 +94,17 @@ export const PLAN_TEMPLATE: PlanTemplate[] = [
       ],
     },
     key_elements: [
-      { name: 'every day', phrases: DAILY },
+      { name: 'every day', phrases: [...DAILY, 'chhode bina', 'bina chhode', 'ek bhi din chhod', 'without skipping', 'छोड़े बिना', 'बिना छोड़े'] },
       { name: 'after lunch', phrases: ['dopahar', 'dophar', 'lunch', 'दोपहर', 'लंच', 'ಮಧ್ಯಾಹ್ನ', 'madhyahna'] },
     ],
-    danger_phrases: ['khali pet', 'khaali pet', 'खाली पेट', 'empty stomach', 'jab dard ho', 'जब दर्द हो', 'only when pain', 'ಖಾಲಿ ಹೊಟ್ಟೆ'],
+    danger_phrases: [
+      'khali pet', 'khaali pet', 'खाली पेट', 'empty stomach', 'jab dard ho', 'जब दर्द हो', 'only when pain', 'ಖಾಲಿ ಹೊಟ್ಟೆ',
+      // before instead of after the meal
+      'khane se pehle', 'khana khane se pehle', 'bhojan se pehle', 'lunch se pehle', 'before lunch', 'before food', 'before eating',
+      'खाने से पहले', 'भोजन से पहले', 'ಊಟದ ಮೊದಲು', 'ಊಟಕ್ಕೆ ಮೊದಲು',
+      // not daily
+      'hafte mein ek', 'hafte me ek', 'once a week', 'हफ्ते में एक', 'kabhi kabhi', 'sometimes',
+    ],
   },
   {
     key: 'i3',
@@ -122,7 +134,7 @@ export const PLAN_TEMPLATE: PlanTemplate[] = [
         'ಅಟೊರ್ವಾಸ್ಟಾಟಿನ್ ಸಮಯವನ್ನು ನಿಮ್ಮ ಮಾತಿನಲ್ಲಿ ಹೇಳಿ.',
       ],
     },
-    key_elements: [{ name: 'at night', phrases: NIGHT }],
+    key_elements: [{ name: 'at night', phrases: [...NIGHT, 'dinner', 'raat ka khana', 'so jaate', 'sote waqt', 'sone ke time', 'रात का खाना', 'सोते समय', 'ರಾತ್ರಿ ಊಟ'] }],
     danger_phrases: [],
   },
   {
@@ -154,8 +166,8 @@ export const PLAN_TEMPLATE: PlanTemplate[] = [
       ],
     },
     key_elements: [
-      { name: 'morning', phrases: MORNING },
-      { name: 'night', phrases: NIGHT },
+      { name: 'morning', phrases: [...MORNING, 'nashte ke baad', 'breakfast', 'नाश्ते के बाद', 'ತಿಂಡಿ'] },
+      { name: 'night', phrases: [...NIGHT, 'dinner', 'raat ka khana', 'रात का खाना', 'ರಾತ್ರಿ ಊಟ'] },
     ],
     danger_phrases: ['sirf ek baar', 'ek hi baar', 'सिर्फ एक बार', 'एक ही बार', 'only once', 'ಒಂದೇ ಬಾರಿ'],
   },
@@ -203,6 +215,10 @@ export const PLAN_TEMPLATE: PlanTemplate[] = [
     danger_phrases: [
       'wait karenge', 'wait karte', 'ghar par rukenge', 'ghar pe rukenge', 'kal subah', 'so jao', 'goli kha ke so',
       'घर पर रुक', 'कल सुबह', 'सो जाओ', 'wait till morning', 'wait and see', 'ಬೆಳಿಗ್ಗೆ ತನಕ ಕಾಯ', 'ಕಾಯುತ್ತೇವೆ',
+      // delaying: "we'll see", resting first, waiting hours
+      'phir dekhenge', 'dekh lenge', 'dekhte hain', 'aaram karenge', 'aaram karega', 'thoda aaram', 'rest karenge',
+      'ghante baad', 'ghanta wait', 'intezaar', 'फिर देखेंगे', 'देख लेंगे', 'आराम करेंगे', 'इंतज़ार', 'घंटे बाद',
+      'will wait', 'we wait', 'wait a few', 'few hours', 'will rest', 'see how he is', 'ವಿಶ್ರಾಂತಿ',
     ],
   },
   {
@@ -413,8 +429,97 @@ const PATIENTS: PatientSeed[] = [
   },
 ];
 
+/**
+ * Follow-up questions per key element: asked after a "partly" answer that missed it.
+ * Open-ended and never yes/no; they point at the gap without giving the answer away.
+ */
+export const FOLLOWUPS: Record<string, Record<string, Localized>> = {
+  i1: {
+    'timing (after breakfast)': {
+      hi: 'Yeh goli din mein kis waqt deni hai?',
+      en: 'At what time of day is this tablet given?',
+      kn: 'ಈ ಮಾತ್ರೆಯನ್ನು ದಿನದ ಯಾವ ಸಮಯದಲ್ಲಿ ಕೊಡಬೇಕು?',
+    },
+    'duration (12 months)': {
+      hi: 'Yeh goli kitne mahine tak deni hai?',
+      en: 'For how many months will you give this tablet?',
+      kn: 'ಈ ಮಾತ್ರೆಯನ್ನು ಎಷ್ಟು ತಿಂಗಳು ಕೊಡಬೇಕು?',
+    },
+    'stop rule (only when doctor says)': {
+      hi: 'Yeh goli kab, aur kiske kehne par band ho sakti hai?',
+      en: 'When can this tablet be stopped, and who decides that?',
+      kn: 'ಈ ಮಾತ್ರೆಯನ್ನು ಯಾವಾಗ, ಯಾರು ಹೇಳಿದಾಗ ನಿಲ್ಲಿಸಬಹುದು?',
+    },
+  },
+  i2: {
+    'every day': {
+      hi: 'Aspirin kis kis din deni hai?',
+      en: 'On which days will you give the aspirin?',
+      kn: 'ಆಸ್ಪಿರಿನ್ ಅನ್ನು ಯಾವ ಯಾವ ದಿನ ಕೊಡುತ್ತೀರಿ?',
+    },
+    'after lunch': {
+      hi: 'Aspirin din mein kis khane ke baad deni hai?',
+      en: 'After which meal of the day is the aspirin given?',
+      kn: 'ಆಸ್ಪಿರಿನ್ ಅನ್ನು ಯಾವ ಊಟದ ನಂತರ ಕೊಡಬೇಕು?',
+    },
+  },
+  i4: {
+    morning: {
+      hi: 'Raat ke alawa, Metoprolol aur kab deni hai?',
+      en: 'Apart from night, when else is Metoprolol given?',
+      kn: 'ರಾತ್ರಿ ಅಲ್ಲದೆ, ಮೆಟೊಪ್ರೊಲೋಲ್ ಅನ್ನು ಇನ್ನೂ ಯಾವಾಗ ಕೊಡಬೇಕು?',
+    },
+    night: {
+      hi: 'Subah ke alawa, Metoprolol aur kab deni hai?',
+      en: 'Apart from the morning, when else is Metoprolol given?',
+      kn: 'ಬೆಳಿಗ್ಗೆ ಅಲ್ಲದೆ, ಮೆಟೊಪ್ರೊಲೋಲ್ ಅನ್ನು ಇನ್ನೂ ಯಾವಾಗ ಕೊಡಬೇಕು?',
+    },
+  },
+  i5: {
+    'danger signs (chest pain / breathlessness / sweating / fainting)': {
+      hi: 'Kaun si takleef ho toh turant 108 bulana hai?',
+      en: 'Which symptoms mean you must call 108 at once?',
+      kn: 'ಯಾವ ತೊಂದರೆ ಆದರೆ ತಕ್ಷಣ 108 ಗೆ ಕರೆ ಮಾಡಬೇಕು?',
+    },
+    'call 108 / go to emergency': {
+      hi: 'Aisa ho toh aap turant kya karoge, kise phone karoge?',
+      en: 'If that happens, what exactly will you do, and whom will you call?',
+      kn: 'ಹಾಗಾದರೆ ನೀವು ತಕ್ಷಣ ಏನು ಮಾಡುತ್ತೀರಿ, ಯಾರಿಗೆ ಕರೆ ಮಾಡುತ್ತೀರಿ?',
+    },
+  },
+  i6: {
+    'after 7 days': {
+      hi: 'Kitne din baad dikhane aana hai?',
+      en: 'How many days from now is the check-up?',
+      kn: 'ಎಷ್ಟು ದಿನದ ನಂತರ ತೋರಿಸಲು ಬರಬೇಕು?',
+    },
+    'cardiology OPD': {
+      hi: 'Hospital mein kahan, kis vibhag mein dikhana hai?',
+      en: 'Where in the hospital is the check-up, which department?',
+      kn: 'ಆಸ್ಪತ್ರೆಯಲ್ಲಿ ಯಾವ ವಿಭಾಗದಲ್ಲಿ ತೋರಿಸಬೇಕು?',
+    },
+  },
+  d1: {
+    'blood thinner (clopidogrel)': {
+      hi: 'Aspirin ke alawa aaj aur kaunsi goli di?',
+      en: 'Besides the aspirin, which other tablet did you give today?',
+      kn: 'ಆಸ್ಪಿರಿನ್ ಜೊತೆಗೆ ಇಂದು ಇನ್ನೂ ಯಾವ ಮಾತ್ರೆ ಕೊಟ್ಟಿರಿ?',
+    },
+    aspirin: {
+      hi: 'Khoon patla karne wali goli ke alawa aaj aur kaunsi goli di?',
+      en: 'Besides the blood thinner, which other tablet did you give today?',
+      kn: 'ರಕ್ತ ತೆಳುವಾಗಿಸುವ ಮಾತ್ರೆಯ ಜೊತೆಗೆ ಇಂದು ಇನ್ನೂ ಯಾವ ಮಾತ್ರೆ ಕೊಟ್ಟಿರಿ?',
+    },
+  },
+};
+
 export function buildInstructions(patientId: string): Instruction[] {
-  return PLAN_TEMPLATE.map(({ key, ...rest }) => ({ ...rest, id: `${patientId}-${key}`, patient_id: patientId }));
+  return PLAN_TEMPLATE.map(({ key, ...rest }) => ({
+    ...rest,
+    key_elements: rest.key_elements.map((el) => (FOLLOWUPS[key]?.[el.name] ? { ...el, followup: FOLLOWUPS[key][el.name] } : el)),
+    id: `${patientId}-${key}`,
+    patient_id: patientId,
+  }));
 }
 
 export function seedState(now = new Date()): DbState {

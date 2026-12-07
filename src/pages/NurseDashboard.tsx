@@ -333,6 +333,11 @@ export default function NurseDashboard() {
                     {kpis.validation.reviewedCount}/{kpis.validation.totalAttempts}
                   </b>
                 </p>
+                {kpis.validation.disagreementsUnreviewed > 0 && (
+                  <p className="text-xs font-semibold text-amber-700" title="Rule and AI graders disagreed on these attempts">
+                    ⚠ {kpis.validation.disagreementsUnreviewed} grader disagreement{kpis.validation.disagreementsUnreviewed === 1 ? '' : 's'} to review
+                  </p>
+                )}
                 {kpis.validation.totalAttempts > 0 && (
                   <button
                     type="button"
