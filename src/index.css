@@ -3,46 +3,34 @@
 @tailwind utilities;
 
 /* ------------------------------------------------------------------
-   SamjhaKya design language
-   Nurse side  — warm paper, ink type, hairlines, one serif.
-   Family side — "night": a dark, quiet stage for the voice orb.
+   SamjhaKya design language: clinical
+   Nurse side  — white surfaces on cool grey, navy text, hospital blue actions,
+                 standard red / amber / green for clinical status.
+   Family side — "night": a calm deep-navy stage for the voice orb.
    ------------------------------------------------------------------ */
 
 html, body, #root { height: 100%; }
 
 body {
   @apply text-ink antialiased font-sans;
-  background-color: #F5F3EE;
-  /* a faint paper grain + soft top light, no imagery */
-  background-image:
-    radial-gradient(1200px 600px at 85% -10%, rgba(200, 85, 61, 0.06), transparent 60%),
-    radial-gradient(900px 500px at -10% 0%, rgba(21, 21, 21, 0.04), transparent 55%),
-    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
-  background-attachment: fixed;
-  font-feature-settings: 'cv11', 'ss01', 'ss03';
+  background-color: #F2F5F9;
+  font-feature-settings: 'cv11', 'ss01', 'ss03', 'tnum' 0;
   -webkit-tap-highlight-color: transparent;
 }
 
-::selection { background: rgba(200, 85, 61, 0.18); }
+::selection { background: rgba(11, 92, 201, 0.18); }
 
-:focus-visible { outline: 2px solid #151515; outline-offset: 3px; border-radius: 6px; }
-.night :focus-visible { outline-color: #F5F3EE; }
+:focus-visible { outline: 2px solid #0B5CC9; outline-offset: 2px; border-radius: 6px; }
+.night :focus-visible { outline-color: #8DB8F6; }
 
-select option { color: #151515; background-color: #ffffff; }
+select option { color: #0E1B2E; background-color: #ffffff; }
 
-/* Display serif: Fraunces at optical size, never faux-bold. */
-.font-display {
-  font-variation-settings: 'opsz' 96, 'SOFT' 50;
-  letter-spacing: -0.02em;
-}
-.font-display.font-bold,
-.font-display.font-extrabold,
-.font-display.font-black { font-weight: 500; }
-.font-display.font-semibold { font-weight: 450; }
+/* "display" is the same sans; headings are semibold and tight, never light or italic. */
+.font-display { letter-spacing: -0.015em; font-weight: 600; font-style: normal; }
 
 .eyebrow {
-  @apply text-[11px] font-medium uppercase text-ink-400;
-  letter-spacing: 0.18em;
+  @apply text-[11px] font-semibold uppercase text-ink-400;
+  letter-spacing: 0.08em;
 }
 
 /* ---------- motion ---------- */
@@ -87,62 +75,68 @@ select option { color: #151515; background-color: #ffffff; }
 
 /* ---------- buttons ---------- */
 .btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 min-h-[42px] text-sm font-medium tracking-tight
-    transition-all duration-200 active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none;
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 min-h-[40px] text-sm font-semibold
+    transition-colors duration-150 disabled:opacity-40 disabled:pointer-events-none;
 }
 .btn-primary {
-  @apply btn bg-ink text-paper hover:bg-ink-700;
-  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 8px 20px -12px rgba(21, 21, 21, 0.6);
+  @apply btn bg-med-600 text-white hover:bg-med-700 shadow-sm;
 }
 .btn-secondary {
-  @apply btn bg-white/70 text-ink border border-paper-300 hover:bg-white hover:border-ink-300;
+  @apply btn bg-white text-ink-700 border border-paper-300 hover:bg-paper-50 hover:border-ink-300 shadow-sm;
 }
 .btn-danger {
   @apply btn bg-ember-600 text-white hover:bg-ember-700;
 }
 .btn-ghost {
-  @apply btn bg-transparent text-ink-500 hover:text-ink hover:bg-ink/5;
+  @apply btn bg-transparent text-ink-500 hover:text-ink hover:bg-paper-200;
 }
 
 /* ---------- surfaces ---------- */
 .card {
-  @apply rounded-[20px] text-ink transition-all duration-300;
-  background: rgba(255, 255, 255, 0.72);
-  border: 1px solid #E2DED5;
-  box-shadow: 0 1px 0 rgba(21, 21, 21, 0.03), 0 18px 40px -32px rgba(21, 21, 21, 0.35);
-  backdrop-filter: saturate(140%) blur(8px);
-  -webkit-backdrop-filter: saturate(140%) blur(8px);
+  @apply rounded-xl bg-white text-ink transition-shadow duration-200;
+  border: 1px solid #D7DFE9;
+  box-shadow: 0 1px 2px rgba(14, 27, 46, 0.05);
 }
 a.card:hover, .card-hover:hover {
-  border-color: #CFCAC0;
-  box-shadow: 0 1px 0 rgba(21, 21, 21, 0.03), 0 28px 56px -30px rgba(21, 21, 21, 0.38);
+  border-color: #A7B3C2;
+  box-shadow: 0 4px 14px -6px rgba(14, 27, 46, 0.18);
 }
 .liquid-bar {
-  background: rgba(251, 250, 247, 0.78);
-  border: 1px solid #E2DED5;
-  backdrop-filter: saturate(150%) blur(14px);
-  -webkit-backdrop-filter: saturate(150%) blur(14px);
+  background: #FFFFFF;
+  border: 1px solid #D7DFE9;
 }
 .liquid-modal {
   @apply text-ink;
-  background: #FBFAF7;
-  border: 1px solid #E2DED5;
-  box-shadow: 0 40px 90px -30px rgba(21, 21, 21, 0.45);
+  background: #FFFFFF;
+  border: 1px solid #D7DFE9;
+  box-shadow: 0 24px 60px -20px rgba(14, 27, 46, 0.35);
 }
 .glass-input {
-  @apply rounded-xl bg-white border border-paper-300 text-ink placeholder:text-ink-400
-    focus:border-ink-400 focus:outline-none transition-colors;
+  @apply rounded-lg bg-white border border-paper-300 text-ink placeholder:text-ink-400
+    focus:border-med-500 focus:ring-2 focus:ring-med-100 focus:outline-none transition;
 }
 
-/* ---------- pills ---------- */
+/* ---------- tabs / pills ---------- */
 .pill-nav {
-  @apply inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-sm font-medium transition-all duration-200 border active:scale-[0.98];
+  @apply inline-flex items-center gap-2 rounded-lg px-3.5 py-1.5 text-xs sm:text-sm font-semibold transition-colors duration-150 border;
 }
 .pill-nav-active {
-  @apply pill-nav bg-ink text-paper border-ink;
+  @apply pill-nav bg-med-50 text-med-700 border-med-200;
 }
 .pill-nav-idle {
-  @apply pill-nav bg-transparent text-ink-500 border-paper-300 hover:text-ink hover:border-ink-300 hover:bg-white/60;
+  @apply pill-nav bg-white text-ink-500 border-paper-300 hover:text-ink hover:border-ink-300;
+}
+
+/* Underline tabs used on the patient chart */
+.tab {
+  @apply inline-flex items-center gap-2 px-1 pb-3 pt-1 -mb-px text-sm font-semibold border-b-2 transition-colors;
+}
+.tab-active { @apply tab border-med-600 text-med-700; }
+.tab-idle { @apply tab border-transparent text-ink-400 hover:text-ink-700 hover:border-paper-300; }
+
+/* Small square tag, e.g. CRITICAL */
+.tag {
+  @apply inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em];
 }
 
 /* hairline divider */
@@ -151,31 +145,31 @@ a.card:hover, .card-hover:hover {
 /* ---------- night: the family stage ---------- */
 .night {
   @apply text-paper;
-  background-color: #0B0B0D;
+  background-color: #061629;
   background-image:
-    radial-gradient(900px 600px at 50% 38%, rgba(200, 85, 61, 0.10), transparent 65%),
-    radial-gradient(1400px 900px at 50% 120%, rgba(245, 243, 238, 0.05), transparent 60%);
+    radial-gradient(900px 600px at 50% 38%, rgba(26, 111, 224, 0.20), transparent 65%),
+    radial-gradient(1400px 900px at 50% 120%, rgba(56, 189, 248, 0.07), transparent 60%);
 }
 .night .card {
   @apply text-paper;
-  background: rgba(255, 255, 255, 0.04);
-  border-color: rgba(255, 255, 255, 0.09);
+  background: rgba(255, 255, 255, 0.05);
+  border-color: rgba(255, 255, 255, 0.10);
   box-shadow: none;
 }
 .night .btn-secondary {
-  @apply bg-white/5 text-paper border-white/15 hover:bg-white/10 hover:border-white/30;
+  @apply bg-white/5 text-paper border-white/15 hover:bg-white/10 hover:border-white/30 shadow-none;
 }
 .night-chip {
-  @apply inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.04] px-3 py-1 text-xs font-medium text-paper/80;
+  @apply inline-flex items-center gap-1.5 rounded-full border border-white/[0.14] bg-white/[0.06] px-3 py-1 text-xs font-medium text-paper/85;
 }
 
 /* Light dialogs opened from the night stage keep their light styling. */
 .night .liquid-modal { @apply text-ink; }
 .night .liquid-modal .btn-secondary {
-  @apply bg-white/70 text-ink border-paper-300 hover:bg-white hover:border-ink-300;
+  @apply bg-white text-ink-700 border-paper-300 hover:bg-paper-50 hover:border-ink-300;
 }
 .night .liquid-modal .card {
   @apply text-ink;
-  background: rgba(255, 255, 255, 0.72);
-  border-color: #E2DED5;
+  background: #FFFFFF;
+  border-color: #D7DFE9;
 }

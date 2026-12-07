@@ -1,38 +1,43 @@
 import defaultColors from 'tailwindcss/colors';
 
 /** @type {import('tailwindcss').Config} */
-// Design language: warm paper + ink for the nurse side, a dark immersive "night"
-// surface for the family side, one serif for display type, hairlines instead of shadows.
+// Design language: clinical. White surfaces on cool grey, navy text, hospital blue
+// as the one action colour, standard red / amber / green for clinical status.
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       fontFamily: {
         sans: ['Inter', '"Noto Sans Devanagari"', '"Noto Sans Kannada"', 'system-ui', 'sans-serif'],
-        display: ['Fraunces', '"Noto Serif Devanagari"', '"Noto Sans Kannada"', 'Georgia', 'serif'],
+        // one clinical sans everywhere; "display" is kept as an alias for older markup
+        display: ['Inter', '"Noto Sans Devanagari"', '"Noto Sans Kannada"', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
       colors: {
-        // every existing slate-* class becomes a warm neutral that sits on paper
-        slate: defaultColors.stone,
-        // alerts / critical badges share the ember accent
-        rose: {
-          50: '#FBEFEB', 100: '#F7DDD5', 200: '#EFC0B2', 300: '#E39A86', 400: '#D6765E',
-          500: '#C8553D', 600: '#B0432C', 700: '#8E3522', 800: '#6F2A1C', 900: '#4F1E14', 950: '#2E110B',
+        slate: defaultColors.slate,
+        rose: defaultColors.red,
+        // cool hospital greys for surfaces
+        paper: { DEFAULT: '#F2F5F9', 50: '#F8FAFC', 100: '#F2F5F9', 200: '#E8EDF3', 300: '#D7DFE9' },
+        // navy text
+        ink: { DEFAULT: '#0E1B2E', 700: '#1D2C42', 500: '#4A5A70', 400: '#6B7A8F', 300: '#A7B3C2' },
+        // family stage: deep hospital navy
+        night: { DEFAULT: '#061629', 800: '#0A1F38', 700: '#0F2A4A', 600: '#183A62' },
+        // clinical red: alerts, critical, wrong
+        ember: { DEFAULT: '#D92D20', 50: '#FEF3F2', 600: '#B42318', 700: '#912018' },
+        // clinical green: understood, all clear
+        sage: { DEFAULT: '#067647', 50: '#ECFDF3' },
+        // primary: hospital blue
+        med: {
+          DEFAULT: '#0B5CC9', 50: '#EFF5FF', 100: '#DCE9FD', 200: '#BCD5FB', 300: '#8DB8F6', 400: '#4F91EE',
+          500: '#1A6FE0', 600: '#0B5CC9', 700: '#0A4BA3', 800: '#0C3D82', 900: '#0E3166',
         },
-        paper: { DEFAULT: '#F5F3EE', 50: '#FBFAF7', 100: '#F5F3EE', 200: '#ECE9E2', 300: '#E2DED5' },
-        ink: { DEFAULT: '#151515', 700: '#2B2A28', 500: '#5E5C57', 400: '#8A8780', 300: '#B5B2AA' },
-        night: { DEFAULT: '#0B0B0D', 800: '#121215', 700: '#1A1A1E', 600: '#26262B' },
-        ember: { DEFAULT: '#C8553D', 50: '#FBEFEB', 600: '#B0432C', 700: '#8E3522' },
-        sage: { DEFAULT: '#4F6F5A', 50: '#EEF3EF' },
-        // kept for any older markup
-        canvas: '#F5F3EE',
-        brand: { 50: '#F5F3EE', 100: '#ECE9E2', 200: '#E2DED5', 500: '#151515', 600: '#2B2A28', 700: '#000000' },
+        canvas: '#F2F5F9',
+        brand: { 50: '#EFF5FF', 100: '#DCE9FD', 200: '#BCD5FB', 500: '#1A6FE0', 600: '#0B5CC9', 700: '#0A4BA3' },
       },
       boxShadow: {
-        glass: '0 1px 0 rgba(21,21,21,0.04), 0 12px 32px -18px rgba(21,21,21,0.18)',
-        soft: '0 1px 0 rgba(21,21,21,0.04), 0 8px 24px -16px rgba(21,21,21,0.16)',
-        lift: '0 1px 0 rgba(21,21,21,0.04), 0 24px 48px -24px rgba(21,21,21,0.28)',
+        glass: '0 1px 0 rgba(14,27,46,0.04), 0 12px 32px -18px rgba(14,27,46,0.18)',
+        soft: '0 1px 0 rgba(14,27,46,0.04), 0 8px 24px -16px rgba(14,27,46,0.16)',
+        lift: '0 1px 0 rgba(14,27,46,0.04), 0 24px 48px -24px rgba(14,27,46,0.28)',
       },
       letterSpacing: { eyebrow: '0.18em' },
       keyframes: {

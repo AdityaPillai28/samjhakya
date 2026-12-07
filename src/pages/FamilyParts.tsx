@@ -4,7 +4,7 @@ import { PhoneIcon } from '../components/Icons';
 import { UI_TEXT } from './useFamilySession';
 
 export function DemoBadge({ id }: { id: string }) {
-  return <span className="night-chip !text-ember !border-ember/40">Demo · scenario {id}</span>;
+  return <span className="night-chip !text-med-300 !border-med-400/40">Demo · scenario {id}</span>;
 }
 
 export function TranscriptBox({ text, lang, dark = false }: { text: string; lang: Lang; dark?: boolean }) {

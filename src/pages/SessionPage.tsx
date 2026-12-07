@@ -137,7 +137,7 @@ export function SegmentedProgress({ index, total }: { index: number; total: numb
         {Array.from({ length: total }, (_, i) => (
           <span
             key={i}
-            className={`h-[3px] flex-1 rounded-full transition-colors duration-500 ${i < index ? 'bg-paper/70' : i === index ? 'bg-ember' : 'bg-white/10'}`}
+            className={`h-[3px] flex-1 rounded-full transition-colors duration-500 ${i < index ? 'bg-paper/70' : i === index ? 'bg-med-400' : 'bg-white/10'}`}
           />
         ))}
         <span className="ml-3 text-xs tabular-nums text-paper/50">
