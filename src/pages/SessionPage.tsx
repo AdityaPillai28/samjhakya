@@ -82,7 +82,7 @@ function FamilySession({ id, kind, demo, auto }: { id: string; kind: SessionKind
           <div className="flex flex-col items-center gap-2 animate-rise">
             <p className="eyebrow !text-paper/45">{s.patient.name} · discharge check</p>
             <h1 className="font-display text-[40px] sm:text-[56px] leading-[1.05] font-light text-paper">
-              {UI_TEXT.hello[s.patient.language]}, <span className="italic">{s.patient.caregiver} ji</span>
+              {UI_TEXT.hello[s.patient.language]}, {s.patient.caregiver} ji
             </h1>
             <p className="text-base sm:text-lg text-paper/60 max-w-lg mt-2">{UI_TEXT.intro[s.patient.language]}</p>
             <div className="mt-4">

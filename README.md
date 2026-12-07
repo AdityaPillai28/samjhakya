@@ -1,35 +1,96 @@
-# SamjhaKya — "samjha kya?" (did you understand?)
+<div align="center">
 
-**Before a heart patient goes home, the family member who will give the medicines explains the plan back *out loud* — in Hindi, Kannada, English or a mix — and SamjhaKya checks every answer against the doctor's plan, re-explains by voice, and alerts the nurse when a critical instruction still isn't understood.**
+<img src="docs/logo.svg" width="72" alt="SamjhaKya logo" />
 
-Built for the Scaler × Wispr Flow hackathon (Round 1). Voice is the product: the family screens never offer typing, tap-to-answer, yes/no or multiple choice.
+# SamjhaKya
 
-📋 **[Implementation plan](docs/IMPLEMENTATION_PLAN.md)** · ✅ **[Progress log & verification results](docs/PROGRESS.md)** · 🆕 **[Updates, 7 Dec 2026](docs/UPDATES_2026-12-07.md)**
+### *"Samjha kya?"* — did you understand?
 
-## The problem
+**Voice teach-back for cardiac discharge.** Before a heart patient goes home, the family member who will give the medicines explains the plan back **out loud** in Hindi, Kannada, English or a mix. SamjhaKya checks every answer against the doctor's plan, re-explains by voice, and alerts the nurse when a critical instruction still isn't understood.
 
-- After a heart attack, the person who actually manages the pills at home is usually a family caregiver — who gets a rushed, English, paper discharge summary.
-- Misunderstandings are silent and dangerous: *"give the blood thinner until the chest pain stops"* means stopping clopidogrel after a stent — a classic cause of re-infarction.
+![React](https://img.shields.io/badge/React_18-0B5CC9?style=flat-square&logo=react&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-0B5CC9?style=flat-square&logo=typescript&logoColor=white)
+![Express](https://img.shields.io/badge/Express-0E1B2E?style=flat-square&logo=express&logoColor=white)
+![three.js](https://img.shields.io/badge/three.js-0E1B2E?style=flat-square&logo=threedotjs&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-0B5CC9?style=flat-square&logo=docker&logoColor=white)
+![Tests](https://img.shields.io/badge/tests-108_passing-067647?style=flat-square)
+![Critical false passes](https://img.shields.io/badge/critical_false_passes-0-067647?style=flat-square)
+
+[Quick start](#-quick-start) · [Demo](#-demo-no-microphone-needed) · [How it works](#-how-it-works) · [Safety rules](#-safety-rules) · [Grader evaluation](#-grader-evaluation) · [Docs](#-docs)
+
+<br />
+
+<img src="docs/screenshots/worklist.png" width="900" alt="Nurse discharge worklist" />
+
+</div>
+
+<br />
+
+> Built for the Scaler × Wispr Flow hackathon (Round 1). **Voice is the product:** the family screens never offer typing, tap-to-answer, yes/no or multiple choice.
+
+## 🩺 The problem
+
+- After a heart attack, the person who actually manages the pills at home is usually a **family caregiver**. They get a rushed, English, paper discharge summary.
+- Misunderstandings are silent and dangerous. *"Give the blood thinner until the chest pain stops"* means stopping clopidogrel after a stent, a classic cause of a second heart attack.
 - Nurses have no time to run a proper teach-back for every family, in every language, and no record of who understood what.
 
-## Quick start
+## ✨ What it does
+
+<table>
+<tr>
+<td width="50%" valign="top">
+
+**For the family**
+- A full-screen voice session in their language, with one control: a 3D voice orb that reacts as it listens, thinks and speaks.
+- Wrong or partial answers get a simple re-explanation, then a differently worded question, or a follow-up that asks only about the missing piece.
+- A day-3 phone check that stops at once and says *"call 108"* if a red-flag symptom is mentioned.
+
+</td>
+<td width="50%" valign="top">
+
+**For the nurse**
+- A live ward worklist, with alerts pinned to the top and a chime and toast within about 2 seconds.
+- A patient chart with the discharge plan, the exact words of every answer, and what was missing.
+- Agree / Override review of every grade, plus a CSV audit export.
+- Custom plans, EHR import (HL7 FHIR R4, JSON, CSV, text) and an optional real IVR call.
+
+</td>
+</tr>
+</table>
+
+<div align="center">
+<img src="docs/screenshots/family-session.png" width="58%" alt="Family voice session with the voice orb" />
+&nbsp;
+<img src="docs/screenshots/day3-call-mobile.png" width="22%" alt="Day-3 follow-up call on a phone" />
+</div>
+
+## 🚀 Quick start
 
 ```bash
 git clone https://github.com/AdityaPillai28/samjhakya.git && cd samjhakya && docker compose up --build
 ```
 
-Open **http://localhost:3000 in Chrome** → the nurse dashboard.
+Open **http://localhost:3000 in Chrome** to reach the nurse worklist.
 
-**No API keys needed** — the deterministic rule grader always works. To also enable the AI grader, copy `.env.example` to `.env` and set `LLM_API_KEY`, then `docker compose up --build` again. The top-right badge shows `AI grader on` or `AI grader: key not set — using rule grader`.
+> [!TIP]
+> **No API keys needed.** The deterministic rule grader always works. To add the AI grader, copy `.env.example` to `.env`, set `LLM_API_KEY`, and run `docker compose up --build` again. The header shows *Rule grader* or *AI + rule grader*.
 
-### Getting a free AI key (optional)
+<details>
+<summary><b>Getting a free AI key (optional)</b></summary>
 
-- **Groq** (default in `.env.example`): sign in at <https://console.groq.com/keys>, create a key, keep `LLM_BASE_URL=https://api.groq.com/openai/v1` and `LLM_MODEL=llama-3.3-70b-versatile`.
-- **Gemini**: key from <https://aistudio.google.com/apikey>, set `LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/` and `LLM_MODEL` to a current Flash model ID from AI Studio.
+<br />
 
-Any OpenAI-compatible `/chat/completions` endpoint works. On start the server calls `GET {LLM_BASE_URL}/models` once and logs a warning if `LLM_MODEL` isn't listed.
+- **Groq** (default in `.env.example`): create a key at <https://console.groq.com/keys>. Keep `LLM_BASE_URL=https://api.groq.com/openai/v1` and `LLM_MODEL=llama-3.3-70b-versatile`.
+- **Gemini**: get a key from <https://aistudio.google.com/apikey>. Set `LLM_BASE_URL=https://generativelanguage.googleapis.com/v1beta/openai/` and `LLM_MODEL` to a current Flash model ID from AI Studio.
 
-### Local development (without Docker)
+Any OpenAI-compatible `/chat/completions` endpoint works. On start, the server calls `GET {LLM_BASE_URL}/models` once and logs a warning if `LLM_MODEL` isn't listed.
+
+</details>
+
+<details>
+<summary><b>Local development (without Docker)</b></summary>
+
+<br />
 
 ```bash
 npm ci
@@ -40,45 +101,66 @@ npm run eval:ai    # same, live against the AI grader (needs LLM_API_KEY)
 npm run build && npm start   # production build served on :3000
 ```
 
-### Free-tier cloud deployment (HTTPS out of the box for Chrome mic)
+</details>
 
-All major free tiers provide automatic HTTPS (required for Chrome microphone access on phones & desktops) and require **zero API keys** to boot:
+<details>
+<summary><b>Free-tier cloud deployment (HTTPS out of the box, needed for the Chrome mic)</b></summary>
 
-- **Render (Free Web Service via [render.yaml](render.yaml)):**
-  - Connect your GitHub repo on Render as a Blueprint (or Web Service: Build `npm ci --include=dev && npm run build`, Start `npm start`, Health check `/api/health`).
-  - Uses `DATA_DIR=/tmp/samjhakya-data`; on free-tier sleep/redeploy the store automatically re-seeds the 8 sample patients.
-- **Koyeb / Railway / Fly.io / Hugging Face Spaces (Docker):**
-  - Deploy straight from `Dockerfile` — the server binds `0.0.0.0:$PORT` automatically and the Docker `HEALTHCHECK` probes `http://127.0.0.1:${PORT:-3000}/api/health`.
-  - Optionally add `LLM_API_KEY`, `SARVAM_API_KEY`, or `TWILIO_*` in the host's Environment Variables panel.
+<br />
 
-## Demo (works without a microphone)
+These free tiers provide automatic HTTPS, which Chrome needs for microphone access, and need **no API keys** to start.
 
-The family screens hide a **Nurse** button (PIN `1234`, set with `NURSE_PIN`). Its menu has **Demo scenario A / B / C**: scripted transcripts are fed into the *same* engine — same grading, same speech, same alerts — and shown as the live transcript with a "Demo mode" label. It is not a typing box and families never see it.
+- **Render** (free Web Service via [render.yaml](render.yaml)):
+  - Connect the GitHub repo as a Blueprint, or as a Web Service with build `npm ci --include=dev && npm run build`, start `npm start`, health check `/api/health`.
+  - It uses `DATA_DIR=/tmp/samjhakya-data`. When the free tier sleeps or redeploys, the store re-seeds the 8 sample patients.
+- **Koyeb / Railway / Fly.io / Hugging Face Spaces** (Docker):
+  - Deploy straight from the `Dockerfile`. The server binds `0.0.0.0:$PORT`, and the Docker `HEALTHCHECK` probes `http://127.0.0.1:${PORT:-3000}/api/health`.
+  - Optionally add `LLM_API_KEY`, `SARVAM_API_KEY` or `TWILIO_*` in the host's environment variables.
+
+</details>
+
+## 🎬 Demo (no microphone needed)
+
+The family screens hide a **Nurse** button (PIN `1234`, set with `NURSE_PIN`). Its menu has **Demo scenario A / B / C**. Scripted answers go through the *same* engine, with the same grading, speech and alerts, and appear as the live transcript under a "Demo" label. It is not a typing box, and families never see it.
 
 | | Scenario | What happens |
-|---|---|---|
-| **A** | Correction | Ramesh's son says *"Jab tak chest pain hai, tab tak"* → **wrong** (danger phrase) → the app re-explains by voice → *"Roz nashte ke baad, ek saal, doctor bole tabhi band"* → **understood after 1 retry**; the rest of the plan is answered, spoken summary, patient goes **All clear**. |
-| **B** | Escalation | Three wrong answers on the blood thinner → red **ALERT** card + chime + toast on the nurse dashboard within ~2 s (via SSE). |
-| **C** | Home red flag (day-3) | Day-3 call: *"Papa ki saans phool rahi hai"* → call stops, *"Abhi 108 par call kijiye"*, full-screen red 108 card, nurse alerted. |
+|:-:|---|---|
+| **A** | ✅ Correction | Ramesh's son says *"Jab tak chest pain hai, tab tak"*, which is graded **wrong** (danger phrase). The app re-explains by voice. He then says *"Roz nashte ke baad, ek saal, doctor bole tabhi band"*: **understood after 1 retry**. He answers the rest of the plan, hears a spoken summary, and the patient goes **All clear**. |
+| **B** | 🚨 Escalation | Three wrong answers on the blood thinner. A red **Alert**, chime and toast appear on the nurse worklist within about 2 s (via SSE). |
+| **C** | 🏠 Day-3 red flag | On the day-3 call, *"Papa ki saans phool rahi hai"* stops the call. The app says *"Abhi 108 par call kijiye"*, shows a full-screen red 108 card, and alerts the nurse. |
 
-Steps: open `/nurse` in one tab (or a phone) → open **Ramesh Kumar** → **Start family check** → tap **Nurse** (top-right) → PIN `1234` → pick a scenario. Watch the dashboard tab update live. **Reset demo data** on the dashboard restores the seed.
+**To run it:**
+1. Open `/nurse` in one tab, or on a phone.
+2. Open **Ramesh Kumar** and click **Start family check**.
+3. Tap **Nurse** (top right), enter PIN `1234`, and pick a scenario.
 
-With a real mic: **Start family check** → tap the big mic → answer each question out loud. The app listens until ~2 s of silence (or tap the mic to finish early). **Phir se suniye** replays the question.
+Watch the worklist tab update live. **Reset** on the worklist restores the sample data.
 
-## Screens
+**With a real mic:** click **Start family check**, tap the orb, and answer each question out loud. The app listens until about 2 s of silence; tap the orb to finish early. **Phir se suniye** replays the question.
 
-- `/nurse` — today's discharges, ALERT pinned first; status = colour + icon + word (Not started ○, In progress ◐, All clear ✓, ALERT ⚠); live via Server-Sent Events, chime + toast on new alerts; empty state; AI & speech badges; **+ Add patient**; **⬇ Import EHR** (HL7 FHIR R4 Bundle, JSON, CSV, or plain text); ward audit CSV export; Reset demo data.
-- `/patient/:id` — **Plan** (critical items flagged red, spoken re-explanation, question wordings, grading keys, plus **nurse-authored custom plans** with Add / Edit / Reorder / Delete & AI/rule auto-drafting) and **Report** (per instruction: verdict, exact transcript of every attempt, attempt count, discharge vs day-3, alerts with *Mark resolved*, questions asked outside the plan, **nurse concordance review** & CSV export, plus **Real IVR call** trigger alongside simulated call).
-- `/session/:id` — full-screen family mode: 28 px question, 120 px mic with 5 states (idle, listening — pulsing ring, thinking — "Samajh raha hoon…", speaking — waveform, error — "Phir se boliye"), "3 of 6" progress, live transcript, no nav bar, exit only via PIN.
-- `/call/:id` — simulated day-3 phone call (caller, timer, answer/hang-up), same engine with home questions.
-- `/mic-denied` and `/unsupported` — how to allow the mic in Chrome / use Chrome.
+<div align="center">
+<img src="docs/screenshots/patient-chart.png" width="49%" alt="Patient chart with an open alert" />
+<img src="docs/screenshots/report.png" width="49%" alt="Teach-back report with attempt timeline" />
+<br />
+<sub><b>Left:</b> patient chart with an open alert. <b>Right:</b> teach-back report, every attempt with the caregiver's exact words and what was missing.</sub>
+</div>
 
-## Architecture
+## 🧭 Screens
+
+| Route | What it is |
+|---|---|
+| `/nurse` | **Discharge worklist.** Summary tiles, then a patient table with alerts first. Status uses colour and a word (Alert · In progress · Not started · All clear). Updates live via Server-Sent Events, with a chime and toast on new alerts. Search, **Add patient**, **Import EHR**, ward audit CSV. |
+| `/patient/:id` | **Patient chart.** Banner with caregiver, phone, language, discharge date and MRN; open alerts with *Mark resolved*. **Discharge plan** tab: critical items first, spoken re-explanation, questions and grading keys, and add / edit / reorder / delete. **Teach-back report** tab: verdict per instruction, timeline of attempts, nurse review, alert log, questions asked outside the plan. |
+| `/session/:id` | **Family mode.** Full screen, large question, the voice orb (idle · listening · thinking · speaking · error), a progress bar, the live transcript. No navigation; exit only with the PIN. |
+| `/call/:id` | **Simulated day-3 phone call.** Caller, timer, answer / hang up; the same engine with home questions. |
+| `/mic-denied`, `/unsupported` | How to allow the mic in Chrome, or switch to Chrome. |
+
+## 🔧 How it works
 
 ```mermaid
 flowchart LR
   subgraph Browser["Browser (Chrome) — React + Vite"]
-    UI["Nurse dashboard / Patient report"]
+    UI["Nurse worklist / Patient chart"]
     FM["Family session & day-3 call"]
     ENG["SessionEngine<br/>(pure TS state machine)"]
     SP["SpeechProvider<br/>Web Speech API (hi-IN / kn-IN / en-IN)<br/>or Demo autopilot"]
@@ -94,12 +176,12 @@ flowchart LR
   end
   LLM["OpenAI-compatible LLM<br/>(Groq / Gemini) — key server-side"]
   ENG -- "POST /api/grade" --> G
-  G -. "2.5 s timeout" .-> LLM
+  G -. "timeout" .-> LLM
   ENG -- "attempts, alerts" --> API --> DB
   DB --> SSE --> UI
 ```
 
-Session flow (`src/shared/engine.ts`):
+**Session flow** ([`src/shared/engine.ts`](src/shared/engine.ts)). Items are asked **critical first**, then by position.
 
 ```
 ASK -> LISTEN -> GRADE -> understood: CONFIRM ("Bilkul sahi") -> NEXT
@@ -111,67 +193,134 @@ ASK -> LISTEN -> GRADE -> understood: CONFIRM ("Bilkul sahi") -> NEXT
 all done -> spoken SUMMARY (only simple_text) -> END
 ```
 
-If Chrome reports low recognition confidence (< 0.5) and the answer is not understood and has no danger phrase, the family hears *"Maaf kijiye, theek se sunai nahi diya. Phir se boliye"* once per item, without using an attempt.
+If Chrome reports low recognition confidence (below 0.5), and the answer is neither understood nor contains a danger phrase, the family hears *"Maaf kijiye, theek se sunai nahi diya. Phir se boliye"*. This happens once per item and doesn't use up an attempt.
 
-Items are asked **critical first**, then by position.
+## 🔒 Safety rules
 
-## Safety rules (enforced in code, not left to the AI)
+These are enforced in code, not left to the AI.
 
-1. **Rule grader always runs** (`src/shared/ruleGrader.ts`). Each instruction has `key_elements` and `danger_phrases` in Roman, **Devanagari** (Chrome's `hi-IN` output) and **Kannada script** (`kn-IN` output), with digit and word forms of numbers. Text is normalised (NFC, lowercase, punctuation/danda stripped, native digits → ASCII, nukta and chandrabindu unified). Speech-recognition spelling drift is matched phonetically (`src/shared/phonetic.ts`: *nashte/naste/nasthe*, *daktar/doctor*, Devanagari ↔ Roman), but short words never match fuzzily. A key element right next to a negator (*"nashte ke baad nahi"*, *"not after breakfast"*) does not count, while correct double negatives (*"jab tak doctor nahi bolte, band nahi karenge"*) do. On critical items, planning to stop a medicine on their own (*"khud band kar denge"*) is a danger phrase unless forbidden in the same clause. Chrome's top-3 recognition alternatives are graded too: a danger phrase in **any** of them → wrong; *understood* comes only from the top transcript. All elements → understood; some → partly; none, any danger phrase, or empty → wrong.
-2. **AI grader is optional and can only make things stricter.** Final verdict = stricter of rule and AI (wrong > partly > understood). The AI judges **each key element** (correct / missing / contradicted) and must quote the transcript as evidence; the verdict is computed in code from those judgements, and a "correct" claim whose quote is not in the transcript counts as missing. The prompt carries four few-shot examples (code-mixed, noisy Devanagari, a self-stop danger, Kannada). Invalid JSON or confidence < 0.7 → wrong. No key / network error / timeout (`LLM_TIMEOUT_MS`, default 3.5 s) → rule verdict alone (logged). A critical item is never marked understood on a guess.
-3. **The app never generates medical content.** Every re-explanation and the final summary are built only from the doctor-approved `simple_text`.
-4. **Day-3 red-flag check runs before any grading/AI call** (chest pain, saans/सांस, behosh/बेहोश, pasina/पसीना, soojan/सूजन, ಎದೆ ನೋವು …) with **clause-level negation handling**: explicit denials like *"Nahi, saans bilkul theek hai, koi soojan nahi hai"* or *"No chest pain, no swelling"* proceed normally, while any affirmed, mixed, uncertain, or persistent double-negative mention (*"saans phoolna band nahi ho raha"*) immediately stops the call, says "Abhi 108 par call kijiye", shows a full-screen 108 card, and alerts the nurse. It is **off at the bedside**, so an answer like "jab tak chest pain hai" is graded, not escalated.
-5. **Escalation:** a critical item still not understood after 2 retries raises an alert on the nurse dashboard.
-5a. **Grader disagreement is surfaced, not hidden:** when the rule grader and the AI disagree about "understood", the stricter verdict is still used, the attempt is marked **⚠ Graders disagree — please review** on the Report, counted on the dashboard, and exported in the audit CSV (`graders_disagree`). With `LLM_SAMPLES` > 1 each answer is graded several times; the strictest sample wins and confidence becomes the agreement rate.
-6. **Questions outside the plan** (question word + no key element) → "Yeh main nurse ko bata deta hoon", logged to the report, then the item is asked again. The second time, it is graded normally.
-7. API keys stay on the server; the browser only calls `/api/grade`, `/api/speech/*`, and `/api/ivr/*`.
+| # | Rule |
+|:-:|---|
+| 1 | **The rule grader always runs.** All key elements present → understood; some → partly; none, any danger phrase, or no answer → wrong. |
+| 2 | **The AI grader is optional and can only make a grade stricter.** The final verdict is the stricter of the two (wrong > partly > understood). A critical item is never marked understood on a guess. |
+| 3 | **The app never generates medical content.** Every re-explanation and the final summary come only from the doctor-approved `simple_text`. |
+| 4 | **The day-3 red-flag check runs before any grading.** An affirmed or uncertain symptom stops the call and says *call 108*. Clear denials (*"koi soojan nahi hai"*) continue normally. |
+| 5 | **Escalation:** a critical item still not understood after 2 retries raises an alert on the nurse worklist. |
+| 6 | **Grader disagreement is shown, not hidden.** It is flagged on the report, counted on the worklist, and exported in the audit CSV. |
+| 7 | **Questions outside the plan** are logged for the nurse ("Yeh main nurse ko bata deta hoon"), then the item is asked again. |
+| 8 | **API keys stay on the server.** The browser only calls `/api/grade`, `/api/speech/*` and `/api/ivr/*`. |
 
-## Optional cloud speech & real IVR (zero-key safe)
+<details>
+<summary><b>Full detail of the rule grader, AI grader and red-flag check</b></summary>
 
-All optional integrations live in `.env.example` and fall back cleanly when unset:
-- **Sarvam AI / Bhashini speech (`SARVAM_API_KEY` or `BHASHINI_*`):** `RemoteSpeechProvider` captures 16 kHz mono WAV with a 2 s silence timer and sends audio/text through `/api/speech/stt` and `/api/speech/tts` with automatic fallback to `WebSpeechProvider`.
-- **Twilio Programmable Voice IVR (`TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `PUBLIC_BASE_URL`):** `server/ivr.ts` exposes `/api/ivr/call`, `/api/ivr/twiml`, `/api/ivr/gather`, and `/api/ivr/status` so Day-3 calls can run over real PSTN phone calls using the exact same red-flag, out-of-plan, and two-layer grading logic.
+<br />
 
-## Decisions I made (no one to ask during the build)
+**Rule grader** ([`src/shared/ruleGrader.ts`](src/shared/ruleGrader.ts))
+- **Vocabulary:** each instruction has `key_elements` and `danger_phrases` in Roman script, **Devanagari** (Chrome's `hi-IN` output) and **Kannada script** (`kn-IN` output), with numbers written both as digits and as words.
+- **Normalisation:** NFC, lowercase, punctuation and danda stripped, native digits converted to ASCII, nukta and chandrabindu unified.
+- **Spelling drift:** speech-recognition spellings are matched phonetically ([`src/shared/phonetic.ts`](src/shared/phonetic.ts)): *nashte / naste / nasthe*, *daktar / doctor*, Devanagari ↔ Roman. Short words never match loosely.
+- **Negation:** a key element right next to a negator (*"nashte ke baad nahi"*, *"not after breakfast"*) does not count. Correct double negatives (*"jab tak doctor nahi bolte, band nahi karenge"*) do.
+- **Self-stopping:** on critical items, planning to stop a medicine on one's own (*"khud band kar denge"*) is a danger phrase, unless the same clause forbids it.
+- **Recognition alternatives:** Chrome's top 3 guesses are graded. A danger phrase in **any** of them makes the answer wrong; *understood* can come only from the top guess.
 
-- One container: multi-stage Dockerfile builds Vite, bundles the server with esbuild, runs Express on `node:20-alpine`. Data lives in `/app/data/db.json` on a named volume; seeded on first boot and via Reset.
-- SSE sends the whole (small) state on every change: simple, and good enough for a ward.
-- The first silent answer on an item gets a free "Phir se boliye" re-listen; after that, an empty answer counts as wrong.
-- If no Kannada TTS voice is installed (Web Speech mode), questions are *spoken in Hindi* (with an on-screen note) while recognition stays `kn-IN`, so Kannada answers are still graded. When Sarvam or Bhashini is enabled, native Kannada TTS is used directly.
-- Seeded demo patients reuse the post-MI template, while nurses can add custom patients, edit/reorder/delete per-patient instructions, or import discharge summaries from HL7 FHIR R4 Bundles, JSON, CSV, or plain text.
-- `SpeechProvider` is an interface; Web Speech, Sarvam AI, and Bhashini share the same `SessionEngine` and UI without changes to family screens.
-- The day-3 call re-checks the top discharge instruction and asks "Aaj kaunsi goliyan di?" and "Saans phoolna ya pairon mein soojan?".
+**AI grader** ([`server/aiGrader.ts`](server/aiGrader.ts))
+- It judges **each key element** (correct / missing / contradicted) and must quote the transcript as evidence.
+- The verdict is computed in code from those judgements. A "correct" claim whose quote is not in the transcript counts as missing.
+- The prompt has four worked examples: code-mixed, noisy Devanagari, a self-stop danger, Kannada.
+- Invalid JSON, or confidence below 0.7, counts as wrong.
+- If there is no key, a network error, or a timeout (`LLM_TIMEOUT_MS`, default 3.5 s), the rule verdict is used alone, and this is logged.
+- With `LLM_SAMPLES` above 1, each answer is graded several times. The strictest sample wins, and confidence becomes the agreement rate.
 
-## Browser & microphone notes
+**Day-3 red-flag check**
+- **Symptoms it looks for:** chest pain, saans/सांस, behosh/बेहोश, pasina/पसीना, soojan/सूजन, ಎದೆ ನೋವು and more.
+- **Negation per clause:** clear denials such as *"Nahi, saans bilkul theek hai, koi soojan nahi hai"* or *"No chest pain, no swelling"* continue normally.
+- **What escalates:** any affirmed, mixed or uncertain mention, or a lasting double negative (*"saans phoolna band nahi ho raha"*), stops the call at once.
+- **Not used at the bedside:** an answer like "jab tak chest pain hai" is graded there, not escalated.
 
-- Use **Chrome on desktop or Android**. Firefox/Safari lack Indian-language speech recognition in Web Speech mode (→ `/unsupported`).
-- The mic needs a **secure context**: `http://localhost` or HTTPS. Opening the app via a LAN IP over plain http (e.g. `http://192.168.1.5:3000` on a phone) blocks the mic. Use HTTPS (e.g. a tunnel) or Chrome's "insecure origins treated as secure" flag for phone testing.
-- Chrome's `hi-IN`/`kn-IN` recognition runs on Google's servers, so it needs internet.
+</details>
 
-## Grader evaluation
+## 📊 Grader evaluation
 
-`src/shared/eval/` holds a labelled teach-back set — what a cardiac nurse would judge each answer to be — across Roman Hindi, Devanagari, Kannada, English and code-mixed speech, with label-preserving speech-recognition noise (fillers, no punctuation, *naste/daktar/sal/roj*-style spellings). `npm test` fails if any critical instruction is passed when it should not be, or if accuracy drops below the ratchet.
+[`src/shared/eval/`](src/shared/eval/) holds a labelled teach-back set: what a cardiac nurse would judge each answer to be.
+- **Coverage:** Roman Hindi, Devanagari, Kannada, English and code-mixed speech.
+- **Realistic noise:** speech-recognition noise is added without changing the meaning (fillers, no punctuation, *naste / daktar / sal / roj*-style spellings).
+- **CI gate:** `npm test` fails if any critical instruction is passed when it shouldn't be, or if accuracy drops below the set minimum.
 
 | Set | Cases | Accuracy | Cohen's κ | Critical false passes |
-|---|---|---|---|---|
-| Tuning (grader fixes were made against it) | 341 | 99.7% | 0.995 | 0 |
-| **Held-out** (written after tuning, never tuned on) | 120 | **87.5%** | 0.805 | 0 |
+|---|:-:|:-:|:-:|:-:|
+| Tuning (fixes were made against it) | 341 | 99.7% | 0.995 | **0** |
+| **Held-out** (written after tuning, never tuned on) | 120 | **87.5%** | 0.805 | **0** |
 
-The held-out number is the honest one. Its main gap: dangerous plans phrased in ways no keyword list anticipates (*"pankha chala denge, theek ho jayega"*) are graded *partly* — the family is re-asked, but the danger is not named. Catching those is the AI grader's job; measure it with `npm run eval:ai`. Both sets were written by the developers, not taken from real wards: they are a regression gate, not clinical validation.
+The held-out number is the honest one. Its main gap: dangerous plans phrased in ways no keyword list anticipates (*"pankha chala denge, theek ho jayega"*) are graded *partly*. The family is asked again, but the danger isn't named. Catching those is the AI grader's job; measure it with `npm run eval:ai`.
 
-## Limitations
+> [!NOTE]
+> Both sets were written by the developers, not collected on a ward. They guard against regressions; they are not clinical validation.
 
-- Live external API calls (Groq/Gemini LLM, Sarvam/Bhashini speech, Twilio PSTN IVR) require API credentials in `.env` and are not activated without keys.
-- Automated teach-back grading is **not yet clinically validated in a live hospital trial**; nurse concordance review and CSV audit export tools are built into the Report view to support clinical evaluation.
-- Single ward, no auth beyond the nurse PIN.
-- **Sample data for demonstration, not medical advice.**
+## 🔌 Optional integrations
 
-## Project layout
+Every integration is configured in `.env.example` and falls back cleanly when unset.
+
+| Integration | Env vars | What it adds |
+|---|---|---|
+| **AI grader** | `LLM_API_KEY`, `LLM_BASE_URL`, `LLM_MODEL`, `LLM_TIMEOUT_MS`, `LLM_SAMPLES` | A second, stricter grader that judges each element with evidence |
+| **Sarvam AI / Bhashini speech** | `SARVAM_API_KEY` or `BHASHINI_*` | Server-side speech-to-text and native Kannada text-to-speech. Records 16 kHz mono WAV and stops after 2 s of silence. Falls back to Web Speech automatically. |
+| **Twilio phone calls (IVR)** | `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, `TWILIO_PHONE_NUMBER`, `PUBLIC_BASE_URL` | Real day-3 phone calls via [`server/ivr.ts`](server/ivr.ts), with the same red-flag, out-of-plan and two-grader logic |
+
+## 🧠 Design decisions
+
+<details>
+<summary><b>Choices made during the build (with no one to ask)</b></summary>
+
+<br />
+
+- **One container:** a multi-stage Dockerfile builds Vite, bundles the server with esbuild, and runs Express on `node:20-alpine`. Data lives in `/app/data/db.json` on a named volume. It is seeded on first boot and by Reset.
+- **Live updates:** SSE sends the whole (small) state on every change. It's simple, and good enough for a ward.
+- **Silent answers:** the first silent answer on an item gets a free "Phir se boliye" re-listen. After that, no answer counts as wrong.
+- **Kannada without a TTS voice:** in Web Speech mode, if no Kannada voice is installed, questions are *spoken in Hindi* with an on-screen note. Recognition stays `kn-IN`, so Kannada answers are still graded. With Sarvam or Bhashini enabled, native Kannada TTS is used.
+- **Plans:** sample patients use the post-MI template. Nurses can add patients, edit, reorder or delete instructions, or import discharge summaries (HL7 FHIR R4 Bundle, JSON, CSV or plain text).
+- **Speech providers:** `SpeechProvider` is an interface. Web Speech, Sarvam AI and Bhashini share the same `SessionEngine` and UI.
+- **Day-3 call content:** it re-checks the top discharge instruction and asks "Aaj kaunsi goliyan di?" and "Saans phoolna ya pairon mein soojan?".
+- **Look:** clinical on purpose. White surfaces, hospital blue for actions, and red / amber / green reserved for clinical status. The voice orb is three.js, loaded only on the family screens.
+
+</details>
+
+## 🌐 Browser & microphone
+
+> [!IMPORTANT]
+> Use **Chrome on desktop or Android**. Firefox and Safari lack Indian-language speech recognition in Web Speech mode (they go to `/unsupported`).
+
+- **The mic needs a secure context:** `http://localhost` or HTTPS.
+  - Opening the app on a phone via a LAN IP over plain http (e.g. `http://192.168.1.5:3000`) blocks the mic.
+  - For phone testing, use HTTPS (e.g. a tunnel) or Chrome's "insecure origins treated as secure" flag.
+- **Internet is required:** Chrome's `hi-IN` / `kn-IN` recognition runs on Google's servers.
+
+## ⚠️ Limitations
+
+- Live external services (Groq / Gemini, Sarvam / Bhashini, Twilio) need credentials in `.env`. Without keys, they stay off.
+- Automated grading is **not yet clinically validated in a hospital trial**. The report's nurse review and CSV audit export are there to support that evaluation.
+- Single ward; no authentication beyond the nurse PIN.
+
+## 🗂️ Project layout
 
 ```
 server/            Express app, JSON store + SSE, AI grader, Sarvam/Bhashini speech proxy, Twilio IVR
-src/shared/        types, ruleGrader (incl. red-flag negation), planBuilder, ehrImport, validation, engine, seed, tests
-src/speech/        SpeechProvider interface, Web Speech, RemoteSpeech (Sarvam/Bhashini) + WAV encoder, demo autopilot
-src/pages/         nurse dashboard, patient page, family session, day-3 call, info screens
-src/components/    mic button, nurse PIN menu, patient/plan/EHR modals, shared UI
+src/shared/        types, rule grader (incl. red-flag negation), plan builder, EHR import, validation, engine, seed, tests
+src/shared/eval/   labelled gold set, ASR-noise augmentation, metrics, CI gate
+src/speech/        SpeechProvider interface, Web Speech, remote speech (Sarvam/Bhashini) + WAV encoder, demo autopilot
+src/pages/         nurse worklist, patient chart, family session, day-3 call, info screens
+src/components/    voice orb (three.js), nurse PIN menu, patient/plan/EHR modals, shared UI
 ```
+
+## 📚 Docs
+
+| Document | What's inside |
+|---|---|
+| [Implementation plan](docs/IMPLEMENTATION_PLAN.md) | The original build plan |
+| [Progress log](docs/PROGRESS.md) | What was built, and how each part was verified |
+| [Updates, 7 Dec 2026](docs/UPDATES_2026-12-07.md) | Grader upgrades (phases 1–3) and the clinical redesign (phase 4) |
+
+<br />
+
+<div align="center">
+<sub><b>Sample data for demonstration, not medical advice.</b></sub>
+</div>

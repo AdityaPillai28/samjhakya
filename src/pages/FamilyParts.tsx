@@ -11,7 +11,7 @@ export function TranscriptBox({ text, lang, dark = false }: { text: string; lang
   return (
     <div className="w-full max-w-xl min-h-[72px] px-2" aria-live="polite">
       <p className={`eyebrow ${dark ? '!text-paper/40' : ''}`}>{UI_TEXT.youSaid[lang]}</p>
-      <p className={`font-display italic text-xl sm:text-2xl font-light mt-2 break-words ${dark ? 'text-paper/90' : 'text-ink'}`}>
+      <p className={`text-xl sm:text-2xl font-medium mt-2 break-words ${dark ? 'text-paper/90' : 'text-ink'}`}>
         {text ? `“${text}”` : <span className={dark ? 'text-paper/25' : 'text-ink-300'}>…</span>}
       </p>
     </div>

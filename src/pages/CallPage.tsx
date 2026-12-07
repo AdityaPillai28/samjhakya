@@ -72,10 +72,10 @@ function DayThreeCall({ id, demo, auto }: { id: string; demo: ScenarioId | null;
         <div className="flex flex-col items-center animate-rise">
           <p className="eyebrow !text-paper/45">Hospital follow-up</p>
           <p className="mt-2 font-display text-[30px] sm:text-[40px] font-light leading-tight text-paper">
-            Calling <span className="italic">{s.patient.caregiver}</span>
+            Calling {s.patient.caregiver}
           </p>
           <p className="text-paper/55 mt-1">about {s.patient.name}</p>
-          <p className="mt-3 font-mono text-sm tracking-widest text-ember" aria-live="polite">
+          <p className="mt-3 text-sm font-semibold tabular-nums tracking-wide text-med-300" aria-live="polite">
             {statusLine}
           </p>
         </div>
@@ -99,7 +99,7 @@ function DayThreeCall({ id, demo, auto }: { id: string; demo: ScenarioId | null;
         )}
 
         {s.status === 'ended' && <p className="font-display text-3xl font-light text-paper">Dhanyavaad — call complete.</p>}
-        {s.status === 'error' && <p className="max-w-md text-ember">{s.error}</p>}
+        {s.status === 'error' && <p className="max-w-md text-rose-300">{s.error}</p>}
 
         <div className="flex items-center gap-14">
           {s.status === 'ready' ? (
