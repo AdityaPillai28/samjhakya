@@ -4,7 +4,7 @@
 
 Built for the Scaler × Wispr Flow hackathon (Round 1). Voice is the product: the family screens never offer typing, tap-to-answer, yes/no or multiple choice.
 
-📋 **[Implementation plan](docs/IMPLEMENTATION_PLAN.md)** · ✅ **[Progress log & verification results](docs/PROGRESS.md)**
+📋 **[Implementation plan](docs/IMPLEMENTATION_PLAN.md)** · ✅ **[Progress log & verification results](docs/PROGRESS.md)** · 🆕 **[Updates, 7 Dec 2026](docs/UPDATES_2026-12-07.md)**
 
 ## The problem
 
