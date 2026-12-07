@@ -20,6 +20,7 @@ import {
   TrashIcon,
 } from '../components/Icons';
 import { NurseShell, Spinner, StatusPill, VerdictPill } from '../components/common';
+import { Donut, SegmentBar } from '../components/Charts';
 import { patientLangLabel } from '../shared/seed';
 import { MAX_RETRIES, orderItems } from '../shared/engine';
 import { computeValidationStats, exportValidationCsv } from '../shared/validation';
@@ -111,7 +112,7 @@ export default function PatientPage() {
       </nav>
 
       {/* Patient banner */}
-      <section className="card">
+      <section className="card overflow-hidden">
         <div className="p-5 sm:p-6 flex flex-wrap items-start gap-4">
           <span className="hidden sm:grid place-items-center h-14 w-14 rounded-full bg-med-50 text-med-700 text-lg font-bold shrink-0" aria-hidden>
             {initials(p.name)}
@@ -220,6 +221,8 @@ export default function PatientPage() {
         </section>
       )}
 
+      <PatientSummary state={state} patient={p} items={items} openAlerts={openAlerts.length} />
+
       {/* Tabs */}
       <div className="mt-6 border-b border-paper-300 flex gap-6" role="tablist">
         <button role="tab" aria-selected={tab === 'plan'} onClick={() => setTab('plan')} className={tab === 'plan' ? 'tab-active' : 'tab-idle'}>
@@ -247,10 +250,79 @@ export default function PatientPage() {
   );
 }
 
+function PatientSummary({ state, patient, items, openAlerts }: { state: DbState; patient: Patient; items: Instruction[]; openAlerts: number }) {
+  const attempts = state.attempts.filter((a) => a.patient_id === patient.id);
+  const latest = (insId: string, kind: SessionKind) =>
+    attempts
+      .filter((a) => a.instruction_id === insId && a.session_kind === kind)
+      .sort((a, b) => a.created_at.localeCompare(b.created_at))
+      .pop();
+  const discharge = items.filter((i) => i.stage === 'discharge');
+  const day3 = items.filter((i) => i.stage === 'day3');
+  const critical = discharge.filter((i) => i.critical);
+  const critOk = critical.filter((i) => latest(i.id, 'discharge')?.verdict === 'understood').length;
+  const mix = { understood: 0, partly: 0, wrong: 0 };
+  for (const a of attempts) mix[a.verdict] += 1;
+  const day3Done = day3.filter((i) => latest(i.id, 'day3')).length;
+
+  return (
+    <section className="mt-4 grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4">
+      <div className="tile-mint !p-4 sm:!p-5">
+        <p className="kpi-label text-emerald-800/70">Plan items</p>
+        <p className="text-[34px] font-semibold tracking-tight tabular-nums text-ink mt-1.5 leading-none">{items.length}</p>
+        <p className="text-xs text-ink-500 mt-2.5">
+          {discharge.length} at discharge · {day3.length} on day 3
+        </p>
+      </div>
+      <div className="tile-sky !p-4 sm:!p-5">
+        <p className="kpi-label text-med-800/70">Critical understood</p>
+        <div className="flex items-center justify-between gap-3 mt-1.5">
+          <p className="text-[34px] font-semibold tracking-tight tabular-nums text-ink leading-none">
+            {critOk}
+            <span className="text-xl text-ink-400">/{critical.length}</span>
+          </p>
+          <Donut
+            size={56}
+            thickness={8}
+            slices={[
+              { label: 'Understood', value: critOk, color: '#0B5CC9' },
+              { label: 'Remaining', value: Math.max(critical.length - critOk, 0), color: '#D3E3FB' },
+            ]}
+          />
+        </div>
+      </div>
+      <div className="tile-lav !p-4 sm:!p-5">
+        <p className="kpi-label text-violet-800/70">Answers graded</p>
+        <p className="text-[34px] font-semibold tracking-tight tabular-nums text-ink mt-1.5 leading-none">{attempts.length}</p>
+        <SegmentBar
+          className="mt-3"
+          slices={[
+            { label: 'Understood', value: mix.understood, color: '#12A26B' },
+            { label: 'Partly', value: mix.partly, color: '#F5A524' },
+            { label: 'Wrong', value: mix.wrong, color: '#E0482E' },
+          ]}
+        />
+        <p className="text-[11px] text-ink-500 mt-2">
+          {mix.understood} understood · {mix.partly} partly · {mix.wrong} wrong
+        </p>
+      </div>
+      <div className={`${openAlerts > 0 ? 'tile-rose' : 'tile-plain'} !p-4 sm:!p-5`}>
+        <p className={`kpi-label ${openAlerts > 0 ? 'text-ember-700/80' : 'text-ink-400'}`}>Open alerts</p>
+        <p className={`text-[34px] font-semibold tracking-tight tabular-nums mt-1.5 leading-none ${openAlerts > 0 ? 'text-ember-700' : 'text-ink'}`}>
+          {openAlerts}
+        </p>
+        <p className="text-xs text-ink-500 mt-2.5">
+          Day-3 call: {day3.length === 0 ? 'not planned' : day3Done === 0 ? 'not done yet' : `${day3Done}/${day3.length} asked`}
+        </p>
+      </div>
+    </section>
+  );
+}
+
 function Field({ label, value, sub, mono = false }: { label: string; value: string; sub?: string; mono?: boolean }) {
   return (
     <div className="px-5 sm:px-6 py-2.5 min-w-0 lg:[&:not(:first-child)]:border-l lg:border-paper-300">
-      <dt className="text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-400">{label}</dt>
+      <dt className="eyebrow">{label}</dt>
       <dd className={`text-sm font-medium text-ink truncate mt-0.5 ${mono ? 'tabular-nums' : ''}`}>
         {value}
         {sub && <span className="font-normal text-ink-400"> · {sub}</span>}
@@ -314,7 +386,7 @@ function MoreMenu({ items }: { items: { label: string; icon: ReactNode; danger?:
 
 function AlertCallout({ alert: a }: { alert: Alert }) {
   return (
-    <div className="flex flex-wrap items-start gap-3 rounded-xl border border-ember-600/30 border-l-4 !border-l-ember-600 bg-ember-50 px-4 py-3">
+    <div className="flex flex-wrap items-start gap-3 rounded-[22px] border border-ember-600/30 border-l-4 !border-l-ember-600 bg-ember-50 px-4 py-3">
       <AlertIcon width={18} height={18} className="text-ember-600 mt-0.5 shrink-0" />
       <div className="mr-auto min-w-0 flex-1">
         <p className="text-sm font-bold text-ember-700">
@@ -580,11 +652,17 @@ function ReportTab({ state, patient, items }: { state: DbState; patient: Patient
             <span>Export audit CSV</span>
           </button>
         </header>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-px bg-paper-300">
-          <Metric label="Answers reviewed" value={`${stats.reviewedCount}/${stats.totalAttempts}`} />
-          <Metric label="Nurse agreement" value={stats.agreementRate !== null ? `${stats.agreementRate}%` : '—'} />
-          <Metric label="Critical false passes" value={String(stats.criticalFalsePasses)} tone={stats.criticalFalsePasses > 0 ? 'bad' : 'plain'} />
+        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-4">
+          <Metric tile="tile-lav" label="Answers reviewed" value={`${stats.reviewedCount}/${stats.totalAttempts}`} />
+          <Metric tile="tile-sky" label="Nurse agreement" value={stats.agreementRate !== null ? `${stats.agreementRate}%` : '—'} />
           <Metric
+            tile={stats.criticalFalsePasses > 0 ? 'tile-rose' : 'tile-mint'}
+            label="Critical false passes"
+            value={String(stats.criticalFalsePasses)}
+            tone={stats.criticalFalsePasses > 0 ? 'bad' : 'plain'}
+          />
+          <Metric
+            tile="tile-plain"
             label="Graders disagreed"
             value={String(stats.disagreements)}
             sub={stats.disagreementsUnreviewed > 0 ? `${stats.disagreementsUnreviewed} to review` : undefined}
@@ -669,12 +747,24 @@ function ReportTab({ state, patient, items }: { state: DbState; patient: Patient
   );
 }
 
-function Metric({ label, value, sub, tone = 'plain' }: { label: string; value: string; sub?: string; tone?: 'plain' | 'bad' | 'warn' }) {
+function Metric({
+  label,
+  value,
+  sub,
+  tone = 'plain',
+  tile,
+}: {
+  label: string;
+  value: string;
+  sub?: string;
+  tone?: 'plain' | 'bad' | 'warn';
+  tile: string;
+}) {
   const color = tone === 'bad' ? 'text-ember-700' : tone === 'warn' ? 'text-amber-700' : 'text-ink';
   return (
-    <div className="bg-white px-5 py-4">
-      <p className="text-xs font-medium text-ink-500">{label}</p>
-      <p className={`text-2xl font-bold tabular-nums mt-1 ${color}`}>{value}</p>
+    <div className={`${tile} !p-4`}>
+      <p className="kpi-label text-ink-400">{label}</p>
+      <p className={`text-[28px] font-semibold tracking-tight tabular-nums mt-1.5 ${color}`}>{value}</p>
       {sub && <p className={`text-xs font-semibold ${color}`}>{sub}</p>}
     </div>
   );

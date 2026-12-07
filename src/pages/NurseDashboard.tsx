@@ -1,6 +1,7 @@
 // /nurse — today's discharges, ALERT first, live via SSE with chime + toast on new alerts.
-import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Donut, SegmentBar, Sparkline, bucketTimes } from '../components/Charts';
 import { api, useStore } from '../api';
 import {
   AlertIcon,
@@ -11,7 +12,7 @@ import {
   ResetIcon,
   SearchIcon,
   UploadIcon,
-  MicSmallIcon,
+  CheckIcon,
 } from '../components/Icons';
 import { AddPatientModal, EhrImportModal } from '../components/PatientPlanModals';
 import { NurseShell, STATUS_ORDER, Spinner, StatusPill, playChime } from '../components/common';
@@ -44,7 +45,11 @@ export default function NurseDashboard() {
   const navigate = useNavigate();
   const [toasts, setToasts] = useState<Toast[]>([]);
   const [pinnedAlert, setPinned] = useState<string | null>(null);
-  const [filter, setFilter] = useState<PatientStatus | 'all'>('all');
+  const [params, setParams] = useSearchParams();
+  const rawFilter = params.get('status');
+  const filter: PatientStatus | 'all' =
+    rawFilter === 'alert' || rawFilter === 'in_progress' || rawFilter === 'not_started' || rawFilter === 'all_clear' ? rawFilter : 'all';
+  const setFilter = (f: PatientStatus | 'all') => setParams(f === 'all' ? {} : { status: f }, { replace: true });
   const [query, setQuery] = useState('');
   const [showAdd, setShowAdd] = useState(false);
   const [showEhr, setShowEhr] = useState(false);
@@ -121,6 +126,23 @@ export default function NurseDashboard() {
     return { critOk, critTotal, pct, openAlerts, validation };
   }, [state]);
 
+  const charts = useMemo(() => {
+    if (!state) return null;
+    const times = state.attempts.map((a) => a.created_at);
+    const now = Date.now();
+    const earliest = times.length ? Math.min(...times.map((t) => new Date(t).getTime())) : now;
+    const from = Math.min(earliest, now - 60 * 60 * 1000);
+    const attemptsSeries = bucketTimes(times, 16, from, now);
+    const alertSeries = bucketTimes(state.alerts.map((a) => a.created_at), 16, from, now);
+    const mix = { understood: 0, partly: 0, wrong: 0 };
+    for (const a of state.attempts) mix[a.verdict] += 1;
+    const activeAlerts = state.alerts
+      .filter((a) => !a.resolved)
+      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+      .map((a) => ({ alert: a, patient: state.patients.find((p) => p.id === a.patient_id) }));
+    return { attemptsSeries, alertSeries, mix, activeAlerts };
+  }, [state]);
+
   const reset = async () => {
     if (!confirm('Reset all demo data? Attempts and alerts will be cleared and the sample patients re-seeded.')) return;
     seen.current = null;
@@ -164,21 +186,17 @@ export default function NurseDashboard() {
       </div>
 
       {/* Page header */}
-      <section className="flex flex-wrap items-end gap-4 mb-6">
+      <section className="flex flex-wrap items-end gap-4 mb-7">
         <div className="mr-auto">
-          <p className="text-sm text-ink-400">
+          <p className="eyebrow">
             {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' })}
           </p>
-          <h1 className="text-2xl sm:text-[28px] font-bold tracking-tight text-ink mt-0.5">Discharge worklist</h1>
-          <p className="text-sm text-ink-500 mt-1 max-w-2xl">
+          <h1 className="text-[30px] sm:text-[38px] font-semibold tracking-tight text-ink mt-1.5 leading-tight">Discharge worklist</h1>
+          <p className="text-sm text-ink-500 mt-1.5 max-w-2xl">
             Families explain the plan back in Hindi, Kannada or English. Critical instructions that are not understood raise an alert here.
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Link to="/session/ramesh" className="btn-secondary">
-            <MicSmallIcon width={14} height={14} />
-            <span>Bedside voice check</span>
-          </Link>
           <button className="btn-secondary" onClick={() => setShowEhr(true)}>
             <UploadIcon width={14} height={14} />
             <span>Import EHR</span>
@@ -191,37 +209,158 @@ export default function NurseDashboard() {
       </section>
 
       {/* KPI tiles */}
-      {state && (
-        <section className="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-6">
-          <Stat label="Discharges today" value={String(counts.all)} note={`${counts.all_clear} clear · ${counts.in_progress} in progress · ${counts.not_started} waiting`} />
-          <Stat label="Critical items understood" value={`${kpis.pct}%`} note={`${kpis.critOk} of ${kpis.critTotal} critical instructions`}>
-            <div className="mt-3 h-1.5 rounded-full bg-paper-200 overflow-hidden">
-              <div className="h-full bg-med-600 rounded-full transition-all duration-700" style={{ width: `${kpis.pct}%` }} />
+      {state && charts && (
+        <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4 mb-5">
+          <div className="tile-mint">
+            <p className="kpi-label text-emerald-800/70">Discharges today</p>
+            <p className="text-[44px] font-semibold tracking-tight tabular-nums text-ink mt-2 leading-none">{counts.all}</p>
+            <SegmentBar
+              className="mt-5"
+              slices={[
+                { label: 'Alert', value: counts.alert, color: '#D92D20' },
+                { label: 'In progress', value: counts.in_progress, color: '#1A6FE0' },
+                { label: 'Not started', value: counts.not_started, color: '#A7B3C2' },
+                { label: 'All clear', value: counts.all_clear, color: '#12A26B' },
+              ]}
+            />
+            <p className="mt-2.5 flex flex-wrap gap-x-3 gap-y-1 text-[11px] text-ink-500">
+              <Legend color="#12A26B" label={`${counts.all_clear} clear`} />
+              <Legend color="#1A6FE0" label={`${counts.in_progress} in progress`} />
+              <Legend color="#A7B3C2" label={`${counts.not_started} waiting`} />
+              {counts.alert > 0 && <Legend color="#D92D20" label={`${counts.alert} alert`} />}
+            </p>
+          </div>
+
+          <div className="tile-sky">
+            <p className="kpi-label text-med-800/70">Critical understood</p>
+            <div className="flex items-center gap-4">
+            <div className="flex-1 min-w-0">
+              <p className="text-[44px] font-semibold tracking-tight tabular-nums text-ink mt-2 leading-none">
+                {kpis.pct}
+                <span className="text-2xl text-ink-400">%</span>
+              </p>
+              <p className="text-xs text-ink-500 mt-3">
+                {kpis.critOk} of {kpis.critTotal} critical instructions
+              </p>
             </div>
-          </Stat>
-          <Stat
-            label="Open alerts"
-            value={String(kpis.openAlerts)}
-            tone={kpis.openAlerts > 0 ? 'alert' : 'plain'}
-            note={kpis.openAlerts > 0 ? 'Needs a nurse now' : 'Nothing waiting'}
-          />
-          <Stat
-            label="Answers reviewed"
-            value={`${kpis.validation.reviewedCount}/${kpis.validation.totalAttempts}`}
-            note={
-              kpis.validation.disagreementsUnreviewed > 0
+            <Donut
+              size={80}
+              thickness={10}
+              slices={[
+                { label: 'Understood', value: kpis.critOk, color: '#0B5CC9' },
+                { label: 'Remaining', value: Math.max(kpis.critTotal - kpis.critOk, 0), color: '#D3E3FB' },
+              ]}
+            />
+            </div>
+          </div>
+
+          <div className={kpis.openAlerts > 0 ? 'tile-rose' : 'tile-plain'}>
+            <p className={`kpi-label ${kpis.openAlerts > 0 ? 'text-ember-700/80' : 'text-ink-400'}`}>Open alerts</p>
+            <p className={`text-[44px] font-semibold tracking-tight tabular-nums mt-2 leading-none ${kpis.openAlerts > 0 ? 'text-ember-700' : 'text-ink'}`}>
+              {kpis.openAlerts}
+            </p>
+            <Sparkline className="mt-3 -mx-1" values={charts.alertSeries} color="#E0482E" height={44} />
+            <p className={`text-[11px] mt-1 ${kpis.openAlerts > 0 ? 'text-ember-700 font-semibold' : 'text-ink-400'}`}>
+              {kpis.openAlerts > 0 ? 'Needs a nurse now' : 'Nothing waiting'}
+            </p>
+          </div>
+
+          <div className="tile-lav">
+            <div className="flex items-start justify-between gap-2">
+              <p className="kpi-label text-violet-800/70">Answers graded</p>
+              {kpis.validation.totalAttempts > 0 && (
+                <button
+                  type="button"
+                  onClick={downloadWardCsv}
+                  title="Download the ward audit CSV"
+                  className="inline-flex items-center gap-1 rounded-full bg-white/80 border border-violet-200 px-2 py-0.5 text-[11px] font-semibold text-violet-800 hover:bg-white"
+                >
+                  <DownloadIcon width={11} height={11} /> CSV
+                </button>
+              )}
+            </div>
+            <p className="text-[44px] font-semibold tracking-tight tabular-nums text-ink mt-2 leading-none">{kpis.validation.totalAttempts}</p>
+            <Sparkline className="mt-3 -mx-1" values={charts.attemptsSeries} color="#7C5CE6" height={44} />
+            <p className={`text-[11px] mt-1 ${kpis.validation.disagreementsUnreviewed > 0 ? 'text-amber-700 font-semibold' : 'text-ink-500'}`}>
+              {kpis.validation.disagreementsUnreviewed > 0
                 ? `${kpis.validation.disagreementsUnreviewed} grader disagreement${kpis.validation.disagreementsUnreviewed === 1 ? '' : 's'} to review`
-                : 'Nurse concordance'
-            }
-            noteTone={kpis.validation.disagreementsUnreviewed > 0 ? 'warn' : 'plain'}
-          >
-            {kpis.validation.totalAttempts > 0 && (
-              <button type="button" onClick={downloadWardCsv} className="mt-2 inline-flex items-center gap-1.5 text-xs font-semibold text-med-700 hover:underline">
-                <DownloadIcon width={12} height={12} />
-                <span>Audit CSV</span>
-              </button>
+                : `${kpis.validation.reviewedCount} reviewed by a nurse`}
+            </p>
+          </div>
+        </section>
+      )}
+
+      {/* Active alerts + answer quality */}
+      {state && charts && (
+        <section className="grid gap-4 lg:grid-cols-3 mb-5">
+          <div className="card lg:col-span-2 overflow-hidden">
+            <header className="flex items-center gap-3 px-5 sm:px-6 py-4 border-b border-paper-200">
+              <h2 className="text-lg font-semibold text-ink mr-auto">Active alerts</h2>
+              {charts.activeAlerts.length > 0 && (
+                <span className="rounded-full bg-ember-50 text-ember-700 border border-ember-600/20 px-2.5 py-0.5 text-xs font-bold tabular-nums">
+                  {charts.activeAlerts.length} open
+                </span>
+              )}
+            </header>
+            {charts.activeAlerts.length === 0 ? (
+              <div className="px-6 py-8 flex items-center gap-4">
+                <span className="grid place-items-center h-11 w-11 rounded-full bg-emerald-50 text-sage">
+                  <CheckIcon width={18} height={18} />
+                </span>
+                <div>
+                  <p className="font-semibold text-ink">No open alerts</p>
+                  <p className="text-sm text-ink-400">Every critical instruction answered so far has been understood, or its alert resolved.</p>
+                </div>
+              </div>
+            ) : (
+              <ul className="divide-y divide-paper-200 max-h-[260px] overflow-y-auto">
+                {charts.activeAlerts.map(({ alert: a, patient: p }) => (
+                  <li key={a.id}>
+                    <Link to={`/patient/${a.patient_id}`} className="group flex items-start gap-4 px-5 sm:px-6 py-4 hover:bg-paper-50 transition-colors">
+                      <span className="mt-1.5 relative flex h-3 w-3 shrink-0">
+                        <span className="absolute inline-flex h-full w-full rounded-full bg-ember-600/30 animate-ping" />
+                        <span className={`relative inline-flex h-3 w-3 rounded-full ring-4 ${a.kind === 'red_flag' ? 'bg-ember-600 ring-ember-50' : 'bg-ember-600 ring-ember-50'}`} />
+                      </span>
+                      <div className="flex-1 min-w-0">
+                        <p className="font-semibold text-ink">
+                          {a.kind === 'red_flag' ? 'Day-3 red flag' : 'Critical instruction not understood'}
+                          <span className="font-normal text-ink-400"> · {p?.name ?? 'Patient'}</span>
+                        </p>
+                        <p className="text-sm text-ink-500 mt-0.5">{a.reason}</p>
+                      </div>
+                      <span className="text-xs text-ink-400 tabular-nums shrink-0 mt-1">
+                        {new Date(a.created_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                      </span>
+                      <ChevronRightIcon width={16} height={16} className="text-ink-300 group-hover:text-med-600 mt-1 shrink-0" />
+                    </Link>
+                  </li>
+                ))}
+              </ul>
             )}
-          </Stat>
+          </div>
+
+          <div className="card p-5 sm:p-6">
+            <h2 className="text-lg font-semibold text-ink">Answer quality</h2>
+            <p className="text-xs text-ink-400 mt-0.5">Every graded answer on the ward today</p>
+            <div className="mt-4 flex items-center gap-5">
+              <Donut
+                size={128}
+                thickness={16}
+                center={String(charts.mix.understood + charts.mix.partly + charts.mix.wrong)}
+                sub="answers"
+                slices={[
+                  { label: 'Understood', value: charts.mix.understood, color: '#12A26B' },
+                  { label: 'Partly', value: charts.mix.partly, color: '#F5A524' },
+                  { label: 'Wrong', value: charts.mix.wrong, color: '#E0482E' },
+                ]}
+              />
+              <ul className="space-y-2.5 text-sm flex-1">
+                <MixRow color="#12A26B" label="Understood" value={charts.mix.understood} />
+                <MixRow color="#F5A524" label="Partly" value={charts.mix.partly} />
+                <MixRow color="#E0482E" label="Wrong" value={charts.mix.wrong} />
+              </ul>
+            </div>
+          </div>
         </section>
       )}
 
@@ -230,7 +369,8 @@ export default function NurseDashboard() {
       {/* Worklist */}
       {state && (
         <section className="card overflow-hidden">
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 sm:px-5 pt-3 border-b border-paper-300">
+          <div className="flex flex-wrap items-center gap-x-5 gap-y-3 px-4 sm:px-6 pt-4 border-b border-paper-300">
+            <h2 className="text-lg font-semibold text-ink pb-3 w-full sm:w-auto">Patients</h2>
             <div className="flex flex-wrap gap-x-5 mr-auto" role="tablist" aria-label="Filter by status">
               {(
                 [
@@ -436,27 +576,21 @@ function initials(name: string) {
     .join('');
 }
 
-function Stat({
-  label,
-  value,
-  note,
-  tone = 'plain',
-  noteTone = 'plain',
-  children,
-}: {
-  label: string;
-  value: string;
-  note: string;
-  tone?: 'plain' | 'alert';
-  noteTone?: 'plain' | 'warn';
-  children?: ReactNode;
-}) {
+function Legend({ color, label }: { color: string; label: string }) {
   return (
-    <div className={`card p-4 sm:p-5 ${tone === 'alert' ? '!border-ember-600/40 !bg-ember-50' : ''}`}>
-      <p className={`text-xs font-semibold ${tone === 'alert' ? 'text-ember-700' : 'text-ink-500'}`}>{label}</p>
-      <p className={`text-3xl font-bold tabular-nums mt-2 ${tone === 'alert' ? 'text-ember-700' : 'text-ink'}`}>{value}</p>
-      <p className={`text-xs mt-1 ${noteTone === 'warn' ? 'text-amber-700 font-semibold' : 'text-ink-400'}`}>{note}</p>
-      {children}
-    </div>
+    <span className="inline-flex items-center gap-1.5">
+      <span className="h-2 w-2 rounded-full" style={{ background: color }} />
+      {label}
+    </span>
+  );
+}
+
+function MixRow({ color, label, value }: { color: string; label: string; value: number }) {
+  return (
+    <li className="flex items-center gap-2.5">
+      <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: color }} />
+      <span className="flex-1 text-ink-500">{label}</span>
+      <span className="font-semibold text-ink tabular-nums">{value}</span>
+    </li>
   );
 }

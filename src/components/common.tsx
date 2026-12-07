@@ -1,4 +1,5 @@
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
+import { AlertIcon, GridIcon, MicSmallIcon, PhoneIcon, PulseIcon } from './Icons';
 import type { ReactNode } from 'react';
 import type { PatientStatus, Verdict } from '../shared/types';
 import { useStore } from '../api';
@@ -80,32 +81,174 @@ export function AiBadge() {
   );
 }
 
+const STATUS_DOT: Record<PatientStatus, string> = {
+  alert: 'bg-ember-600',
+  in_progress: 'bg-med-500',
+  not_started: 'bg-ink-300',
+  all_clear: 'bg-sage',
+};
+
+function SideLink({
+  to,
+  icon,
+  label,
+  active,
+  badge,
+}: {
+  to: string;
+  icon: ReactNode;
+  label: string;
+  active: boolean;
+  badge?: ReactNode;
+}) {
+  return (
+    <Link
+      to={to}
+      className={`group flex items-center gap-3 rounded-2xl px-2 py-1.5 text-[14px] font-medium transition-colors ${
+        active ? 'bg-med-50 text-med-800' : 'text-ink-500 hover:bg-paper-100 hover:text-ink'
+      }`}
+    >
+      <span
+        className={`grid place-items-center h-9 w-9 rounded-full shrink-0 transition-colors ${
+          active ? 'bg-med-600 text-white shadow-sm' : 'bg-paper-100 text-ink-500 group-hover:bg-white group-hover:text-ink'
+        }`}
+      >
+        {icon}
+      </span>
+      <span className="flex-1 truncate">{label}</span>
+      {badge}
+    </Link>
+  );
+}
+
+function Sidebar() {
+  const { state, connected, aiGrader, speechProvider } = useStore();
+  const { pathname, search } = useLocation();
+  const params = new URLSearchParams(search);
+  const openAlerts = state?.alerts.filter((a) => !a.resolved).length ?? 0;
+  const patients = state ? [...state.patients].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.name.localeCompare(b.name)) : [];
+  const onWorklist = pathname === '/nurse';
+  const speechLabel = speechProvider === 'sarvam' ? 'Sarvam AI' : speechProvider === 'bhashini' ? 'Bhashini' : 'Web Speech';
+
+  return (
+    <aside className="hidden lg:flex fixed inset-y-4 left-4 z-30 w-[264px] flex-col rounded-[28px] bg-white/90 backdrop-blur-xl border border-white shadow-[0_20px_50px_-30px_rgba(14,27,46,0.35)]">
+      <div className="px-5 pt-5 pb-4">
+        <Link to="/nurse" className="block">
+          <Wordmark />
+        </Link>
+        <p className="mt-2.5 text-xs text-ink-400">Cardiology · Ward 4B</p>
+      </div>
+
+      <nav className="flex-1 overflow-y-auto px-3 pb-3 space-y-5">
+        <div>
+          <p className="side-label">Ward</p>
+          <div className="space-y-0.5">
+            <SideLink to="/nurse" icon={<GridIcon width={16} height={16} />} label="Worklist" active={onWorklist && params.get('status') !== 'alert'} />
+            <SideLink
+              to="/nurse?status=alert"
+              icon={<AlertIcon width={16} height={16} />}
+              label="Alerts"
+              active={onWorklist && params.get('status') === 'alert'}
+              badge={
+                openAlerts > 0 ? (
+                  <span className="grid place-items-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-ember-600 text-white text-[11px] font-bold tabular-nums">
+                    {openAlerts}
+                  </span>
+                ) : undefined
+              }
+            />
+            <SideLink to="/session/ramesh" icon={<MicSmallIcon width={16} height={16} />} label="Bedside voice check" active={false} />
+            <SideLink to="/call/ramesh" icon={<PhoneIcon width={16} height={16} />} label="Day-3 call demo" active={false} />
+          </div>
+        </div>
+
+        <div>
+          <p className="side-label">Patients</p>
+          <div className="space-y-0.5">
+            {patients.map((p) => {
+              const active = pathname === `/patient/${p.id}`;
+              return (
+                <Link
+                  key={p.id}
+                  to={`/patient/${p.id}`}
+                  className={`flex items-center gap-3 rounded-2xl px-2 py-1.5 text-[13px] transition-colors ${
+                    active ? 'bg-med-50 text-med-800 font-semibold' : 'text-ink-500 hover:bg-paper-100 hover:text-ink'
+                  }`}
+                >
+                  <span
+                    className={`grid place-items-center h-8 w-8 rounded-full text-[11px] font-bold shrink-0 ${
+                      active ? 'bg-med-600 text-white' : 'bg-paper-100 text-ink-500'
+                    }`}
+                  >
+                    {p.name
+                      .split(/\s+/)
+                      .slice(0, 2)
+                      .map((w) => w[0])
+                      .join('')}
+                  </span>
+                  <span className="flex-1 truncate">{p.name}</span>
+                  <span className={`h-2 w-2 rounded-full shrink-0 ${STATUS_DOT[p.status]}`} title={p.status.replace('_', ' ')} />
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+
+        <div>
+          <p className="side-label">System</p>
+          <div className="space-y-2 px-2 text-[13px] text-ink-500">
+            <p className="flex items-center gap-3">
+              <span className="grid place-items-center h-8 w-8 rounded-full bg-paper-100 shrink-0">
+                <PulseIcon width={15} height={15} />
+              </span>
+              <span className="flex-1">{aiGrader === 'on' ? 'AI + rule grader' : 'Rule grader'}</span>
+            </p>
+            <p className="flex items-center gap-3">
+              <span className="grid place-items-center h-8 w-8 rounded-full bg-paper-100 shrink-0">
+                <MicSmallIcon width={15} height={15} />
+              </span>
+              <span className="flex-1">{speechLabel}</span>
+            </p>
+          </div>
+        </div>
+      </nav>
+
+      <div className="p-3">
+        <div className="flex items-center gap-2.5 rounded-full bg-ink text-white px-4 py-2.5 text-xs font-medium">
+          <span className="relative flex h-2.5 w-2.5">
+            {connected && <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60 animate-ping" />}
+            <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${connected ? 'bg-emerald-400' : 'bg-ink-300'}`} />
+          </span>
+          {connected ? 'Live · ward synced' : 'Connecting…'}
+        </div>
+      </div>
+    </aside>
+  );
+}
+
 export function NurseShell({ children, right }: { children: ReactNode; right?: ReactNode }) {
   const { connected } = useStore();
   return (
-    <div className="min-h-full flex flex-col relative overflow-x-hidden">
-      <header className="sticky top-0 z-20 liquid-bar !border-x-0 !border-t-0">
-        <div className="max-w-7xl w-full mx-auto px-5 h-14 flex items-center gap-4">
-          <Link to="/nurse" className="flex items-center gap-4 mr-auto">
-            <Wordmark />
-            <span className="hidden md:flex flex-col leading-tight border-l border-paper-300 pl-4">
-              <span className="text-xs font-semibold text-ink-700">Cardiology · Ward 4B</span>
-              <span className="text-[11px] text-ink-400">Discharge teach-back</span>
+    <div className="min-h-full relative overflow-x-hidden">
+      <Sidebar />
+      <div className="lg:pl-[284px] min-h-full flex flex-col">
+        {/* Mobile / tablet header (the sidebar takes over on large screens) */}
+        <header className="lg:hidden sticky top-0 z-20 bg-white/90 backdrop-blur-xl border-b border-paper-300">
+          <div className="px-4 h-14 flex items-center gap-3">
+            <Link to="/nurse" className="mr-auto">
+              <Wordmark size="sm" />
+            </Link>
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-500">
+              <span className={`h-2 w-2 rounded-full ${connected ? 'bg-sage' : 'bg-ink-300'}`} />
+              {connected ? 'Live' : 'Syncing'}
             </span>
-          </Link>
-          <span
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-ink-500"
-            title={connected ? 'Live updates connected' : 'Connecting to live updates…'}
-          >
-            <span className={`h-2 w-2 rounded-full ${connected ? 'bg-sage' : 'bg-ink-300'}`} />
-            {connected ? 'Live' : 'Syncing'}
-          </span>
-          <AiBadge />
-          {right}
-        </div>
-      </header>
-      <main className="flex-1 w-full max-w-7xl mx-auto px-5 py-6 sm:py-8">{children}</main>
-      <Footer />
+            {right}
+          </div>
+        </header>
+        {right && <div className="hidden lg:flex justify-end max-w-[1280px] w-full mx-auto px-8 pt-5 -mb-3">{right}</div>}
+        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">{children}</main>
+        <Footer />
+      </div>
     </div>
   );
 }
