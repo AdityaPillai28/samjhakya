@@ -4,46 +4,37 @@ import { PhoneIcon } from '../components/Icons';
 import { UI_TEXT } from './useFamilySession';
 
 export function DemoBadge({ id }: { id: string }) {
-  return (
-    <span className="inline-flex items-center gap-1 rounded-full bg-slate-900 text-white px-3 py-1 text-xs font-semibold tracking-wide">
-      Demo · Scenario {id}
-    </span>
-  );
+  return <span className="night-chip !text-ember !border-ember/40">Demo · scenario {id}</span>;
 }
 
 export function TranscriptBox({ text, lang, dark = false }: { text: string; lang: Lang; dark?: boolean }) {
   return (
-    <div
-      className={`w-full max-w-xl rounded-3xl px-6 py-4 min-h-[88px] transition-all duration-200 ${
-        dark
-          ? 'bg-white/10 backdrop-blur-xl text-white border border-white/20'
-          : 'bg-white/75 backdrop-blur-xl border border-white/90 text-slate-900 shadow-sm'
-      }`}
-      aria-live="polite"
-    >
-      <p className={`text-xs font-bold uppercase tracking-wide ${dark ? 'text-slate-300' : 'text-slate-500'}`}>{UI_TEXT.youSaid[lang]}</p>
-      <p className="text-xl mt-1 break-words">{text ? `“${text}”` : <span className="opacity-40">…</span>}</p>
+    <div className="w-full max-w-xl min-h-[72px] px-2" aria-live="polite">
+      <p className={`eyebrow ${dark ? '!text-paper/40' : ''}`}>{UI_TEXT.youSaid[lang]}</p>
+      <p className={`font-display italic text-xl sm:text-2xl font-light mt-2 break-words ${dark ? 'text-paper/90' : 'text-ink'}`}>
+        {text ? `“${text}”` : <span className={dark ? 'text-paper/25' : 'text-ink-300'}>…</span>}
+      </p>
     </div>
   );
 }
 
 export function RedFlagCard({ lang, flag, onNurse }: { lang: Lang; flag: string | null; onNurse?: () => void }) {
   return (
-    <div className="fixed inset-0 z-40 bg-red-600 text-white flex flex-col items-center justify-center p-6 text-center" role="alert">
+    <div className="fixed inset-0 z-40 bg-[#B3261E] text-white flex flex-col items-center justify-center p-6 text-center animate-backdrop" role="alert">
       {onNurse && (
-        <button className="absolute top-3 right-4 text-xs font-semibold border border-white/60 rounded-lg px-2.5 py-1.5" onClick={onNurse}>
+        <button className="absolute top-5 right-5 rounded-full border border-white/40 px-3 py-1 text-xs font-medium hover:bg-white/10" onClick={onNurse}>
           Nurse
         </button>
       )}
-      <div className="text-[120px] leading-none font-black tracking-tight animate-pulse">108</div>
-      <p className="text-3xl font-extrabold mt-4">{UI_TEXT.call108[lang]}</p>
-      <p className="text-lg mt-2 opacity-90">{UI_TEXT.nurseAlerted[lang]}</p>
-      {flag && <p className="text-sm mt-1 opacity-75">Danger sign heard: “{flag}”</p>}
-      <a href="tel:108" className="mt-8 inline-flex items-center gap-3 rounded-full bg-white text-red-700 px-10 py-5 text-2xl font-black shadow-2xl">
-        <PhoneIcon width={26} height={26} />
+      <div className="font-display text-[150px] sm:text-[200px] leading-none font-light tracking-tight tabular-nums animate-pulse">108</div>
+      <p className="font-display text-3xl sm:text-4xl mt-2">{UI_TEXT.call108[lang]}</p>
+      <p className="text-lg mt-3 text-white/85">{UI_TEXT.nurseAlerted[lang]}</p>
+      {flag && <p className="text-sm mt-1 text-white/65">Danger sign heard: “{flag}”</p>}
+      <a href="tel:108" className="mt-10 inline-flex items-center gap-3 rounded-full bg-white text-[#B3261E] px-10 py-5 text-2xl font-semibold shadow-2xl hover:scale-[1.02] transition">
+        <PhoneIcon width={24} height={24} />
         <span>Call 108</span>
       </a>
-      <p className="mt-8 text-xs opacity-80">Sample data for demonstration, not medical advice.</p>
+      <p className="mt-10 text-[11px] text-white/60">Sample data for demonstration, not medical advice.</p>
     </div>
   );
 }
@@ -51,24 +42,28 @@ export function RedFlagCard({ lang, flag, onNurse }: { lang: Lang; flag: string 
 export function EndSummary({ view, items, lang, dark = false }: { view: EngineView; items: Instruction[]; lang: Lang; dark?: boolean }) {
   return (
     <div className="w-full max-w-xl text-center">
-      <p className={`font-display text-[28px] font-bold leading-tight ${dark ? 'text-white' : 'text-slate-900'}`}>{UI_TEXT.done[lang]}</p>
-      <ul className="mt-5 space-y-2 text-left">
-        {view.outcomes.map((o) => {
-          const ins = items.find((i) => i.id === o.instruction_id);
+      <p className={`font-display text-[34px] sm:text-[44px] leading-tight font-light ${dark ? 'text-paper' : 'text-ink'}`}>{UI_TEXT.done[lang]}</p>
+      <ul className={`mt-8 text-left border-t ${dark ? 'border-white/10' : 'border-paper-300'}`}>
+        {view.outcomes.map((o, i) => {
+          const ins = items.find((x) => x.id === o.instruction_id);
           const good = o.outcome === 'understood';
           return (
             <li
               key={o.instruction_id}
-              className={`flex items-start gap-3 rounded-2xl px-4 py-3 ${
-                dark ? 'bg-white/10 text-white border border-white/20' : 'bg-white/80 border border-slate-200/80 text-slate-900'
-              }`}
+              className={`flex items-start gap-4 py-4 border-b animate-card ${dark ? 'border-white/10' : 'border-paper-300'}`}
+              style={{ animationDelay: `${i * 70}ms` }}
             >
-              <span className={`text-lg font-bold ${good ? (dark ? 'text-white' : 'text-slate-900') : 'text-rose-600'}`} aria-hidden>
+              <span
+                className={`mt-1 grid place-items-center h-5 w-5 rounded-full text-[11px] shrink-0 ${
+                  good ? (dark ? 'bg-paper text-night' : 'bg-ink text-paper') : 'bg-ember text-white'
+                }`}
+                aria-hidden
+              >
                 {good ? '✓' : '!'}
               </span>
               <span>
-                <span className="block font-semibold">{ins?.text.split(':')[0]}</span>
-                <span className={`block text-sm ${dark ? 'text-slate-300' : 'text-slate-500'}`}>
+                <span className={`block font-medium ${dark ? 'text-paper' : 'text-ink'}`}>{ins?.text.split(':')[0]}</span>
+                <span className={`block text-sm mt-0.5 ${dark ? 'text-paper/55' : 'text-ink-500'}`}>
                   {good ? UI_TEXT.understood[lang] : UI_TEXT.nurseWillTalk[lang]}
                 </span>
               </span>
@@ -76,7 +71,7 @@ export function EndSummary({ view, items, lang, dark = false }: { view: EngineVi
           );
         })}
       </ul>
-      <p className={`mt-5 text-lg font-semibold ${dark ? 'text-white' : 'text-slate-900'}`}>{UI_TEXT.callNurse[lang]}</p>
+      <p className={`mt-8 text-lg ${dark ? 'text-paper/80' : 'text-ink'}`}>{UI_TEXT.callNurse[lang]}</p>
     </div>
   );
 }

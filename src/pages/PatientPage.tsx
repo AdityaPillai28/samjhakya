@@ -46,7 +46,7 @@ export default function PatientPage() {
   if (!p)
     return (
       <NurseShell>
-        <p className="text-lg text-white">Patient not found.</p>
+        <p className="font-display text-2xl text-ink">Patient not found.</p>
         <Link className="btn-primary mt-4" to="/nurse">
           Back to dashboard
         </Link>
@@ -212,7 +212,7 @@ function PlanTab({ items, patient }: { items: Instruction[]; patient: Patient })
     <li key={i.id} className={`card p-5 ${i.critical ? 'border-l-4 !border-l-rose-600' : ''}`}>
       <div className="flex flex-wrap items-center gap-2">
         <span className="text-xs text-slate-400 font-mono">#{i.position > 100 ? `D${i.position - 100}` : i.position}</span>
-        {i.critical && <span className="rounded-full bg-rose-600 text-white text-[11px] font-bold px-2.5 py-0.5 tracking-wide">CRITICAL</span>}
+        {i.critical && <span className="rounded-full border border-rose-300 bg-rose-50 text-rose-700 text-[10px] font-medium px-2 py-0.5 tracking-[0.14em]">CRITICAL</span>}
         <p className="font-bold text-slate-900 mr-auto">{i.text}</p>
         <div className="flex items-center gap-1">
           <button
@@ -301,13 +301,13 @@ function PlanTab({ items, patient }: { items: Instruction[]; patient: Patient })
 
       {discharge.length > 0 && (
         <section>
-          <h2 className="font-bold text-slate-200/90 uppercase text-xs tracking-wider mb-2">Discharge plan (asked critical-first)</h2>
+          <h2 className="eyebrow mb-3">Discharge plan (asked critical-first)</h2>
           <ul className="space-y-3">{discharge.map((ins, idx) => row(ins, idx, discharge))}</ul>
         </section>
       )}
       {day3.length > 0 && (
         <section>
-          <h2 className="font-bold text-slate-200/90 uppercase text-xs tracking-wider mb-2">Day-3 call adds (plus a re-check of top discharge item)</h2>
+          <h2 className="eyebrow mb-3">Day-3 call adds (plus a re-check of top discharge item)</h2>
           <ul className="space-y-3">{day3.map((ins, idx) => row(ins, idx, day3))}</ul>
         </section>
       )}
@@ -364,8 +364,8 @@ function ReportTab({ state, patient, items }: { state: DbState; patient: Patient
       </section>
 
       <section>
-        <h2 className="font-bold text-slate-200/90 uppercase text-xs tracking-wider mb-2">Alerts</h2>
-        {alerts.length === 0 && <p className="text-slate-200/80 text-sm">No alerts.</p>}
+        <h2 className="eyebrow mb-3">Alerts</h2>
+        {alerts.length === 0 && <p className="text-ink-400 text-sm">No alerts.</p>}
         <ul className="space-y-2">
           {alerts.map((a) => (
             <li
@@ -395,7 +395,7 @@ function ReportTab({ state, patient, items }: { state: DbState; patient: Patient
       </section>
 
       <section>
-        <h2 className="font-bold text-slate-200/90 uppercase text-xs tracking-wider mb-2">Per instruction</h2>
+        <h2 className="eyebrow mb-3">Per instruction</h2>
         <ul className="space-y-3">
           {ordered.map((ins) => (
             <InstructionReport key={ins.id} ins={ins} attempts={attempts.filter((a) => a.instruction_id === ins.id)} />
@@ -404,9 +404,9 @@ function ReportTab({ state, patient, items }: { state: DbState; patient: Patient
       </section>
 
       <section>
-        <h2 className="font-bold text-slate-200/90 uppercase text-xs tracking-wider mb-2">Questions outside the plan (for the nurse)</h2>
+        <h2 className="eyebrow mb-3">Questions outside the plan (for the nurse)</h2>
         {questions.length === 0 ? (
-          <p className="text-slate-200/80 text-sm">None asked.</p>
+          <p className="text-ink-400 text-sm">None asked.</p>
         ) : (
           <ul className="space-y-2">
             {questions.map((q) => (
@@ -430,7 +430,7 @@ function InstructionReport({ ins, attempts }: { ins: Instruction; attempts: Atte
   return (
     <li className={`card p-5 ${ins.critical ? 'border-l-4 !border-l-rose-600' : ''}`}>
       <div className="flex flex-wrap items-center gap-2">
-        {ins.critical && <span className="rounded-full bg-rose-600 text-white text-[11px] font-bold px-2.5 py-0.5">CRITICAL</span>}
+        {ins.critical && <span className="rounded-full border border-rose-300 bg-rose-50 text-rose-700 text-[10px] font-medium px-2 py-0.5 tracking-[0.14em]">CRITICAL</span>}
         <p className="font-bold text-slate-900 mr-auto">{ins.text}</p>
         {ins.stage === 'discharge' && (
           <span className="text-xs text-slate-500 flex items-center gap-1.5">

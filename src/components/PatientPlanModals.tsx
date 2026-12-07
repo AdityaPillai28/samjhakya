@@ -40,8 +40,8 @@ export function AddPatientModal({ onClose, onCreated }: { onClose: () => void; o
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm animate-backdrop grid place-items-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Add patient">
-      <form className="liquid-modal rounded-[24px] w-full max-w-lg p-6 space-y-4 my-auto animate-modal" onSubmit={submit}>
+    <div className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm animate-backdrop flex p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Add patient">
+      <form className="liquid-modal rounded-[24px] w-full max-w-lg p-6 space-y-4 m-auto animate-modal" onSubmit={submit}>
         <div className="flex items-center justify-between">
           <h2 className="font-display text-xl font-bold text-slate-900">Add discharge patient</h2>
           <button type="button" className="text-slate-400 hover:text-slate-800 font-bold px-2" onClick={onClose} aria-label="Close">
@@ -145,8 +145,8 @@ export function EditPatientModal({ patient, onClose }: { patient: Patient; onClo
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm animate-backdrop grid place-items-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Edit patient">
-      <form className="liquid-modal rounded-[24px] w-full max-w-lg p-6 space-y-3 my-auto animate-modal" onSubmit={save}>
+    <div className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm animate-backdrop flex p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Edit patient">
+      <form className="liquid-modal rounded-[24px] w-full max-w-lg p-6 space-y-3 m-auto animate-modal" onSubmit={save}>
         <h2 className="font-display text-xl font-bold text-slate-900">Edit patient details</h2>
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
           <label className="sm:col-span-2 block text-sm font-semibold text-slate-700">
@@ -239,8 +239,8 @@ export function EhrImportModal({ onClose, onImported }: { onClose: () => void; o
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm animate-backdrop grid place-items-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Import from EHR">
-      <div className="liquid-modal rounded-[24px] w-full max-w-2xl p-6 space-y-4 my-auto animate-modal">
+    <div className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm animate-backdrop flex p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Import from EHR">
+      <div className="liquid-modal rounded-[24px] w-full max-w-2xl p-6 space-y-4 m-auto animate-modal">
         <div className="flex items-center justify-between">
           <div>
             <h2 className="font-display text-xl font-bold text-slate-900">Import discharge summary from EHR</h2>
@@ -313,7 +313,7 @@ export function EhrImportModal({ onClose, onImported }: { onClose: () => void; o
             <ul className="space-y-1 max-h-40 overflow-y-auto">
               {preview.instructions.map((ins, i) => (
                 <li key={i} className="flex items-center gap-2 text-xs text-slate-800">
-                  {ins.critical && <span className="rounded-full bg-rose-600 text-white px-2 py-0.5 font-bold">CRITICAL</span>}
+                  {ins.critical && <span className="rounded-full border border-rose-300 bg-rose-50 text-rose-700 px-2 py-0.5 font-medium tracking-[0.14em]">CRITICAL</span>}
                   <span>{ins.text}</span>
                 </li>
               ))}
@@ -449,8 +449,8 @@ export function InstructionEditorModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-slate-950/45 backdrop-blur-sm animate-backdrop grid place-items-center p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Edit instruction">
-      <form className="liquid-modal rounded-[24px] w-full max-w-2xl p-6 space-y-4 my-auto animate-modal" onSubmit={save}>
+    <div className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm animate-backdrop flex p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Edit instruction">
+      <form className="liquid-modal rounded-[24px] w-full max-w-2xl p-6 space-y-4 m-auto animate-modal" onSubmit={save}>
         <div className="flex items-center justify-between">
           <h2 className="font-display text-xl font-bold text-slate-900">{existing ? 'Edit instruction' : 'Add custom instruction'}</h2>
           <button type="button" className="text-slate-400 hover:text-slate-800 font-bold px-2" onClick={onClose} aria-label="Close">

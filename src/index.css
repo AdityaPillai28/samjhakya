@@ -2,132 +2,180 @@
 @tailwind components;
 @tailwind utilities;
 
+/* ------------------------------------------------------------------
+   SamjhaKya design language
+   Nurse side  — warm paper, ink type, hairlines, one serif.
+   Family side — "night": a dark, quiet stage for the voice orb.
+   ------------------------------------------------------------------ */
+
 html, body, #root { height: 100%; }
 
 body {
-  @apply text-slate-900 antialiased font-sans;
-  background-color: #050f21;
+  @apply text-ink antialiased font-sans;
+  background-color: #F5F3EE;
+  /* a faint paper grain + soft top light, no imagery */
   background-image:
-    linear-gradient(150deg, rgba(4, 12, 26, 0.56) 0%, rgba(7, 24, 52, 0.38) 50%, rgba(4, 12, 26, 0.60) 100%),
-    url('/bg/dna-helix.jpg');
-  background-size: cover;
-  background-position: center;
+    radial-gradient(1200px 600px at 85% -10%, rgba(200, 85, 61, 0.06), transparent 60%),
+    radial-gradient(900px 500px at -10% 0%, rgba(21, 21, 21, 0.04), transparent 55%),
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0.035 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
   background-attachment: fixed;
+  font-feature-settings: 'cv11', 'ss01', 'ss03';
   -webkit-tap-highlight-color: transparent;
 }
 
-:focus-visible { outline: 2px solid #0f2942; outline-offset: 2px; }
+::selection { background: rgba(200, 85, 61, 0.18); }
 
-select option {
-  color: #0f172a;
-  background-color: #ffffff;
+:focus-visible { outline: 2px solid #151515; outline-offset: 3px; border-radius: 6px; }
+.night :focus-visible { outline-color: #F5F3EE; }
+
+select option { color: #151515; background-color: #ffffff; }
+
+/* Display serif: Fraunces at optical size, never faux-bold. */
+.font-display {
+  font-variation-settings: 'opsz' 96, 'SOFT' 50;
+  letter-spacing: -0.02em;
+}
+.font-display.font-bold,
+.font-display.font-extrabold,
+.font-display.font-black { font-weight: 500; }
+.font-display.font-semibold { font-weight: 450; }
+
+.eyebrow {
+  @apply text-[11px] font-medium uppercase text-ink-400;
+  letter-spacing: 0.18em;
 }
 
+/* ---------- motion ---------- */
 @keyframes pageEnter {
-  0% { opacity: 0; transform: translateY(12px) scale(0.992); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
-}
-
-@keyframes panelEnter {
-  0% { opacity: 0; transform: translateY(8px); }
+  0% { opacity: 0; transform: translateY(10px); }
   100% { opacity: 1; transform: translateY(0); }
 }
-
+@keyframes panelEnter {
+  0% { opacity: 0; transform: translateY(6px); }
+  100% { opacity: 1; transform: translateY(0); }
+}
 @keyframes cardStagger {
-  0% { opacity: 0; transform: translateY(14px) scale(0.985); }
-  100% { opacity: 1; transform: translateY(0) scale(1); }
+  0% { opacity: 0; transform: translateY(12px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
-
 @keyframes modalIn {
-  0% { opacity: 0; transform: translateY(10px) scale(0.97); }
+  0% { opacity: 0; transform: translateY(8px) scale(0.985); }
   100% { opacity: 1; transform: translateY(0) scale(1); }
 }
-
 @keyframes backdropIn {
   0% { opacity: 0; }
   100% { opacity: 1; }
 }
-
-.animate-page {
-  animation: pageEnter 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+@keyframes riseIn {
+  0% { opacity: 0; transform: translateY(18px); filter: blur(6px); }
+  100% { opacity: 1; transform: translateY(0); filter: blur(0); }
 }
 
-.animate-panel {
-  animation: panelEnter 240ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.animate-card {
-  animation: cardStagger 320ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.animate-modal {
-  animation: modalIn 220ms cubic-bezier(0.22, 1, 0.36, 1) both;
-}
-
-.animate-backdrop {
-  animation: backdropIn 180ms ease-out both;
-}
+/* Entrance animations use fill-mode "backwards": once finished they leave no
+   transform/filter behind. A lingering one makes the element the containing block
+   for position:fixed descendants and pushes modals off-screen. */
+.animate-page { animation: pageEnter 420ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.animate-panel { animation: panelEnter 320ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.animate-card { animation: cardStagger 520ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
+.animate-modal { animation: modalIn 260ms cubic-bezier(0.22, 1, 0.36, 1) both; }
+.animate-backdrop { animation: backdropIn 200ms ease-out both; }
+.animate-rise { animation: riseIn 700ms cubic-bezier(0.22, 1, 0.36, 1) backwards; }
 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
 }
 
+/* ---------- buttons ---------- */
 .btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-full px-4 min-h-[42px] font-semibold tracking-tight transition-all duration-200 active:scale-[0.97] disabled:opacity-50;
+  @apply inline-flex items-center justify-center gap-2 rounded-full px-5 min-h-[42px] text-sm font-medium tracking-tight
+    transition-all duration-200 active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none;
 }
 .btn-primary {
-  @apply btn bg-slate-900 text-white shadow-sm hover:bg-slate-800;
+  @apply btn bg-ink text-paper hover:bg-ink-700;
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.08) inset, 0 8px 20px -12px rgba(21, 21, 21, 0.6);
 }
 .btn-secondary {
-  @apply btn text-slate-900 border border-white/85 hover:bg-white;
-  background: rgba(255, 255, 255, 0.82);
-  backdrop-filter: blur(16px);
-  -webkit-backdrop-filter: blur(16px);
-  box-shadow: 0 6px 18px -6px rgba(2, 12, 35, 0.2), inset 0 1px 0 rgba(255, 255, 255, 0.9);
+  @apply btn bg-white/70 text-ink border border-paper-300 hover:bg-white hover:border-ink-300;
 }
 .btn-danger {
-  @apply btn bg-rose-600 text-white shadow-sm hover:bg-rose-700;
+  @apply btn bg-ember-600 text-white hover:bg-ember-700;
 }
+.btn-ghost {
+  @apply btn bg-transparent text-ink-500 hover:text-ink hover:bg-ink/5;
+}
+
+/* ---------- surfaces ---------- */
 .card {
-  @apply rounded-[22px] text-slate-900 transition-all duration-200;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.88) 0%, rgba(246, 249, 255, 0.78) 100%);
-  backdrop-filter: blur(22px) saturate(160%);
-  -webkit-backdrop-filter: blur(22px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.85);
-  box-shadow:
-    0 20px 50px -15px rgba(2, 12, 35, 0.45),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  @apply rounded-[20px] text-ink transition-all duration-300;
+  background: rgba(255, 255, 255, 0.72);
+  border: 1px solid #E2DED5;
+  box-shadow: 0 1px 0 rgba(21, 21, 21, 0.03), 0 18px 40px -32px rgba(21, 21, 21, 0.35);
+  backdrop-filter: saturate(140%) blur(8px);
+  -webkit-backdrop-filter: saturate(140%) blur(8px);
+}
+a.card:hover, .card-hover:hover {
+  border-color: #CFCAC0;
+  box-shadow: 0 1px 0 rgba(21, 21, 21, 0.03), 0 28px 56px -30px rgba(21, 21, 21, 0.38);
 }
 .liquid-bar {
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.92) 0%, rgba(247, 250, 255, 0.84) 100%);
-  backdrop-filter: blur(24px) saturate(165%);
-  -webkit-backdrop-filter: blur(24px) saturate(165%);
-  border: 1px solid rgba(255, 255, 255, 0.9);
-  box-shadow:
-    0 16px 40px -12px rgba(2, 12, 35, 0.4),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  background: rgba(251, 250, 247, 0.78);
+  border: 1px solid #E2DED5;
+  backdrop-filter: saturate(150%) blur(14px);
+  -webkit-backdrop-filter: saturate(150%) blur(14px);
 }
 .liquid-modal {
-  @apply text-slate-900;
-  background: linear-gradient(145deg, rgba(255, 255, 255, 0.94) 0%, rgba(245, 249, 255, 0.88) 100%);
-  backdrop-filter: blur(28px) saturate(160%);
-  -webkit-backdrop-filter: blur(28px) saturate(160%);
-  border: 1px solid rgba(255, 255, 255, 0.92);
-  box-shadow:
-    0 28px 70px -18px rgba(2, 12, 35, 0.58),
-    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+  @apply text-ink;
+  background: #FBFAF7;
+  border: 1px solid #E2DED5;
+  box-shadow: 0 40px 90px -30px rgba(21, 21, 21, 0.45);
 }
 .glass-input {
-  @apply rounded-xl bg-white/85 border border-slate-200/90 text-slate-900 placeholder:text-slate-400;
+  @apply rounded-xl bg-white border border-paper-300 text-ink placeholder:text-ink-400
+    focus:border-ink-400 focus:outline-none transition-colors;
 }
+
+/* ---------- pills ---------- */
 .pill-nav {
-  @apply inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-sm font-semibold transition-all duration-200 border backdrop-blur-xl active:scale-[0.97];
+  @apply inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs sm:text-sm font-medium transition-all duration-200 border active:scale-[0.98];
 }
 .pill-nav-active {
-  @apply pill-nav bg-slate-900 text-white border-slate-900 shadow-sm;
+  @apply pill-nav bg-ink text-paper border-ink;
 }
 .pill-nav-idle {
-  @apply pill-nav text-slate-700 border-white/80 hover:bg-white/95 hover:text-slate-950;
-  background: rgba(255, 255, 255, 0.78);
-  box-shadow: 0 4px 14px -4px rgba(2, 12, 35, 0.25), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  @apply pill-nav bg-transparent text-ink-500 border-paper-300 hover:text-ink hover:border-ink-300 hover:bg-white/60;
+}
+
+/* hairline divider */
+.hairline { @apply border-paper-300; }
+
+/* ---------- night: the family stage ---------- */
+.night {
+  @apply text-paper;
+  background-color: #0B0B0D;
+  background-image:
+    radial-gradient(900px 600px at 50% 38%, rgba(200, 85, 61, 0.10), transparent 65%),
+    radial-gradient(1400px 900px at 50% 120%, rgba(245, 243, 238, 0.05), transparent 60%);
+}
+.night .card {
+  @apply text-paper;
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.09);
+  box-shadow: none;
+}
+.night .btn-secondary {
+  @apply bg-white/5 text-paper border-white/15 hover:bg-white/10 hover:border-white/30;
+}
+.night-chip {
+  @apply inline-flex items-center gap-1.5 rounded-full border border-white/[0.12] bg-white/[0.04] px-3 py-1 text-xs font-medium text-paper/80;
+}
+
+/* Light dialogs opened from the night stage keep their light styling. */
+.night .liquid-modal { @apply text-ink; }
+.night .liquid-modal .btn-secondary {
+  @apply bg-white/70 text-ink border-paper-300 hover:bg-white hover:border-ink-300;
+}
+.night .liquid-modal .card {
+  @apply text-ink;
+  background: rgba(255, 255, 255, 0.72);
+  border-color: #E2DED5;
 }

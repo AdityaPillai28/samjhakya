@@ -5,24 +5,42 @@ import { useStore } from '../api';
 
 export function Footer({ dark = false }: { dark?: boolean }) {
   return (
-    <footer className={`py-4 px-4 text-center text-xs ${dark ? 'text-slate-300' : 'text-slate-200/80'}`}>
+    <footer className={`py-6 px-4 text-center text-[11px] tracking-wide ${dark ? 'text-paper/40' : 'text-ink-400'}`}>
       Sample data for demonstration, not medical advice.
     </footer>
   );
 }
 
+/** Typographic wordmark: a small ember orb, "Samjha" in serif, "क्या" in Devanagari. */
+export function Wordmark({ dark = false, size = 'md' }: { dark?: boolean; size?: 'sm' | 'md' | 'lg' }) {
+  const text = size === 'lg' ? 'text-[28px]' : size === 'sm' ? 'text-lg' : 'text-[22px]';
+  const dot = size === 'lg' ? 'h-4 w-4' : 'h-3 w-3';
+  return (
+    <span className={`inline-flex items-center gap-2 select-none ${dark ? 'text-paper' : 'text-ink'}`} aria-label="SamjhaKya">
+      <span
+        className={`${dot} rounded-full shrink-0`}
+        style={{ background: 'radial-gradient(circle at 35% 30%, #F2B8A6, #C8553D 55%, #2A130D)' }}
+        aria-hidden
+      />
+      <span className={`font-display ${text} leading-none`} aria-hidden>
+        Samjha<span className="text-ember italic" style={{ fontFamily: '"Noto Serif Devanagari", serif' }}>क्या</span>
+      </span>
+    </span>
+  );
+}
+
 const STATUS: Record<PatientStatus, { label: string; dot: string; cls: string }> = {
-  alert: { label: 'ALERT', dot: 'bg-white', cls: 'bg-rose-600 text-white border-rose-700' },
-  in_progress: { label: 'In progress', dot: 'bg-slate-700', cls: 'bg-slate-100 text-slate-800 border-slate-300/80' },
-  not_started: { label: 'Not started', dot: 'bg-slate-400', cls: 'bg-slate-50 text-slate-600 border-slate-200' },
-  all_clear: { label: 'All clear', dot: 'bg-white', cls: 'bg-slate-900 text-white border-slate-900' },
+  alert: { label: 'Alert', dot: 'bg-white animate-breathe', cls: 'bg-ember-600 text-white border-ember-600' },
+  in_progress: { label: 'In progress', dot: 'bg-ink animate-breathe', cls: 'bg-white text-ink border-ink-300' },
+  not_started: { label: 'Not started', dot: 'bg-ink-300', cls: 'bg-transparent text-ink-500 border-paper-300' },
+  all_clear: { label: 'All clear', dot: 'bg-sage', cls: 'bg-sage-50 text-sage border-sage/30' },
 };
 
 export function StatusPill({ status, big = false }: { status: PatientStatus; big?: boolean }) {
   const s = STATUS[status];
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full border font-semibold tracking-tight ${s.cls} ${big ? 'px-4 py-1.5 text-sm' : 'px-3 py-1 text-xs'}`}
+      className={`inline-flex items-center gap-1.5 rounded-full border font-medium tracking-tight ${s.cls} ${big ? 'px-4 py-1.5 text-sm' : 'px-2.5 py-0.5 text-xs'}`}
       aria-label={`Status: ${s.label}`}
     >
       <span className={`h-1.5 w-1.5 rounded-full ${s.dot}`} aria-hidden />
@@ -34,40 +52,29 @@ export function StatusPill({ status, big = false }: { status: PatientStatus; big
 export const STATUS_ORDER: Record<PatientStatus, number> = { alert: 0, in_progress: 1, not_started: 2, all_clear: 3 };
 
 const VERDICT: Record<Verdict | 'none', { label: string; cls: string }> = {
-  understood: { label: 'Understood', cls: 'bg-slate-900 text-white border-slate-900' },
-  partly: { label: 'Partly', cls: 'bg-slate-200 text-slate-800 border-slate-300' },
-  wrong: { label: 'Wrong', cls: 'bg-rose-50 text-rose-700 border-rose-200' },
-  none: { label: 'Not asked', cls: 'bg-slate-50 text-slate-500 border-slate-200' },
+  understood: { label: 'Understood', cls: 'bg-sage-50 text-sage border-sage/30' },
+  partly: { label: 'Partly', cls: 'bg-paper-200 text-ink-700 border-paper-300' },
+  wrong: { label: 'Wrong', cls: 'bg-ember-50 text-ember-700 border-ember/30' },
+  none: { label: 'Not asked', cls: 'bg-transparent text-ink-400 border-paper-300' },
 };
 
 export function VerdictPill({ verdict }: { verdict: Verdict | null }) {
   const v = VERDICT[verdict ?? 'none'];
-  return (
-    <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-semibold ${v.cls}`}>
-      {v.label}
-    </span>
-  );
+  return <span className={`inline-flex items-center rounded-full border px-2.5 py-0.5 text-xs font-medium ${v.cls}`}>{v.label}</span>;
 }
 
 export function AiBadge() {
   const { aiGrader, speechProvider } = useStore();
   if (aiGrader === 'unknown') return null;
-  const speechLabel =
-    speechProvider === 'sarvam' ? 'Sarvam AI' : speechProvider === 'bhashini' ? 'Bhashini' : 'Web Speech';
-  const graderLabel = aiGrader === 'on' ? 'AI + Rule grader' : 'Rule grader';
+  const speechLabel = speechProvider === 'sarvam' ? 'Sarvam AI' : speechProvider === 'bhashini' ? 'Bhashini' : 'Web Speech';
+  const graderLabel = aiGrader === 'on' ? 'AI + rule grader' : 'Rule grader';
   return (
     <span
-      className="hidden sm:inline-flex items-center gap-2 rounded-full bg-slate-100/90 border border-slate-200/80 px-3 py-1 text-xs font-medium text-slate-600"
-      title={
-        aiGrader === 'on'
-          ? 'AI grader active (stricter of rule + AI)'
-          : 'AI grader: key not set — using deterministic rule grader'
-      }
+      className="hidden sm:inline-flex items-center gap-2 text-xs text-ink-500"
+      title={aiGrader === 'on' ? 'AI grader active (stricter of rule + AI)' : 'AI grader: key not set — using deterministic rule grader'}
     >
       <span>{graderLabel}</span>
-      <span className="text-slate-300" aria-hidden>
-        |
-      </span>
+      <span className="h-3 w-px bg-paper-300" aria-hidden />
       <span>{speechLabel}</span>
     </span>
   );
@@ -77,41 +84,34 @@ export function NurseShell({ children, right }: { children: ReactNode; right?: R
   const { connected } = useStore();
   return (
     <div className="min-h-full flex flex-col relative overflow-x-hidden">
-      <div className="max-w-6xl w-full mx-auto px-4 pt-4 sticky top-0 z-20">
-        <header className="liquid-bar rounded-2xl sm:rounded-full px-4 sm:px-5 py-2 flex flex-wrap items-center gap-3">
-          <Link to="/nurse" className="flex items-center gap-3 mr-auto">
-            <img
-              src="/logo.jpg"
-              alt="SamjhaKya"
-              className="h-10 sm:h-11 w-auto object-contain mix-blend-multiply select-none"
-            />
-            <span className="hidden md:inline text-xs font-medium text-slate-400 border-l border-slate-200 pl-3">
-              Cardiology Ward
-            </span>
+      <header className="sticky top-0 z-20 liquid-bar !border-x-0 !border-t-0">
+        <div className="max-w-6xl w-full mx-auto px-5 h-16 flex items-center gap-4">
+          <Link to="/nurse" className="flex items-center gap-4 mr-auto">
+            <Wordmark />
+            <span className="hidden md:inline eyebrow border-l border-paper-300 pl-4">Cardiology ward</span>
           </Link>
-
           <span
-            className="inline-flex items-center gap-1.5 text-xs font-medium text-slate-500 px-2"
+            className="inline-flex items-center gap-1.5 text-xs text-ink-500"
             title={connected ? 'Live updates connected' : 'Connecting to live updates…'}
           >
-            <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-slate-800' : 'bg-slate-300'}`} />
+            <span className={`h-1.5 w-1.5 rounded-full ${connected ? 'bg-sage animate-breathe' : 'bg-ink-300'}`} />
             {connected ? 'Live' : 'Syncing'}
           </span>
           <AiBadge />
           {right}
-        </header>
-      </div>
-      <main className="flex-1 w-full max-w-6xl mx-auto px-4 py-6">{children}</main>
+        </div>
+      </header>
+      <main className="flex-1 w-full max-w-6xl mx-auto px-5 py-8 sm:py-10">{children}</main>
       <Footer />
     </div>
   );
 }
 
-export function Spinner({ label = 'Loading…' }: { label?: string }) {
+export function Spinner({ label = 'Loading…', dark = false }: { label?: string; dark?: boolean }) {
   return (
-    <div className="flex items-center justify-center gap-3 py-16 text-white" role="status">
-      <span className="h-5 w-5 rounded-full border-2 border-white/30 border-t-white animate-spin" aria-hidden />
-      <span className="font-medium text-sm">{label}</span>
+    <div className={`flex items-center justify-center gap-3 py-16 ${dark ? 'text-paper/70' : 'text-ink-500'}`} role="status">
+      <span className={`h-4 w-4 rounded-full border animate-spin ${dark ? 'border-white/20 border-t-white' : 'border-ink/15 border-t-ink'}`} aria-hidden />
+      <span className="text-sm">{label}</span>
     </div>
   );
 }

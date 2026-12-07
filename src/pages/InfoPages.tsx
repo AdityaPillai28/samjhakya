@@ -1,12 +1,15 @@
 import { Link, useSearchParams } from 'react-router-dom';
-import { Footer } from '../components/common';
+import { Footer, Wordmark } from '../components/common';
 
 function InfoShell({ title, children, back }: { title: string; children: React.ReactNode; back?: string | null }) {
   return (
-    <div className="min-h-full flex flex-col">
-      <main className="flex-1 flex items-center justify-center p-4">
-        <div className="card max-w-lg w-full p-7">
-          <h1 className="font-display text-2xl font-bold text-slate-900">{title}</h1>
+    <div className="min-h-screen flex flex-col">
+      <main className="flex-1 flex flex-col items-center justify-center gap-8 p-5">
+        <Link to="/nurse" aria-label="SamjhaKya — nurse dashboard">
+          <Wordmark size="lg" />
+        </Link>
+        <div className="card max-w-lg w-full p-8 animate-rise">
+          <h1 className="font-display text-[32px] font-light leading-tight text-ink">{title}</h1>
           <div className="mt-3 text-slate-700 space-y-3">{children}</div>
           <div className="flex flex-wrap gap-3 mt-6">
             {back && (

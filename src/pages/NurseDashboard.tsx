@@ -1,5 +1,5 @@
 // /nurse — today's discharges, ALERT first, live via SSE with chime + toast on new alerts.
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { api, useStore } from '../api';
 import {
@@ -13,6 +13,7 @@ import {
   UploadIcon,
   UserIcon,
 } from '../components/Icons';
+import { OrbSlot } from '../components/OrbSlot';
 import { AddPatientModal, EhrImportModal } from '../components/PatientPlanModals';
 import { NurseShell, STATUS_ORDER, Spinner, StatusPill, playChime } from '../components/common';
 import { patientLangLabel } from '../shared/seed';
@@ -144,7 +145,7 @@ export default function NurseDashboard() {
   return (
     <NurseShell
       right={
-        <button className="btn-secondary !min-h-[34px] !px-3 text-xs" onClick={reset}>
+        <button className="btn-ghost !min-h-[34px] !px-3 text-xs" onClick={reset}>
           <ResetIcon width={13} height={13} />
           <span>Reset</span>
         </button>
@@ -155,9 +156,9 @@ export default function NurseDashboard() {
           <Link
             key={t.id}
             to={`/patient/${t.patientId}`}
-            className="block rounded-2xl bg-rose-600 text-white shadow-2xl px-4 py-3 animate-slidein border border-rose-700"
+            className="block rounded-2xl bg-ink text-paper shadow-lift px-4 py-3 animate-slidein border-l-4 border-ember"
           >
-            <span className="inline-flex items-center gap-1.5 font-bold text-xs uppercase tracking-wider">
+            <span className="inline-flex items-center gap-1.5 font-medium text-[11px] uppercase tracking-[0.16em] text-[#F2B8A6]">
               <AlertIcon width={14} height={14} /> New Alert
             </span>
             <span className="block text-sm mt-0.5">{t.text}</span>
@@ -165,21 +166,24 @@ export default function NurseDashboard() {
         ))}
       </div>
 
-      {/* Whitish Frosted Bento Hero */}
-      <div className="grid gap-4 lg:grid-cols-12 mb-6">
-        <div className="lg:col-span-8 card p-6 sm:p-7 flex flex-col justify-between gap-5">
+      {/* Hero: editorial headline + live orb launcher */}
+      <section className="grid gap-5 lg:grid-cols-12 mb-10">
+        <div className="lg:col-span-8 flex flex-col justify-center gap-9 py-2 animate-rise">
           <div>
-            <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">Cardiology Ward · Overview</p>
-            <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-slate-900 mt-1">
-              Discharge Teach-Back.
+            <p className="eyebrow">
+              {new Date().toLocaleDateString('en-IN', { weekday: 'long', day: 'numeric', month: 'long' })} · Today’s discharges
+            </p>
+            <h1 className="font-display text-[44px] sm:text-[64px] leading-[0.98] font-light tracking-tight text-ink mt-4">
+              Did the family <span className="italic text-ember">understand</span>?
             </h1>
-            <p className="text-sm text-slate-600 mt-2 max-w-xl">
-              Voice-first medication verification across Hindi, Kannada, and English with automated nurse escalation.
+            <p className="text-[15px] text-ink-500 mt-5 max-w-xl leading-relaxed">
+              Families explain the medicine plan back in their own words — Hindi, Kannada or English. Every answer is checked against the
+              doctor’s plan, and you are alerted when a critical instruction still isn’t understood.
             </p>
           </div>
           <div className="flex flex-wrap items-center gap-2.5">
-            <div className="relative flex-1 min-w-[210px]">
-              <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400">
+            <div className="relative flex-1 min-w-[220px] max-w-md">
+              <span className="pointer-events-none absolute left-4 top-1/2 -translate-y-1/2 text-ink-400">
                 <SearchIcon width={15} height={15} />
               </span>
               <input
@@ -188,14 +192,14 @@ export default function NurseDashboard() {
                 onChange={(e) => setQuery(e.target.value)}
                 placeholder="Search patient, caregiver, MRN…"
                 aria-label="Search patients"
-                className="w-full rounded-full bg-slate-100/90 border border-slate-200/80 pl-9 pr-4 py-2 text-sm text-slate-900 placeholder:text-slate-400"
+                className="glass-input w-full !rounded-full pl-10 pr-4 py-2.5 text-sm"
               />
             </div>
-            <button className="btn-secondary !min-h-[40px] text-sm" onClick={() => setShowEhr(true)}>
+            <button className="btn-secondary" onClick={() => setShowEhr(true)}>
               <UploadIcon width={14} height={14} />
               <span>Import EHR</span>
             </button>
-            <button className="btn-primary !min-h-[40px] text-sm" onClick={() => setShowAdd(true)}>
+            <button className="btn-primary" onClick={() => setShowAdd(true)}>
               <PlusIcon width={14} height={14} />
               <span>Add patient</span>
             </button>
@@ -204,153 +208,78 @@ export default function NurseDashboard() {
 
         <Link
           to="/session/ramesh"
-          className="lg:col-span-4 relative overflow-hidden rounded-[22px] p-6 text-white border border-white/40 backdrop-blur-md shadow-[0_20px_50px_-15px_rgba(2,12,35,0.5)] flex flex-col justify-between min-h-[190px] group transition-all duration-300 hover:-translate-y-1"
-          style={{
-            backgroundImage:
-              "linear-gradient(165deg, rgba(6, 18, 38, 0.35) 0%, rgba(5, 14, 30, 0.78) 100%), url('/bg/bio-cell.jpg')",
-            backgroundSize: 'cover',
-            backgroundPosition: 'center',
-          }}
+          className="night lg:col-span-4 relative overflow-hidden rounded-[24px] p-6 flex flex-col justify-between min-h-[300px] sm:min-h-[340px] group transition-all duration-500 hover:-translate-y-1 hover:shadow-lift animate-rise"
+          style={{ animationDelay: '120ms' }}
         >
-          <div className="flex items-center justify-between">
-            <span className="rounded-full bg-white/15 backdrop-blur-md border border-white/25 px-3 py-1 text-xs font-medium text-white">
-              Bedside Voice Check
-            </span>
-            <span className="grid place-items-center h-9 w-9 rounded-full bg-white/15 backdrop-blur-md border border-white/30 text-white group-hover:bg-white group-hover:text-slate-950 transition">
+          <OrbSlot state="idle" tone="dark" className="absolute left-1/2 -translate-x-1/2 -top-3 w-[200px] h-[200px] sm:w-[290px] sm:h-[290px] sm:-top-2 transition-transform duration-700 group-hover:scale-105" />
+          <div className="relative flex items-center justify-between">
+            <span className="night-chip">Bedside voice check</span>
+            <span className="grid place-items-center h-9 w-9 rounded-full border border-white/20 text-paper group-hover:bg-paper group-hover:text-night transition">
               <ArrowUpRightIcon width={15} height={15} />
             </span>
           </div>
-          <div className="mt-6">
-            <p className="font-display text-2xl font-bold tracking-tight">Launch Session</p>
-            <p className="text-xs text-slate-200/90 mt-1">
-              Start Ramesh Kumar’s Hindi teach-back or run scripted Demo A / B / C.
+          <div className="relative">
+            <p className="font-display text-[30px] font-light leading-tight text-paper">Start a session</p>
+            <p className="text-xs text-paper/55 mt-2 leading-relaxed max-w-[260px]">
+              Ramesh Kumar’s Hindi teach-back — or run scripted demo A / B / C from the Nurse menu.
             </p>
           </div>
         </Link>
-      </div>
+      </section>
 
-      {/* Filter Pills */}
+      {/* Ward numbers: one quiet row */}
+      {state && (
+        <section className="card !rounded-[24px] grid grid-cols-2 md:grid-cols-4 mb-10 divide-x divide-paper-300 overflow-hidden">
+          <Stat label="Patients today" value={pad2(counts.all)} note={`${counts.all_clear} clear · ${counts.in_progress} in progress · ${counts.not_started} waiting`} />
+          <Stat label="Critical understood" value={`${kpis.pct}%`} note={`${kpis.critOk} of ${kpis.critTotal} critical instructions`}>
+            <div className="mt-3 h-[3px] rounded-full bg-paper-300 overflow-hidden">
+              <div className="h-full bg-ink rounded-full transition-all duration-700" style={{ width: `${kpis.pct}%` }} />
+            </div>
+          </Stat>
+          <Stat label="Open alerts" value={pad2(kpis.openAlerts)} tone={kpis.openAlerts > 0 ? 'alert' : 'plain'} note={kpis.openAlerts > 0 ? 'Needs a nurse now' : 'Nothing waiting'} />
+          <Stat
+            label="Answers reviewed"
+            value={`${kpis.validation.reviewedCount}/${kpis.validation.totalAttempts}`}
+            note={
+              kpis.validation.disagreementsUnreviewed > 0
+                ? `⚠ ${kpis.validation.disagreementsUnreviewed} grader disagreement${kpis.validation.disagreementsUnreviewed === 1 ? '' : 's'} to review`
+                : 'Nurse concordance'
+            }
+            noteTone={kpis.validation.disagreementsUnreviewed > 0 ? 'warn' : 'plain'}
+          >
+            {kpis.validation.totalAttempts > 0 && (
+              <button type="button" onClick={downloadWardCsv} className="mt-3 inline-flex items-center gap-1.5 text-xs font-medium text-ink-500 hover:text-ink transition">
+                <DownloadIcon width={12} height={12} />
+                <span className="underline underline-offset-4 decoration-paper-300 hover:decoration-ink">Audit CSV</span>
+              </button>
+            )}
+          </Stat>
+        </section>
+      )}
+
+      {/* Filter */}
       {state && (
         <div className="flex flex-wrap items-center gap-2 mb-6" role="group" aria-label="Filter by status">
           {(
             [
-              { id: 'all', label: 'All Discharges', count: counts.all },
+              { id: 'all', label: 'All', count: counts.all },
               { id: 'alert', label: 'Alerts', count: counts.alert },
-              { id: 'in_progress', label: 'In Progress', count: counts.in_progress },
-              { id: 'not_started', label: 'Not Started', count: counts.not_started },
-              { id: 'all_clear', label: 'All Clear', count: counts.all_clear },
+              { id: 'in_progress', label: 'In progress', count: counts.in_progress },
+              { id: 'not_started', label: 'Not started', count: counts.not_started },
+              { id: 'all_clear', label: 'All clear', count: counts.all_clear },
             ] as const
           ).map((item) => (
-            <button
-              key={item.id}
-              type="button"
-              onClick={() => setFilter(item.id)}
-              className={filter === item.id ? 'pill-nav-active' : 'pill-nav-idle'}
-            >
+            <button key={item.id} type="button" onClick={() => setFilter(item.id)} className={filter === item.id ? 'pill-nav-active' : 'pill-nav-idle'}>
               <span>{item.label}</span>
               <span
-                className={`rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${
-                  item.id === 'alert' && item.count > 0
-                    ? 'bg-rose-600 text-white'
-                    : filter === item.id
-                      ? 'bg-white/20 text-white'
-                      : 'bg-slate-200/80 text-slate-700'
-                }`}
+                className={`tabular-nums text-[11px] ${
+                  item.id === 'alert' && item.count > 0 ? 'text-ember font-semibold' : filter === item.id ? 'text-paper/60' : 'text-ink-400'
+                } ${item.id === 'alert' && item.count > 0 && filter === item.id ? '!text-[#F2B8A6]' : ''}`}
               >
                 {item.count}
               </span>
             </button>
           ))}
-        </div>
-      )}
-
-      {/* 3-Column Frosted KPIs */}
-      {state && (
-        <div className="grid gap-4 md:grid-cols-3 mb-7">
-          <div className="card p-5 flex flex-col justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Patients Today</p>
-            <div className="mt-3 flex items-end justify-between gap-4">
-              <div>
-                <p className="font-display text-4xl font-semibold tabular-nums text-slate-900">{pad2(counts.all)}</p>
-                <p className="text-xs text-slate-500 mt-1">Active ward census</p>
-              </div>
-              <div className="text-xs space-y-1.5 min-w-[136px]">
-                <div className="flex justify-between text-slate-600">
-                  <span>All clear</span>
-                  <b className="tabular-nums text-slate-900">{pad2(counts.all_clear)}</b>
-                </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>In progress</span>
-                  <b className="tabular-nums text-slate-900">{pad2(counts.in_progress)}</b>
-                </div>
-                <div className="flex justify-between text-slate-600">
-                  <span>Not started</span>
-                  <b className="tabular-nums text-slate-500">{pad2(counts.not_started)}</b>
-                </div>
-              </div>
-            </div>
-          </div>
-
-          <div className="card p-5 flex flex-col justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Critical Comprehension</p>
-            <div className="mt-3 flex items-end justify-between gap-3">
-              <div>
-                <p className="font-display text-4xl font-semibold tabular-nums text-slate-900">{kpis.pct}%</p>
-                <p className="text-xs text-slate-500 mt-1">
-                  {kpis.critOk}/{kpis.critTotal} critical verified
-                </p>
-              </div>
-              <svg className="w-24 h-12" viewBox="0 0 100 48" aria-hidden>
-                <defs>
-                  <linearGradient id="kpiWave" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#0F2942" stopOpacity="0.18" />
-                    <stop offset="100%" stopColor="#0F2942" stopOpacity="0.0" />
-                  </linearGradient>
-                </defs>
-                <path d="M0 40 C 18 38, 25 22, 42 26 C 58 30, 70 10, 100 8 L 100 48 L 0 48 Z" fill="url(#kpiWave)" />
-                <path d="M0 40 C 18 38, 25 22, 42 26 C 58 30, 70 10, 100 8" fill="none" stroke="#0F2942" strokeWidth="2" strokeLinecap="round" />
-              </svg>
-              <div className="text-right">
-                <p className="font-display text-2xl font-semibold tabular-nums text-slate-900">{pad2(kpis.validation.totalAttempts)}</p>
-                <p className="text-xs text-slate-500">Logged answers</p>
-              </div>
-            </div>
-          </div>
-
-          <div className="card p-5 flex flex-col justify-between">
-            <p className="text-xs font-semibold uppercase tracking-wider text-slate-500">Alerts &amp; Validation</p>
-            <div className="mt-3 flex items-end justify-between gap-3">
-              <div>
-                <p className={`font-display text-4xl font-semibold tabular-nums ${kpis.openAlerts > 0 ? 'text-rose-600' : 'text-slate-900'}`}>
-                  {pad2(kpis.openAlerts)}
-                </p>
-                <p className="text-xs text-slate-500 mt-1">Open nurse alerts</p>
-              </div>
-              <div className="text-right space-y-2">
-                <p className="text-xs text-slate-600">
-                  Reviewed:{' '}
-                  <b className="tabular-nums text-slate-900">
-                    {kpis.validation.reviewedCount}/{kpis.validation.totalAttempts}
-                  </b>
-                </p>
-                {kpis.validation.disagreementsUnreviewed > 0 && (
-                  <p className="text-xs font-semibold text-amber-700" title="Rule and AI graders disagreed on these attempts">
-                    ⚠ {kpis.validation.disagreementsUnreviewed} grader disagreement{kpis.validation.disagreementsUnreviewed === 1 ? '' : 's'} to review
-                  </p>
-                )}
-                {kpis.validation.totalAttempts > 0 && (
-                  <button
-                    type="button"
-                    onClick={downloadWardCsv}
-                    className="inline-flex items-center gap-1.5 rounded-full bg-slate-100 hover:bg-slate-200 text-slate-800 border border-slate-200 px-3 py-1 text-xs font-semibold transition"
-                  >
-                    <DownloadIcon width={12} height={12} />
-                    <span>Audit CSV</span>
-                  </button>
-                )}
-              </div>
-            </div>
-          </div>
         </div>
       )}
 
@@ -385,7 +314,7 @@ export default function NurseDashboard() {
       )}
 
       {/* Bento Patient Grid */}
-      <ul key={filter} className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+      <ul key={filter} className="grid gap-5 md:grid-cols-2 lg:grid-cols-3">
         {state &&
           patients.map((p, idx) => {
             const prog = criticalProgress(state, p);
@@ -396,15 +325,15 @@ export default function NurseDashboard() {
               <li key={p.id} className="animate-card" style={{ animationDelay: `${Math.min(idx * 40, 260)}ms` }}>
                 <Link
                   to={`/patient/${p.id}`}
-                  className={`card group flex flex-col justify-between h-full p-5 hover:-translate-y-1 hover:bg-white/95 hover:shadow-2xl transition-all duration-250 ${
-                    isAlert ? '!border-rose-500 border-2' : ''
+                  className={`card group flex flex-col justify-between h-full p-6 hover:-translate-y-0.5 ${
+                    isAlert ? '!border-ember/60 !bg-ember-50/60' : ''
                   }`}
                 >
                   <div>
                     <div className="flex items-start justify-between gap-2">
                       <StatusPill status={p.status} />
                       <span
-                        className="grid place-items-center h-8 w-8 rounded-full bg-slate-100 text-slate-600 group-hover:bg-slate-900 group-hover:text-white transition shrink-0"
+                        className="grid place-items-center h-8 w-8 rounded-full border border-paper-300 text-ink-400 group-hover:bg-ink group-hover:border-ink group-hover:text-paper transition shrink-0"
                         aria-hidden
                       >
                         <ArrowUpRightIcon width={14} height={14} />
@@ -413,11 +342,11 @@ export default function NurseDashboard() {
 
                     <div className="mt-3.5">
                       <div className="flex flex-wrap items-center gap-2">
-                        <p className="font-display text-xl font-bold tracking-tight text-slate-900">
-                          {p.name}, <span className="tabular-nums font-medium text-slate-500">{p.age}</span>
+                        <p className="font-display text-[22px] font-normal leading-tight text-ink">
+                          {p.name} <span className="tabular-nums text-ink-400 text-base">{p.age}</span>
                         </p>
                         {p.plan_source && p.plan_source !== 'template' && (
-                          <span className="rounded-full bg-slate-100 border border-slate-200 text-slate-600 text-[11px] font-semibold px-2 py-0.5 uppercase tracking-wide">
+                          <span className="rounded-full border border-paper-300 text-ink-400 text-[10px] font-medium px-2 py-0.5 uppercase tracking-[0.14em]">
                             {p.plan_source}
                           </span>
                         )}
@@ -426,7 +355,7 @@ export default function NurseDashboard() {
                     </div>
                   </div>
 
-                  <div className="mt-4 pt-3.5 border-t border-slate-200/70 space-y-2.5">
+                  <div className="mt-5 pt-4 border-t border-paper-300 space-y-3">
                     <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-slate-600">
                       <span className="inline-flex items-center gap-1.5">
                         <UserIcon width={13} height={13} className="text-slate-400" />
@@ -434,7 +363,7 @@ export default function NurseDashboard() {
                           <b className="text-slate-900 font-semibold">{p.caregiver}</b> ({p.caregiver_relation})
                         </span>
                       </span>
-                      <span className="inline-flex items-center gap-1 rounded-full bg-slate-100/90 border border-slate-200/70 px-2.5 py-0.5 font-medium text-slate-700">
+                      <span className="inline-flex items-center gap-1 text-ink-500">
                         <GlobeIcon width={12} height={12} className="text-slate-400" />
                         {patientLangLabel(p.language)}
                       </span>
@@ -447,10 +376,10 @@ export default function NurseDashboard() {
                           {prog.ok}/{prog.total}
                         </span>
                       </div>
-                      <div className="h-1.5 rounded-full bg-slate-200/80 overflow-hidden">
+                      <div className="h-[3px] rounded-full bg-paper-300 overflow-hidden">
                         <div
-                          className={`h-full rounded-full transition-all duration-300 ${
-                            isAlert ? 'bg-rose-600' : 'bg-slate-900'
+                          className={`h-full rounded-full transition-all duration-700 ${
+                            isAlert ? 'bg-ember' : prog.ok === prog.total && prog.total > 0 ? 'bg-sage' : 'bg-ink'
                           }`}
                           style={{ width: `${pct}%` }}
                         />
@@ -458,13 +387,14 @@ export default function NurseDashboard() {
                     </div>
 
                     {p.active_session && (
-                      <p className="text-xs font-semibold text-slate-800">
-                        ● {p.active_session === 'day3' ? 'Day-3 call in progress' : 'Family check in progress'}
+                      <p className="inline-flex items-center gap-2 text-xs font-medium text-ink">
+                        <span className="h-1.5 w-1.5 rounded-full bg-ember animate-breathe" />
+                        {p.active_session === 'day3' ? 'Day-3 call in progress' : 'Family check in progress'}
                       </p>
                     )}
 
                     {openAlerts.map((a) => (
-                      <p key={a.id} className="rounded-xl bg-rose-50 border border-rose-200 text-rose-800 text-xs px-3 py-2">
+                      <p key={a.id} className="rounded-xl bg-white/70 border border-ember/30 text-ember-700 text-xs px-3 py-2 leading-relaxed">
                         <b>{a.kind === 'red_flag' ? 'Red flag' : 'Not understood'}:</b> {a.reason}
                       </p>
                     ))}
@@ -494,5 +424,30 @@ export default function NurseDashboard() {
         />
       )}
     </NurseShell>
+  );
+}
+
+function Stat({
+  label,
+  value,
+  note,
+  tone = 'plain',
+  noteTone = 'plain',
+  children,
+}: {
+  label: string;
+  value: string;
+  note: string;
+  tone?: 'plain' | 'alert';
+  noteTone?: 'plain' | 'warn';
+  children?: ReactNode;
+}) {
+  return (
+    <div className="p-6">
+      <p className="eyebrow">{label}</p>
+      <p className={`font-display text-[44px] leading-none font-light tabular-nums mt-4 ${tone === 'alert' ? 'text-ember' : 'text-ink'}`}>{value}</p>
+      <p className={`text-xs mt-2 ${noteTone === 'warn' ? 'text-amber-700 font-medium' : 'text-ink-500'}`}>{note}</p>
+      {children}
+    </div>
   );
 }
