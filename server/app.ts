@@ -24,6 +24,9 @@ const str = (v: unknown, max = 2000) => (typeof v === 'string' ? v.slice(0, max)
 export function createApp(store: Store, opts: { distDir?: string } = {}) {
   const dist = opts.distDir ?? DIST;
   const ivr = new IvrManager(store);
+  // Urgent alerts nobody acknowledged in time climb the escalation ladder.
+  const escalator = setInterval(() => store.escalateOverdue(), 30_000);
+  escalator.unref?.();
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -126,6 +129,71 @@ export function createApp(store: Store, opts: { distDir?: string } = {}) {
     });
     console.log(`[alert] ${rec.patient_id}: ${rec.reason}`);
     res.json(rec);
+  });
+
+  app.post('/api/alerts/:id/ack', (req, res) => {
+    if (!store.acknowledgeAlert(req.params.id)) return res.status(404).json({ error: 'unknown alert' });
+    res.json({ ok: true });
+  });
+
+  // ---------- family voice line: "ask anything" ----------
+  app.post('/api/line/ask', (req, res) => {
+    const b = req.body ?? {};
+    const patient = store.snapshot.patients.find((p) => p.id === b.patient_id);
+    const transcript = str(b.transcript, 600).trim();
+    if (!patient) return res.status(404).json({ error: 'unknown patient' });
+    if (!transcript) return res.status(400).json({ error: 'empty question' });
+    const lang: Lang = b.lang === 'en' || b.lang === 'kn' || b.lang === 'hi' ? b.lang : patient.language;
+    const { result, question } = store.askLine({
+      patientId: patient.id,
+      transcript,
+      lang,
+      sessionKind: isKind(b.session_kind) ? b.session_kind : 'line',
+      instructionId: b.instruction_id ? str(b.instruction_id, 200) : undefined,
+    });
+    console.log(`[line] ${patient.id}: ${result.kind}`);
+    res.json({
+      kind: result.kind,
+      reply: result.reply,
+      questionId: question.id,
+      answerId: result.kind === 'approved' ? result.answer.id : undefined,
+      instructionId: result.kind === 'plan' ? result.instruction.id : undefined,
+    });
+  });
+
+  app.post('/api/questions/:id/answer', (req, res) => {
+    const b = req.body ?? {};
+    const keywords = (Array.isArray(b.keywords) ? b.keywords : str(b.keywords, 300).split(','))
+      .map((k: unknown) => String(k).trim().toLowerCase())
+      .filter(Boolean)
+      .slice(0, 8);
+    const q = store.snapshot.questions.find((x) => x.id === req.params.id);
+    const patient = q && store.snapshot.patients.find((p) => p.id === q.patient_id);
+    const lang: Lang = b.lang === 'en' || b.lang === 'kn' || b.lang === 'hi' ? b.lang : patient?.language ?? 'hi';
+    const rec = store.answerQuestion(req.params.id, {
+      answer: str(b.answer, 1000),
+      keywords,
+      scope: b.scope === 'all' ? 'all' : 'patient',
+      approvedBy: str(b.approved_by, 80) || 'Ward nurse',
+      lang,
+    });
+    if (!rec) return res.status(400).json({ error: 'need an answer and at least one keyword' });
+    res.json(rec);
+  });
+
+  // ---------- dose-time voice reminders ----------
+  app.post('/api/doses', (req, res) => {
+    const b = req.body ?? {};
+    const slot = b.slot === 'morning' || b.slot === 'afternoon' || b.slot === 'night' ? b.slot : null;
+    if (!slot) return res.status(400).json({ error: 'bad slot' });
+    const out = store.recordDose({
+      patientId: str(b.patient_id, 100),
+      instructionId: str(b.instruction_id, 200),
+      slot,
+      transcript: str(b.transcript, 400),
+    });
+    if (!out) return res.status(404).json({ error: 'no such dose in the plan' });
+    res.json(out);
   });
 
   app.post('/api/alerts/:id/resolve', (req, res) => {

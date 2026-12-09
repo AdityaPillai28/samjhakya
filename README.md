@@ -44,6 +44,8 @@
 - A full-screen voice session in their language, with one control: a 3D voice orb that reacts as it listens, thinks and speaks.
 - Wrong or partial answers get a simple re-explanation, then a differently worded question, or a follow-up that asks only about the missing piece.
 - A day-3 phone check that stops at once and says *"call 108"* if a red-flag symptom is mentioned.
+- **A family voice line (`/line/:id`) for the 30 days at home:** ask anything by voice. Answers come only from clinician-approved content; anything new goes to the nurse, whose answer is then spoken to every family who asks the same thing.
+- **Dose-time reminder calls:** "Has the Aspirin been given? Say yes or no." Answers in Hindi, Kannada or English are logged.
 
 </td>
 <td width="50%" valign="top">
@@ -53,6 +55,8 @@
 - A patient chart with the discharge plan, the exact words of every answer, and what was missing.
 - Agree / Override review of every grade, plus a CSV audit export.
 - Custom plans, EHR import (HL7 FHIR R4, JSON, CSV, text) and an optional real IVR call.
+- **A call-back queue with an escalation ladder:** a home emergency goes to the family (108), the ward, the on-call doctor and the patient's ASHA worker, and auto-calls the doctor if no nurse acknowledges it in 10 minutes. Missed critical medicines and unanswered questions become call-backs.
+- **Medicine adherence** per dose from the reminder calls, and a predicted-memory view that decides what each follow-up call re-checks.
 
 </td>
 </tr>

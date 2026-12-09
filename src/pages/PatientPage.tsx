@@ -22,6 +22,7 @@ import {
 import { NurseShell, Spinner, StatusPill, VerdictPill } from '../components/common';
 import { Donut, SegmentBar } from '../components/Charts';
 import { ComprehensionCard } from '../components/ComprehensionCard';
+import { AdherenceCard, ALERT_TITLE, AlertCard, FamilyQuestions } from '../components/HomeCare';
 import { patientLangLabel } from '../shared/seed';
 import { MAX_RETRIES, orderItems } from '../shared/engine';
 import { computeValidationStats, exportValidationCsv } from '../shared/validation';
@@ -179,6 +180,10 @@ export default function PatientPage() {
             <PhoneIcon width={14} height={14} />
             <span>Simulate day-3 call</span>
           </Link>
+          <Link to={`/line/${p.id}`} className="btn-secondary">
+            <MicSmallIcon width={14} height={14} />
+            <span>Family voice line</span>
+          </Link>
           <button
             type="button"
             className="btn-secondary"
@@ -217,7 +222,7 @@ export default function PatientPage() {
       {openAlerts.length > 0 && (
         <section className="mt-4 space-y-2" aria-label="Open alerts">
           {openAlerts.map((a) => (
-            <AlertCallout key={a.id} alert={a} />
+            <AlertCard key={a.id} alert={a} />
           ))}
         </section>
       )}
@@ -230,6 +235,11 @@ export default function PatientPage() {
         attempts={state.attempts.filter((a) => a.patient_id === p.id)}
         alerts={state.alerts.filter((a) => a.patient_id === p.id)}
       />
+
+      <div className="mt-4 grid gap-4 xl:grid-cols-2">
+        <AdherenceCard patient={p} items={items} doses={state.doses.filter((d) => d.patient_id === p.id)} />
+        <FamilyQuestions patient={p} questions={state.questions.filter((q) => q.patient_id === p.id)} answers={state.answers} />
+      </div>
 
       {/* Tabs */}
       <div className="mt-6 border-b border-paper-300 flex gap-6" role="tablist">
@@ -388,26 +398,6 @@ function MoreMenu({ items }: { items: { label: string; icon: ReactNode; danger?:
           ))}
         </div>
       )}
-    </div>
-  );
-}
-
-function AlertCallout({ alert: a }: { alert: Alert }) {
-  return (
-    <div className="flex flex-wrap items-start gap-3 rounded-[22px] border border-ember-600/30 border-l-4 !border-l-ember-600 bg-ember-50 px-4 py-3">
-      <AlertIcon width={18} height={18} className="text-ember-600 mt-0.5 shrink-0" />
-      <div className="mr-auto min-w-0 flex-1">
-        <p className="text-sm font-bold text-ember-700">
-          {a.kind === 'red_flag' ? 'Day-3 red flag' : 'Critical instruction not understood'}
-          <span className="font-normal text-ember-700/70"> · {fmtDateTime(a.created_at)}</span>
-        </p>
-        <p className="text-sm text-ink mt-0.5">{a.reason}</p>
-        {a.transcript && <p className="text-sm text-ink-500 mt-1">Last answer: “{a.transcript}”</p>}
-      </div>
-      <button className="btn-secondary !min-h-[34px] text-xs" onClick={() => api.resolveAlert(a.id)}>
-        <CheckIcon width={13} height={13} />
-        <span>Mark resolved</span>
-      </button>
     </div>
   );
 }
@@ -713,7 +703,7 @@ function ReportTab({ state, patient, items }: { state: DbState; patient: Patient
                   <div className="flex-1 min-w-0">
                     <p className={a.resolved ? 'text-ink-500' : 'text-ink font-medium'}>{a.reason}</p>
                     <p className="text-xs text-ink-400 mt-0.5">
-                      {a.kind === 'red_flag' ? 'Day-3 red flag' : 'Not understood'} · {fmtDateTime(a.created_at)}
+                      {ALERT_TITLE[a.kind]} · {fmtDateTime(a.created_at)}
                     </p>
                   </div>
                   {a.resolved ? (
@@ -731,25 +721,6 @@ function ReportTab({ state, patient, items }: { state: DbState; patient: Patient
           )}
         </section>
 
-        <section className="card overflow-hidden">
-          <header className="px-5 py-3.5 border-b border-paper-300">
-            <h2 className="text-sm font-bold text-ink">Family questions outside the plan</h2>
-          </header>
-          {questions.length === 0 ? (
-            <p className="px-5 py-4 text-sm text-ink-400">None asked.</p>
-          ) : (
-            <ul className="divide-y divide-paper-300">
-              {questions.map((q) => (
-                <li key={q.id} className="px-5 py-3 text-sm">
-                  <p className="text-ink">“{q.transcript}”</p>
-                  <p className="text-xs text-ink-400 mt-0.5">
-                    {q.session_kind === 'day3' ? 'Day-3 call' : 'Discharge'} · {fmtDateTime(q.created_at)}
-                  </p>
-                </li>
-              ))}
-            </ul>
-          )}
-        </section>
       </div>
     </div>
   );

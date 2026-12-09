@@ -90,6 +90,30 @@ export const HINDI_DEVANAGARI: Record<string, string> = {
   'Saans phoolna ya pairon mein soojan?': 'साँस फूलना या पैरों में सूजन?',
   'Aaj papa ki tabiyat kaisi hai? Koi takleef?': 'आज पापा की तबीयत कैसी है? कोई तकलीफ़?',
   'Pichhle do din mein koi nayi pareshani hui?': 'पिछले दो दिन में कोई नई परेशानी हुई?',
+
+  // ---- family voice line ----
+  'Namaste, yeh hospital ki parivaar line hai. Ilaaj ke baare mein jo bhi sawaal ho, boliye.':
+    'नमस्ते, यह हॉस्पिटल की परिवार लाइन है। इलाज के बारे में जो भी सवाल हो, बोलिए।',
+  'Hospital ka jawab hai:': 'हॉस्पिटल का जवाब है:',
+  'Aapke discharge plan mein likha hai:': 'आपके डिस्चार्ज प्लान में लिखा है:',
+  'Yeh sawaal maine nurse ko bhej diya hai. Nurse aapko jald hi call karengi.':
+    'यह सवाल मैंने नर्स को भेज दिया है। नर्स आपको जल्द ही कॉल करेंगी।',
+  'Abhi 108 par call kijiye. Hospital ko khabar de di gayi hai.': 'अभी एक सौ आठ पर कॉल कीजिए। हॉस्पिटल को ख़बर दे दी गई है।',
+
+  // ---- dose reminders ----
+  'Dawai ka samay ho gaya hai.': 'दवाई का समय हो गया है।',
+  'ki goli de di? Haan ya nahi boliye.': 'की गोली दे दी? हाँ या नहीं बोलिए।',
+  'Bahut achha. Dhanyavaad.': 'बहुत अच्छा। धन्यवाद।',
+  'Theek hai. Maine nurse ko bata diya hai, woh aapko call karengi.': 'ठीक है। मैंने नर्स को बता दिया है, वो आपको कॉल करेंगी।',
+  'Samajh nahi aaya. Haan ya nahi boliye.': 'समझ नहीं आया। हाँ या नहीं बोलिए।',
+
+  // ---- medicine names (also fixes them inside nurse-written answers) ----
+  Clopidogrel: 'क्लोपिडोग्रेल',
+  Aspirin: 'एस्पिरिन',
+  Atorvastatin: 'एटोरवास्टैटिन',
+  Metoprolol: 'मेटोप्रोलोल',
+  Warfarin: 'वारफ़रिन',
+  Furosemide: 'फ़्यूरोसेमाइड',
 };
 
 /** Roman keys, longest first, so a sentence is never half-replaced by a shorter key inside it. */

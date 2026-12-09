@@ -18,6 +18,8 @@ import { AddPatientModal, EhrImportModal } from '../components/PatientPlanModals
 import { NurseShell, STATUS_ORDER, Spinner, StatusPill, playChime } from '../components/common';
 import { patientLangLabel } from '../shared/seed';
 import { computeValidationStats, exportValidationCsv } from '../shared/validation';
+import { ALERT_TITLE } from '../components/HomeCare';
+import { callbackQueue, levelFor } from '../shared/escalation';
 import type { Alert, DbState, Patient, PatientStatus } from '../shared/types';
 
 interface Toast {
@@ -136,9 +138,7 @@ export default function NurseDashboard() {
     const alertSeries = bucketTimes(state.alerts.map((a) => a.created_at), 16, from, now);
     const mix = { understood: 0, partly: 0, wrong: 0 };
     for (const a of state.attempts) mix[a.verdict] += 1;
-    const activeAlerts = state.alerts
-      .filter((a) => !a.resolved)
-      .sort((a, b) => b.created_at.localeCompare(a.created_at))
+    const activeAlerts = callbackQueue(state.alerts)
       .map((a) => ({ alert: a, patient: state.patients.find((p) => p.id === a.patient_id) }));
     return { attemptsSeries, alertSeries, mix, activeAlerts };
   }, [state]);
@@ -295,7 +295,10 @@ export default function NurseDashboard() {
         <section className="grid gap-4 lg:grid-cols-3 mb-5">
           <div className="card lg:col-span-2 overflow-hidden">
             <header className="flex items-center gap-3 px-5 sm:px-6 py-4 border-b border-paper-200">
-              <h2 className="text-lg font-semibold text-ink mr-auto">Active alerts</h2>
+              <div className="mr-auto">
+                <h2 className="text-lg font-semibold text-ink">Call-back queue</h2>
+                <p className="text-xs text-ink-400">Urgent home emergencies first, then families to call back today</p>
+              </div>
               {charts.activeAlerts.length > 0 && (
                 <span className="rounded-full bg-ember-50 text-ember-700 border border-ember-600/20 px-2.5 py-0.5 text-xs font-bold tabular-nums">
                   {charts.activeAlerts.length} open
@@ -319,12 +322,14 @@ export default function NurseDashboard() {
                     <Link to={`/patient/${a.patient_id}`} className="group flex items-start gap-4 px-5 sm:px-6 py-4 hover:bg-paper-50 transition-colors">
                       <span className="mt-1.5 relative flex h-3 w-3 shrink-0">
                         <span className="absolute inline-flex h-full w-full rounded-full bg-ember-600/30 animate-ping" />
-                        <span className={`relative inline-flex h-3 w-3 rounded-full ring-4 ${a.kind === 'red_flag' ? 'bg-ember-600 ring-ember-50' : 'bg-ember-600 ring-ember-50'}`} />
+                        <span className={`relative inline-flex h-3 w-3 rounded-full ring-4 ${(a.level ?? levelFor(a.kind)) === 'urgent' ? 'bg-ember-600 ring-ember-50' : 'bg-amber-500 ring-amber-50'}`} />
                       </span>
                       <div className="flex-1 min-w-0">
                         <p className="font-semibold text-ink">
-                          {a.kind === 'red_flag' ? 'Day-3 red flag' : 'Critical instruction not understood'}
+                          {(a.level ?? levelFor(a.kind)) === 'urgent' && <span className="tag bg-ember-600 text-white mr-2">URGENT</span>}
+                          {ALERT_TITLE[a.kind]}
                           <span className="font-normal text-ink-400"> · {p?.name ?? 'Patient'}</span>
+                          {a.acknowledged_at && <span className="font-normal text-emerald-700"> · nurse on it</span>}
                         </p>
                         <p className="text-sm text-ink-500 mt-0.5">{a.reason}</p>
                       </div>

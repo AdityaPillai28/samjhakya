@@ -162,7 +162,8 @@ export interface EngineIO {
   listenConfidence?(): number | null;
   recordAttempt(a: AttemptRecord): Promise<void>;
   raiseAlert(a: { instruction_id: string | null; kind: 'not_understood' | 'red_flag'; reason: string; transcript: string }): Promise<void>;
-  logQuestion(q: { instruction_id: string; transcript: string }): Promise<void>;
+  /** Logs an out-of-plan question; may return an approved answer to speak instead of "I'll tell the nurse". */
+  logQuestion(q: { instruction_id: string; transcript: string }): Promise<string | void>;
 }
 
 export class ReplayRequest extends Error {
@@ -357,8 +358,9 @@ export class SessionEngine {
       // Out-of-plan question
       if (!oopUsed && isOutOfPlanQuestion(item, transcript)) {
         oopUsed = true;
-        await this.io.logQuestion({ instruction_id: item.id, transcript });
-        await this.say(PHRASES.outOfPlan[lang], 'OUT_OF_PLAN');
+        // The family line answers it by voice if a clinician already approved an answer.
+        const reply = await this.io.logQuestion({ instruction_id: item.id, transcript });
+        await this.say(reply || PHRASES.outOfPlan[lang], 'OUT_OF_PLAN');
         continue; // re-ask (same attempt number)
       }
 

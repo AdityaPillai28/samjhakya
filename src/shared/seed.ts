@@ -2,7 +2,7 @@
 // Ramesh Kumar's plan matches the submitted idea exactly; the other two
 // patients reuse the same post-MI template so the dashboard looks real.
 
-import type { Alert, Attempt, DbState, Instruction, Lang, Localized, OutOfPlanQuestion, Patient } from './types';
+import type { Alert, Attempt, DbState, DoseLog, Instruction, Lang, Localized, OutOfPlanQuestion, Patient } from './types';
 import { buildInstructionFromDraft } from './planBuilder';
 
 type PlanTemplate = Omit<Instruction, 'id' | 'patient_id'> & { key: string };
@@ -522,6 +522,52 @@ export function buildInstructions(patientId: string): Instruction[] {
   }));
 }
 
+/** Sample ASHA (community health worker) contacts, alerted on a home emergency. Fictional. */
+const ASHA: Record<string, Patient['asha']> = {
+  ramesh: { name: 'Kamla Devi', phone: '+91 90000 10001', area: 'Ward 12, Old Hubballi' },
+  sunita: { name: 'Rekha Yadav', phone: '+91 90000 10002', area: 'Gokul Road' },
+  arvind: { name: 'Meena Patil', phone: '+91 90000 10003', area: 'Vidyanagar' },
+  manjunath: { name: 'Shobha Hiremath', phone: '+91 90000 10004', area: 'Keshwapur' },
+  lakshmi: { name: 'Geeta Kulkarni', phone: '+91 90000 10005', area: 'Navanagar' },
+  venkatesh: { name: 'Savitri Naik', phone: '+91 90000 10006', area: 'Unkal' },
+  fatima: { name: 'Shabana Shaikh', phone: '+91 90000 10007', area: 'Old Hubballi' },
+  joseph: { name: 'Mary D’Costa', phone: '+91 90000 10008', area: 'Deshpande Nagar' },
+};
+
+/** Arvind went home earlier: two days of dose-reminder answers (one missed night dose). */
+function seedDoses(now: Date): DoseLog[] {
+  const out: DoseLog[] = [];
+  const meds: [string, string, DoseLog['slot']][] = [
+    ['i1', 'Clopidogrel 75 mg', 'morning'],
+    ['i4', 'Metoprolol 25 mg', 'morning'],
+    ['i2', 'Aspirin 75 mg', 'afternoon'],
+    ['i3', 'Atorvastatin 40 mg', 'night'],
+    ['i4', 'Metoprolol 25 mg', 'night'],
+  ];
+  const at: Record<DoseLog['slot'], number> = { morning: 8.5, afternoon: 13.5, night: 21 };
+  for (const back of [2, 1]) {
+    const day = new Date(now.getTime() - back * 86_400_000);
+    const date = `${day.getFullYear()}-${String(day.getMonth() + 1).padStart(2, '0')}-${String(day.getDate()).padStart(2, '0')}`;
+    meds.forEach(([key, medicine, slot]) => {
+      const missed = back === 1 && slot === 'night' && key === 'i4';
+      const t = new Date(day);
+      t.setHours(Math.floor(at[slot]), (at[slot] % 1) * 60 + 2, 0, 0);
+      out.push({
+        id: `seed-dose-arvind-${back}-${key}-${slot}`,
+        patient_id: 'arvind',
+        instruction_id: `arvind-${key}`,
+        medicine,
+        slot,
+        date,
+        status: missed ? 'missed' : 'taken',
+        transcript: missed ? 'Nahi, raat wali bhool gaye' : 'Haan de di',
+        created_at: t.toISOString(),
+      });
+    });
+  }
+  return out;
+}
+
 export function seedState(now = new Date()): DbState {
   const today = now.toISOString().slice(0, 10);
   const patients: Patient[] = PATIENTS.map(({ patient }) => ({
@@ -529,6 +575,7 @@ export function seedState(now = new Date()): DbState {
     discharge_date: today,
     status: 'not_started',
     active_session: null,
+    asha: ASHA[patient.id],
   }));
   const instructions = patients.flatMap((p) => {
     const base = buildInstructions(p.id);
@@ -697,7 +744,7 @@ export function seedState(now = new Date()): DbState {
     created_at: new Date(t0 + 1_470_000).toISOString(),
   });
 
-  return { patients, instructions, attempts, alerts, questions };
+  return { patients, instructions, attempts, alerts, questions, answers: [], doses: seedDoses(now) };
 }
 
 export function patientLangLabel(l: Lang): string {

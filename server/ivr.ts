@@ -264,13 +264,16 @@ export class IvrManager {
     // 3) Out-of-plan question
     if (!session.oopUsed && isOutOfPlanQuestion(item, transcript)) {
       session.oopUsed = true;
-      this.store.addQuestion({
-        patient_id: session.patientId,
-        instruction_id: item.id,
-        session_kind: 'day3',
+      // Answered by voice if a clinician already approved an answer; otherwise it goes to the nurse.
+      const { result } = this.store.askLine({
+        patientId: session.patientId,
         transcript,
+        lang: session.lang,
+        sessionKind: 'day3',
+        instructionId: item.id,
       });
-      return this.askXml(session, [PHRASES.outOfPlan[session.lang]], baseUrl);
+      const reply = result.kind === 'approved' || result.kind === 'plan' ? result.reply : PHRASES.outOfPlan[session.lang];
+      return this.askXml(session, [reply], baseUrl);
     }
 
     // 4) Two-layer grading (rule + optional AI, stricter wins)

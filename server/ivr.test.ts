@@ -76,7 +76,11 @@ describe('Twilio IVR Day-3 call state machine', () => {
     expect(endXml).toContain('बिल्कुल सही।');
     expect(endXml).toContain('<Hangup/>');
     expect(ivr.getCall(session.id)?.status).toBe('completed');
-    expect(store.snapshot.alerts.filter((a) => a.patient_id === 'ramesh')).toHaveLength(0);
+    // No false emergency; the unanswered question waits in the nurse call-back queue.
+    const alerts = store.snapshot.alerts.filter((a) => a.patient_id === 'ramesh');
+    expect(alerts.filter((a) => a.kind !== 'question')).toHaveLength(0);
+    expect(alerts.map((a) => [a.kind, a.level])).toEqual([['question', 'callback']]);
+    expect(store.snapshot.patients.find((p) => p.id === 'ramesh')?.status).not.toBe('alert');
     expect(store.snapshot.patients.find((p) => p.id === 'ramesh')?.active_session).toBeNull();
   });
 

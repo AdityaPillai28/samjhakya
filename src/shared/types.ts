@@ -32,6 +32,8 @@ export interface Patient {
   discharge_date: string;
   ehr_mrn?: string;
   plan_source?: 'template' | 'nurse' | 'ehr';
+  /** Community health worker (ASHA) for the patient's village/ward: alerted on a home emergency. */
+  asha?: { name: string; phone: string; area: string };
 }
 
 export interface Instruction {
@@ -76,22 +78,75 @@ export interface Attempt {
   clinician_review?: ClinicianReview;
 }
 
+/** One step of an alert's escalation ladder. */
+export interface Escalation {
+  to: 'family' | 'ward' | 'doctor' | 'asha';
+  channel: 'voice' | 'dashboard' | 'sms' | 'call';
+  note: string;
+  at: string;
+  /** true when no real SMS/call provider is configured (shown as simulated in the UI) */
+  simulated: boolean;
+}
+
+export type AlertKind = 'not_understood' | 'red_flag' | 'dose_missed' | 'question';
+
 export interface Alert {
   id: string;
   patient_id: string;
   instruction_id: string | null;
-  kind: 'not_understood' | 'red_flag';
+  kind: AlertKind;
   reason: string;
   transcript: string;
   resolved: boolean;
   created_at: string;
+  /** urgent = emergency ladder (108, doctor, ASHA); callback = nurse calls the family back today */
+  level?: 'urgent' | 'callback';
+  escalations?: Escalation[];
+  /** when a nurse acknowledged it; urgent alerts not acknowledged in time escalate to the on-call doctor */
+  acknowledged_at?: string;
 }
 
 export interface OutOfPlanQuestion {
   id: string;
   patient_id: string;
   instruction_id: string;
-  session_kind: SessionKind;
+  /** 'line' = asked on the family voice line, outside any check */
+  session_kind: SessionKind | 'line';
+  transcript: string;
+  created_at: string;
+  /** open = waiting for the nurse; answered = nurse answered it; auto = answered by voice from approved content */
+  status?: 'open' | 'answered' | 'auto';
+  answer_id?: string;
+  /** what the voice line said back (for auto answers) */
+  reply?: string;
+}
+
+/** A clinician-approved answer: written once, then spoken by voice whenever a family asks the same thing. */
+export interface ApprovedAnswer {
+  id: string;
+  /** null = applies to every patient */
+  patient_id: string | null;
+  /** words that must appear in a question for this answer to be used */
+  keywords: string[];
+  question: string;
+  answer: string;
+  lang: Lang;
+  approved_by: string;
+  created_at: string;
+  uses: number;
+}
+
+export type DoseSlot = 'morning' | 'afternoon' | 'night';
+
+export interface DoseLog {
+  id: string;
+  patient_id: string;
+  instruction_id: string;
+  medicine: string;
+  slot: DoseSlot;
+  /** YYYY-MM-DD (local day of the reminder) */
+  date: string;
+  status: 'taken' | 'missed' | 'unclear';
   transcript: string;
   created_at: string;
 }
@@ -102,6 +157,8 @@ export interface DbState {
   attempts: Attempt[];
   alerts: Alert[];
   questions: OutOfPlanQuestion[];
+  answers: ApprovedAnswer[];
+  doses: DoseLog[];
 }
 
 export interface RuleResult {

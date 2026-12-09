@@ -70,6 +70,14 @@ We found no published list of past Scaler winners, so this is the pattern across
 - Browser voice choice prefers Indian neural voices (Edge: Microsoft Swara / Madhur Online; Chrome: Google हिन्दी), at near-normal speed. The Twilio call uses `Google.hi-IN-Wavenet-A` (overridable via `TWILIO_VOICE_HI/KN/EN`).
 - **For the stage demo:** use Microsoft Edge (Swara is the most natural free Hindi voice), or set `SARVAM_API_KEY` (Bulbul v3, built for Indian languages). Test the exact laptop + speaker in a noisy room before 13 Dec.
 
+### 4.6 From a discharge check to a 30-day voice care line
+The pitch is now: *"A nurse who calls home every day for 30 days, in your language, on any phone."*
+- **Ask anything by voice** (`src/shared/careLine.ts`, `/line/:id`). Order of checks: a danger sign → 108 and an urgent alert; then an answer a clinician already approved; then a "when / how long" question about a plan medicine → the plan's own sentence; else the question goes to the nurse. The nurse answers once (typed or dictated), picks the match words, and can share it with every family. The line never writes medical content itself. The same logic answers questions during the bedside check and on the Twilio call.
+- **Dose-time reminder calls** (`src/shared/doses.ts`). The schedule is read from the plan's wording ("after lunch", "twice daily, morning and night"). Yes/no is understood in Hindi, Kannada and English, and any "no" wins, so a missed critical dose is never logged as given. A missed critical medicine → call-back at once; any medicine missed twice in a row → call-back. The patient chart shows a 7-day adherence grid.
+- **Escalation ladder** (`src/shared/escalation.ts`). Urgent: family (voice, 108) → ward dashboard → on-call doctor (SMS) → the patient's ASHA worker (SMS). If no nurse presses "I'm on it" within 10 minutes, the server auto-calls the on-call doctor. SMS and calls are marked "simulated" until a provider is configured. Callback alerts (not understood, missed dose, waiting question) go to the ward's call-back queue, urgent first.
+- **Demo path (60 s):** open `/line/ramesh` → tap "Kya papa chai pee sakte hain?" → "sent to nurse" → on the chart, the nurse answers it → ask "Papa ko chai de sakte hain?" → the line speaks the approved answer → "Ring now" on Clopidogrel → "Nahi, bhool gaye" → call-back appears → tap "Papa ki saans phool rahi hai" → 108, and the alert shows family → ward → doctor → ASHA.
+- Tests: `careFeatures.test.ts` (12) and three API tests covering the full loops.
+
 ## 5. Field validation protocol (do this before 13 Dec: it's the single biggest lever)
 
 Goal: one honest slide titled **"Tested with real families"**.
