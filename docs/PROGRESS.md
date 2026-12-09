@@ -72,6 +72,7 @@ Status against [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Last updated: 3
 - [x] `npm test` passes on a fresh clone
 - [x] Family voice line `/line/:id`: ask anything, answered only from approved content; nurse answers once and it is reused
 - [x] Dose-time voice reminders with yes/no in hi/kn/en, 7-day adherence grid, missed critical dose → call-back
+- [x] Live readmission risk (LACE + voice signals), risk-sorted worklist, 30-day care-journey timeline, `/outcomes` page, voice consent gate (DPDP Act 2023) enforced server-side; `docs/SYSTEM_DESIGN.md`
 - [x] Escalation ladder: family 108 → ward → on-call doctor → ASHA; auto-escalation if not acknowledged in 10 min; ward call-back queue
 
 ## Verification results
@@ -79,7 +80,7 @@ Status against [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Last updated: 3
 | Check | Result |
 |---|---|
 | `npm ci` + `npm run build` (`tsc --noEmit`, Vite, esbuild) | ✅ Clean pass (`dist/` 258.16 kB JS, `dist-server/index.mjs` 124.3 kb) |
-| `npm test` (Vitest) | ✅ 139 / 139 passing across 16 suites, with no prior build (adds `memory`, `dictation`, `hindiSpeech`, `careFeatures`) |
+| `npm test` (Vitest) | ✅ 147 / 147 passing across 17 suites, with no prior build (adds `memory`, `dictation`, `hindiSpeech`, `careFeatures`, `platform`) |
 | `npm run eval` (rule grader) | ✅ Tuning 341 cases 99.7% (κ 0.995), held-out 120 cases 87.5% (κ 0.805); 0 critical false passes on both |
 | Express SPA + zero-key API routes (`/`, `/nurse`, `/patient/ramesh`, `/session/ramesh`, `/call/ramesh`, `/api/health`) | ✅ All 200; `/api/health` returns `{ ok: true, aiGrader: "off", speechProvider: "webspeech", ivrEnabled: false }` |
 | Fresh clone (no `.env`) → `docker compose up --build -d` (Round 1 verification) | ✅ Container healthy on commit `9018010` (`docker` CLI not installed in current host environment) |

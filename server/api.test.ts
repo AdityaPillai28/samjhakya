@@ -253,6 +253,11 @@ describe('family voice line, dose reminders, escalation (API)', () => {
 
   it('dose reminder: "haan" is logged as taken; a missed critical dose goes to the call-back queue', async () => {
     const { app, store } = makeTestApp();
+    // no consent yet → no reminder calls
+    expect((await invokeApp(app, 'POST', '/api/doses', { patient_id: 'ramesh', instruction_id: 'ramesh-i2', slot: 'afternoon', transcript: 'haan' })).status).toBe(409);
+    expect((await invokeApp(app, 'POST', '/api/patients/ramesh/consent', { transcript: 'hmm' })).json().status).toBe('unclear');
+    expect((await invokeApp(app, 'POST', '/api/patients/ramesh/consent', { transcript: 'Haan, theek hai' })).json().status).toBe('granted');
+    expect(store.snapshot.patients.find((p) => p.id === 'ramesh')?.consent?.transcript).toBe('Haan, theek hai');
     const ok = (await invokeApp(app, 'POST', '/api/doses', { patient_id: 'ramesh', instruction_id: 'ramesh-i2', slot: 'afternoon', transcript: 'Haan de di' })).json();
     expect(ok.log.status).toBe('taken');
     expect(ok.alert).toBeNull();

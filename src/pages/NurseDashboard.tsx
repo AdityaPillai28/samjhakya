@@ -20,6 +20,8 @@ import { patientLangLabel } from '../shared/seed';
 import { computeValidationStats, exportValidationCsv } from '../shared/validation';
 import { ALERT_TITLE } from '../components/HomeCare';
 import { callbackQueue, levelFor } from '../shared/escalation';
+import { wardRisk, type RiskResult } from '../shared/risk';
+import { RiskPill } from '../components/CareJourney';
 import type { Alert, DbState, Patient, PatientStatus } from '../shared/types';
 
 interface Toast {
@@ -78,14 +80,21 @@ export default function NurseDashboard() {
     }
   }, [state]);
 
+  // Live readmission risk for everyone on the ward: within a status, the riskiest family is called first.
+  const risk = useMemo(() => (state ? wardRisk(state) : new Map<string, RiskResult>()), [state]);
+
   const sortedPatients = useMemo(() => {
     if (!state) return [];
     return [...state.patients].sort((a, b) => {
       if (a.id === pinnedAlert && a.status === 'alert') return -1;
       if (b.id === pinnedAlert && b.status === 'alert') return 1;
-      return STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.name.localeCompare(b.name);
+      return (
+        STATUS_ORDER[a.status] - STATUS_ORDER[b.status] ||
+        (risk.get(b.id)?.score ?? 0) - (risk.get(a.id)?.score ?? 0) ||
+        a.name.localeCompare(b.name)
+      );
     });
-  }, [state, pinnedAlert]);
+  }, [state, pinnedAlert, risk]);
 
   const patients = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -516,8 +525,9 @@ export default function NurseDashboard() {
                           />
                         </div>
                       </div>
-                      <span className="hidden md:block">
+                      <span className="hidden md:flex flex-col items-start gap-1">
                         <StatusPill status={p.status} />
+                        {risk.get(p.id) && <RiskPill risk={risk.get(p.id)!} />}
                       </span>
                       <span className="hidden md:grid place-items-center text-ink-300 group-hover:text-med-600 transition" aria-hidden>
                         <ChevronRightIcon width={16} height={16} />

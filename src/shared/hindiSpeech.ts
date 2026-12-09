@@ -107,6 +107,12 @@ export const HINDI_DEVANAGARI: Record<string, string> = {
   'Theek hai. Maine nurse ko bata diya hai, woh aapko call karengi.': 'ठीक है। मैंने नर्स को बता दिया है, वो आपको कॉल करेंगी।',
   'Samajh nahi aaya. Haan ya nahi boliye.': 'समझ नहीं आया। हाँ या नहीं बोलिए।',
 
+  // ---- voice consent (DPDP Act 2023) ----
+  'Agle tees din hospital aapko dawai aur tabiyat ke baare mein phone karega. Aapki baatein sirf ilaaj ke liye hospital ke paas rahengi. Kya aap raazi hain? Haan ya nahi boliye.':
+    'अगले तीस दिन हॉस्पिटल आपको दवाई और तबीयत के बारे में फ़ोन करेगा। आपकी बातें सिर्फ़ इलाज के लिए हॉस्पिटल के पास रहेंगी। क्या आप राज़ी हैं? हाँ या नहीं बोलिए।',
+  'Dhanyavaad. Aapki sahmati darj ho gayi hai.': 'धन्यवाद। आपकी सहमति दर्ज हो गई है।',
+  'Theek hai, hum aapko phone nahi karenge. Nurse aapse baat karengi.': 'ठीक है, हम आपको फ़ोन नहीं करेंगे। नर्स आपसे बात करेंगी।',
+
   // ---- medicine names (also fixes them inside nurse-written answers) ----
   Clopidogrel: 'क्लोपिडोग्रेल',
   Aspirin: 'एस्पिरिन',

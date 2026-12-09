@@ -7,6 +7,7 @@ import { MicButton } from '../components/MicButton';
 import { PhoneIcon } from '../components/Icons';
 import { Footer, Spinner, Wordmark } from '../components/common';
 import { LINE_PHRASES } from '../shared/careLine';
+import { CONSENT_PROMPT, CONSENT_REPLY } from '../shared/consent';
 import { DOSE_PHRASES, SLOT_LABEL, dosePrompt, doseSchedule, latestDose, localDay, type ScheduledDose } from '../shared/doses';
 import type { MicState } from '../shared/engine';
 import type { Lang } from '../shared/types';
@@ -27,6 +28,11 @@ const DEMO_QUESTIONS: Record<Lang, string[]> = {
   hi: ['Kya papa chai pee sakte hain?', 'Aspirin kab deni hai?', 'Papa ki saans phool rahi hai'],
   en: ['Can he drink tea?', 'When should the aspirin be given?', 'He is breathless'],
   kn: ['ಅಪ್ಪ ಟೀ ಕುಡಿಯಬಹುದಾ?', 'Aspirin ಯಾವಾಗ ಕೊಡಬೇಕು?', 'ಉಸಿರಾಟದ ತೊಂದರೆ ಆಗುತ್ತಿದೆ'],
+};
+const DEMO_CONSENT: Record<Lang, [string, string]> = {
+  hi: ['Haan, theek hai', 'Nahi'],
+  en: ['Yes, that is fine', 'No'],
+  kn: ['ಹೌದು, ಸರಿ', 'ಇಲ್ಲ'],
 };
 const DEMO_DOSE: Record<Lang, [string, string]> = {
   hi: ['Haan de di', 'Nahi, bhool gaye'],
@@ -123,6 +129,19 @@ export default function FamilyLinePage() {
       if (r.kind === 'red_flag') await say(r.reply);
     });
 
+  /** DPDP Act 2023: the family hears what will happen with their data and says yes or no, by voice. */
+  const consent = (simulated?: string) =>
+    run(async () => {
+      setAnswer(null);
+      await say(CONSENT_PROMPT[lang]);
+      let r = await api.consent(id, await hear(simulated));
+      if (r.status === 'unclear' && !simulated) {
+        await say(CONSENT_REPLY.unclear[lang]);
+        r = await api.consent(id, await hear());
+      }
+      await say(CONSENT_REPLY[r.status === 'granted' ? 'yes' : r.status === 'refused' ? 'no' : 'unclear'][lang]);
+    });
+
   const ring = (d: ScheduledDose, simulated?: string) =>
     run(async () => {
       setActiveDose(d);
@@ -160,6 +179,34 @@ export default function FamilyLinePage() {
           Nurse view
         </Link>
       </header>
+
+      {!patient.consent?.granted && (
+        <section className="w-full max-w-5xl mx-auto px-5 pt-6">
+          <div className="rounded-3xl border border-amber-300/30 bg-amber-400/10 p-5 flex flex-wrap items-center gap-4">
+            <div className="flex-1 min-w-[260px]">
+              <p className="eyebrow !text-amber-200/80">Step 1 · consent by voice · DPDP Act 2023</p>
+              <p className="text-paper mt-1">
+                {patient.consent
+                  ? 'The family said no. No automated calls will be made; the nurse will follow up in person.'
+                  : 'Before any home call, the family hears in their language what the hospital will do with their data, and says yes or no. The answer is kept word for word.'}
+              </p>
+              <p className="text-paper/50 text-sm mt-1 italic">“{CONSENT_PROMPT[lang]}”</p>
+            </div>
+            <div className="flex flex-col gap-2">
+              <button type="button" className="btn-primary" disabled={busy} onClick={() => void consent()}>
+                Ask for consent by voice
+              </button>
+              <div className="flex gap-3 justify-center">
+                {DEMO_CONSENT[lang].map((t) => (
+                  <button key={t} type="button" disabled={busy} onClick={() => void consent(t)} className="text-[11px] text-paper/60 hover:text-paper underline underline-offset-2">
+                    demo: “{t}”
+                  </button>
+                ))}
+              </div>
+            </div>
+          </div>
+        </section>
+      )}
 
       <main className="flex-1 w-full max-w-5xl mx-auto px-5 py-8 grid lg:grid-cols-[1.25fr_1fr] gap-8 items-start">
         {/* Ask anything */}
@@ -234,7 +281,7 @@ export default function FamilyLinePage() {
                         {log.status === 'taken' ? 'Given' : log.status === 'missed' ? 'Missed' : 'Unclear'}
                       </span>
                     ) : (
-                      <button type="button" disabled={busy} onClick={() => void ring(d)} className="night-chip hover:bg-white/10 hover:text-paper transition disabled:opacity-40">
+                      <button type="button" disabled={busy || !patient.consent?.granted} title={patient.consent?.granted ? undefined : 'Needs the family’s consent first'} onClick={() => void ring(d)} className="night-chip hover:bg-white/10 hover:text-paper transition disabled:opacity-40">
                         Ring now
                       </button>
                     )}
@@ -242,7 +289,7 @@ export default function FamilyLinePage() {
                   {!log && (
                     <div className="flex gap-2 mt-2 pl-15 sm:pl-[3.75rem]">
                       {DEMO_DOSE[lang].map((t) => (
-                        <button key={t} type="button" disabled={busy} onClick={() => void ring(d, t)} className="text-[11px] text-paper/50 hover:text-paper underline underline-offset-2 disabled:opacity-40">
+                        <button key={t} type="button" disabled={busy || !patient.consent?.granted} onClick={() => void ring(d, t)} className="text-[11px] text-paper/50 hover:text-paper underline underline-offset-2 disabled:opacity-40">
                           demo: “{t}”
                         </button>
                       ))}

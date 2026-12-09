@@ -34,6 +34,31 @@ export interface Patient {
   plan_source?: 'template' | 'nurse' | 'ehr';
   /** Community health worker (ASHA) for the patient's village/ward: alerted on a home emergency. */
   asha?: { name: string; phone: string; area: string };
+  /** Index admission, for the LACE readmission-risk baseline (from the EHR). */
+  admission?: AdmissionInfo;
+  /** Family's consent to calls and data use (DPDP Act 2023), captured by voice. */
+  consent?: ConsentRecord;
+}
+
+export interface AdmissionInfo {
+  /** length of stay in days */
+  los_days: number;
+  /** admitted through emergency */
+  emergent: boolean;
+  /** Charlson comorbidity index */
+  charlson: number;
+  /** emergency visits in the 6 months before admission */
+  ed_visits_6m: number;
+}
+
+export interface ConsentRecord {
+  granted: boolean;
+  at: string;
+  method: 'voice' | 'nurse';
+  /** what the family said (voice consent is kept verbatim as evidence) */
+  transcript: string;
+  /** consent text version the family heard */
+  version: string;
 }
 
 export interface Instruction {

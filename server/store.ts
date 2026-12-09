@@ -12,6 +12,7 @@ import { initialEscalations, levelFor, overdueEscalation } from '../src/shared/e
 import type {
   Alert,
   ApprovedAnswer,
+  ConsentRecord,
   DoseLog,
   DoseSlot,
   Lang,
@@ -299,6 +300,15 @@ export class Store {
       : null;
     if (!alert) this.changed();
     return { log, alert };
+  }
+
+  /** Record the family's spoken consent answer (DPDP Act 2023). */
+  setConsent(patientId: string, consent: ConsentRecord): Patient | null {
+    const p = this.state.patients.find((x) => x.id === patientId);
+    if (!p) return null;
+    p.consent = consent;
+    this.changed();
+    return p;
   }
 
   resolveAlert(id: string) {

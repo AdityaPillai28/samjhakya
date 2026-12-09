@@ -2,7 +2,8 @@
 // Ramesh Kumar's plan matches the submitted idea exactly; the other two
 // patients reuse the same post-MI template so the dashboard looks real.
 
-import type { Alert, Attempt, DbState, DoseLog, Instruction, Lang, Localized, OutOfPlanQuestion, Patient } from './types';
+import { CONSENT_VERSION } from './consent';
+import type { AdmissionInfo, ConsentRecord, Alert, Attempt, DbState, DoseLog, Instruction, Lang, Localized, OutOfPlanQuestion, Patient } from './types';
 import { buildInstructionFromDraft } from './planBuilder';
 
 type PlanTemplate = Omit<Instruction, 'id' | 'patient_id'> & { key: string };
@@ -534,6 +535,24 @@ const ASHA: Record<string, Patient['asha']> = {
   joseph: { name: 'Mary D’Costa', phone: '+91 90000 10008', area: 'Deshpande Nagar' },
 };
 
+/** Index admission for the LACE readmission baseline. Fictional sample data. */
+const ADMISSION: Record<string, AdmissionInfo> = {
+  ramesh: { los_days: 5, emergent: true, charlson: 2, ed_visits_6m: 1 },
+  manjunath: { los_days: 4, emergent: true, charlson: 1, ed_visits_6m: 0 },
+  joseph: { los_days: 3, emergent: false, charlson: 3, ed_visits_6m: 0 },
+  sunita: { los_days: 6, emergent: true, charlson: 2, ed_visits_6m: 2 },
+  lakshmi: { los_days: 8, emergent: true, charlson: 4, ed_visits_6m: 1 },
+  arvind: { los_days: 4, emergent: true, charlson: 1, ed_visits_6m: 0 },
+  fatima: { los_days: 3, emergent: true, charlson: 2, ed_visits_6m: 1 },
+  venkatesh: { los_days: 7, emergent: true, charlson: 3, ed_visits_6m: 2 },
+};
+
+/** Families who already gave voice consent (Ramesh's family has not: the demo captures it live). */
+const CONSENTED: Record<string, (now: Date) => ConsentRecord> = {
+  joseph: (now) => ({ granted: true, at: new Date(now.getTime() - 3 * 3_600_000).toISOString(), method: 'voice', transcript: 'Yes, that is fine', version: CONSENT_VERSION }),
+  arvind: (now) => ({ granted: true, at: new Date(now.getTime() - 3 * 86_400_000).toISOString(), method: 'voice', transcript: 'Haan, theek hai', version: CONSENT_VERSION }),
+};
+
 /** Arvind went home earlier: two days of dose-reminder answers (one missed night dose). */
 function seedDoses(now: Date): DoseLog[] {
   const out: DoseLog[] = [];
@@ -576,6 +595,8 @@ export function seedState(now = new Date()): DbState {
     status: 'not_started',
     active_session: null,
     asha: ASHA[patient.id],
+    admission: ADMISSION[patient.id],
+    consent: CONSENTED[patient.id]?.(now),
   }));
   const instructions = patients.flatMap((p) => {
     const base = buildInstructions(p.id);

@@ -57,6 +57,7 @@
 - Custom plans, EHR import (HL7 FHIR R4, JSON, CSV, text) and an optional real IVR call.
 - **A call-back queue with an escalation ladder:** a home emergency goes to the family (108), the ward, the on-call doctor and the patient's ASHA worker, and auto-calls the doctor if no nurse acknowledges it in 10 minutes. Missed critical medicines and unanswered questions become call-backs.
 - **Medicine adherence** per dose from the reminder calls, and a predicted-memory view that decides what each follow-up call re-checks.
+- **Live readmission risk** per family (LACE index + what the voice system hears), a **30-day care-journey timeline**, an **Outcomes** page for hospital leadership, and **voice consent** (DPDP Act 2023) before any automated call.
 
 </td>
 </tr>
@@ -317,6 +318,8 @@ src/components/    voice orb (three.js), nurse PIN menu, patient/plan/EHR modals
 ```
 
 ## 📚 Docs
+
+- **[System design](docs/SYSTEM_DESIGN.md):** the 30-day voice care loop, architecture (built vs target), safety invariants, risk model, scale and cost model, privacy, pilot design.
 
 | Document | What's inside |
 |---|---|

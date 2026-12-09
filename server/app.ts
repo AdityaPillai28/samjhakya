@@ -8,6 +8,7 @@ import { aiEnabled, gradeWithAi, suggestInstructionPlan } from './aiGrader';
 import { ivrEnabled, IvrManager, verifyTwilioSignature } from './ivr';
 import { activeSpeechProvider, synthesizeSpeech, transcribeSpeech } from './speechProxy';
 import { parseEhrPayload } from '../src/shared/ehrImport';
+import { consentFromAnswer, mayCall } from '../src/shared/consent';
 import { gradeRule } from '../src/shared/ruleGrader';
 import { combineGrades } from '../src/shared/grade';
 import type { Lang, SessionKind, Verdict } from '../src/shared/types';
@@ -136,6 +137,17 @@ export function createApp(store: Store, opts: { distDir?: string } = {}) {
     res.json({ ok: true });
   });
 
+  // ---------- voice consent (DPDP Act 2023) ----------
+  app.post('/api/patients/:id/consent', (req, res) => {
+    const transcript = str(req.body?.transcript, 400).trim();
+    const rec = consentFromAnswer(transcript, new Date().toISOString());
+    if (!rec) return res.json({ status: 'unclear' });
+    const p = store.setConsent(req.params.id, rec);
+    if (!p) return res.status(404).json({ error: 'unknown patient' });
+    console.log(`[consent] ${p.id}: ${rec.granted ? 'granted' : 'refused'}`);
+    res.json({ status: rec.granted ? 'granted' : 'refused', consent: rec });
+  });
+
   // ---------- family voice line: "ask anything" ----------
   app.post('/api/line/ask', (req, res) => {
     const b = req.body ?? {};
@@ -186,6 +198,9 @@ export function createApp(store: Store, opts: { distDir?: string } = {}) {
     const b = req.body ?? {};
     const slot = b.slot === 'morning' || b.slot === 'afternoon' || b.slot === 'night' ? b.slot : null;
     if (!slot) return res.status(400).json({ error: 'bad slot' });
+    // Reminder calls are outbound: only with the family's recorded consent.
+    const patient = store.snapshot.patients.find((p) => p.id === b.patient_id);
+    if (patient && !mayCall(patient.consent)) return res.status(409).json({ error: 'no consent to call this family' });
     const out = store.recordDose({
       patientId: str(b.patient_id, 100),
       instructionId: str(b.instruction_id, 200),
@@ -366,6 +381,10 @@ export function createApp(store: Store, opts: { distDir?: string } = {}) {
   app.post('/api/ivr/call', async (req, res) => {
     const patientId = str(req.body?.patientId, 100);
     if (!patientId) return res.status(400).json({ error: 'patientId is required' });
+    // A real outbound call needs the family's recorded consent (DPDP Act 2023). Simulated calls are allowed for demos.
+    const patient = store.snapshot.patients.find((p) => p.id === patientId);
+    if (ivrEnabled && patient && !mayCall(patient.consent))
+      return res.status(409).json({ error: 'The family has not given consent to calls yet. Capture it on the family line first.' });
     try {
       res.json(await ivr.placeOutboundCall(patientId, reqBaseUrl(req)));
     } catch (e) {

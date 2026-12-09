@@ -4,6 +4,7 @@ import NurseDashboard from './pages/NurseDashboard';
 import PatientPage from './pages/PatientPage';
 import SessionPage from './pages/SessionPage';
 import FamilyLinePage from './pages/FamilyLinePage';
+import OutcomesPage from './pages/OutcomesPage';
 import CallPage from './pages/CallPage';
 import { MicDeniedPage, NotFoundPage, UnsupportedPage } from './pages/InfoPages';
 
@@ -23,6 +24,7 @@ export default function App() {
         <Route path="/session/:id" element={<SessionPage />} />
         <Route path="/call/:id" element={<CallPage />} />
         <Route path="/line/:id" element={<FamilyLinePage />} />
+        <Route path="/outcomes" element={<OutcomesPage />} />
         <Route path="/mic-denied" element={<MicDeniedPage />} />
         <Route path="/unsupported" element={<UnsupportedPage />} />
         <Route path="*" element={<NotFoundPage />} />

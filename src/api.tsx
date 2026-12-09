@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Alert, ApprovedAnswer, Attempt, DoseLog, DoseSlot, DbState, GradeResult, Instruction, KeyElement, Lang, OutOfPlanQuestion, Patient, SessionKind, Verdict } from './shared/types';
+import type { Alert, ApprovedAnswer, ConsentRecord, Attempt, DoseLog, DoseSlot, DbState, GradeResult, Instruction, KeyElement, Lang, OutOfPlanQuestion, Patient, SessionKind, Verdict } from './shared/types';
 import type { ImportedEhrRecord } from './shared/ehrImport';
 import { gradeLocally } from './shared/grade';
 
@@ -38,6 +38,8 @@ export const api = {
   attempt: (a: Omit<Attempt, 'id' | 'created_at'>) => post<Attempt>('/api/attempts', a),
   alert: (a: Omit<Alert, 'id' | 'created_at' | 'resolved'>) => post<Alert>('/api/alerts', a),
   resolveAlert: (id: string) => post(`/api/alerts/${id}/resolve`),
+  consent: (patientId: string, transcript: string) =>
+    post<{ status: 'granted' | 'refused' | 'unclear'; consent?: ConsentRecord }>(`/api/patients/${patientId}/consent`, { transcript }),
   ackAlert: (id: string) => post(`/api/alerts/${id}/ack`),
   ask: (b: { patient_id: string; transcript: string; lang?: Lang; session_kind?: SessionKind; instruction_id?: string }) =>
     post<{ kind: 'red_flag' | 'approved' | 'plan' | 'nurse'; reply: string; questionId: string; answerId?: string; instructionId?: string }>(
