@@ -1,0 +1,106 @@
+// Natural-sounding Hindi speech.
+//
+// The approved Hindi content is stored in Roman script (readable on screen by nurses, judges and
+// code-mixed families). But a Hindi TTS voice reads Roman letters with English phonetics, which
+// sounds robotic and foreign. So before speaking, every approved Roman sentence is swapped for its
+// Devanagari twin (same words, same meaning, reviewed by hand). Text we have no twin for (e.g. a
+// nurse-written instruction) is spoken unchanged.
+
+export const HINDI_DEVANAGARI: Record<string, string> = {
+  // ---- engine phrases ----
+  'Namaste. Main aapse ghar ki dawaiyon ke baare mein kuch sawaal poochhunga. Apne shabdon mein jawab dijiye.':
+    'नमस्ते। मैं आपसे घर की दवाइयों के बारे में कुछ सवाल पूछूँगा। अपने शब्दों में जवाब दीजिए।',
+  'Namaste, main hospital se bol raha hoon. Ghar par papa kaise hain, yeh jaanne ke liye kuch sawaal.':
+    'नमस्ते, मैं हॉस्पिटल से बोल रहा हूँ। घर पर पापा कैसे हैं, यह जानने के लिए कुछ सवाल।',
+  'Bilkul sahi.': 'बिल्कुल सही।',
+  'Koi baat nahi, main phir se samjhata hoon.': 'कोई बात नहीं, मैं फिर से समझाता हूँ।',
+  'Is baare mein nurse aapse khud baat karengi.': 'इस बारे में नर्स आपसे ख़ुद बात करेंगी।',
+  'Yeh main nurse ko bata deta hoon.': 'यह मैं नर्स को बता देता हूँ।',
+  'Maaf kijiye, theek se sunai nahi diya. Phir se boliye.': 'माफ़ कीजिए, ठीक से सुनाई नहीं दिया। फिर से बोलिए।',
+  'Phir se boliye.': 'फिर से बोलिए।',
+  'Abhi 108 par call kijiye.': 'अभी एक सौ आठ पर कॉल कीजिए।',
+  'Ek baar poora plan sun lijiye.': 'एक बार पूरा प्लान सुन लीजिए।',
+  'Dhanyavaad. Apna aur papa ka khayal rakhiye.': 'धन्यवाद। अपना और पापा का ख़याल रखिए।',
+
+  // ---- 1. Clopidogrel ----
+  'Yeh khoon patla karne wali goli roz nashte ke baad leni hai, poore 12 mahine. Yeh goli roz leni hai, dard na ho tab bhi. Doctor bolein tabhi band karna.':
+    'यह ख़ून पतला करने वाली गोली रोज़ नाश्ते के बाद लेनी है, पूरे बारह महीने। यह गोली रोज़ लेनी है, दर्द न हो तब भी। डॉक्टर बोलें तभी बंद करना।',
+  'Ghar jaake yeh khoon patla karne wali goli kab tak loge?': 'घर जाकर यह ख़ून पतला करने वाली गोली कब तक लोगे?',
+  'Yeh khoon patla karne wali goli din mein kab deni hai, aur kitne mahine tak?':
+    'यह ख़ून पतला करने वाली गोली दिन में कब देनी है, और कितने महीने तक?',
+  'Agar papa ko bilkul dard na ho, toh is goli ka kya karoge? Ise kab aur kaun band karwa sakta hai?':
+    'अगर पापा को बिल्कुल दर्द न हो, तो इस गोली का क्या करोगे? इसे कब और कौन बंद करवा सकता है?',
+  'Yeh goli din mein kis waqt deni hai?': 'यह गोली दिन में किस वक़्त देनी है?',
+  'Yeh goli kitne mahine tak deni hai?': 'यह गोली कितने महीने तक देनी है?',
+  'Yeh goli kab, aur kiske kehne par band ho sakti hai?': 'यह गोली कब, और किसके कहने पर बंद हो सकती है?',
+
+  // ---- 2. Aspirin ----
+  'Aspirin ki goli roz dopahar ke khane ke baad deni hai. Ek bhi din chhodna nahi.':
+    'एस्पिरिन की गोली रोज़ दोपहर के खाने के बाद देनी है। एक भी दिन छोड़ना नहीं।',
+  'Aspirin ki goli din mein kab doge?': 'एस्पिरिन की गोली दिन में कब दोगे?',
+  'Aspirin wali goli kitne din aur khane ke kaun se time ke baad deni hai?':
+    'एस्पिरिन वाली गोली कितने दिन और खाने के कौन से टाइम के बाद देनी है?',
+  'Aspirin ki goli ke baare mein mujhe apne shabdon mein samjhaiye.': 'एस्पिरिन की गोली के बारे में मुझे अपने शब्दों में समझाइए।',
+  'Aspirin kis kis din deni hai?': 'एस्पिरिन किस किस दिन देनी है?',
+  'Aspirin din mein kis khane ke baad deni hai?': 'एस्पिरिन दिन में किस खाने के बाद देनी है?',
+
+  // ---- 3. Atorvastatin ----
+  'Atorvastatin, cholesterol wali goli, roz raat ko deni hai.': 'एटोरवास्टैटिन, कोलेस्ट्रॉल वाली गोली, रोज़ रात को देनी है।',
+  'Cholesterol wali goli, Atorvastatin, kab deni hai?': 'कोलेस्ट्रॉल वाली गोली, एटोरवास्टैटिन, कब देनी है?',
+  'Atorvastatin ki goli din ke kis samay deni hai?': 'एटोरवास्टैटिन की गोली दिन के किस समय देनी है?',
+  'Atorvastatin ka samay apne shabdon mein bataiye.': 'एटोरवास्टैटिन का समय अपने शब्दों में बताइए।',
+
+  // ---- 4. Metoprolol ----
+  'Metoprolol ki goli din mein do baar deni hai, ek subah aur ek raat ko.': 'मेटोप्रोलोल की गोली दिन में दो बार देनी है, एक सुबह और एक रात को।',
+  'Metoprolol ki goli kab kab deni hai?': 'मेटोप्रोलोल की गोली कब कब देनी है?',
+  'Dhadkan wali goli, Metoprolol, din mein kitni baar aur kis samay deni hai?':
+    'धड़कन वाली गोली, मेटोप्रोलोल, दिन में कितनी बार और किस समय देनी है?',
+  'Metoprolol ka poora schedule apne shabdon mein bataiye.': 'मेटोप्रोलोल का पूरा शेड्यूल अपने शब्दों में बताइए।',
+  'Raat ke alawa, Metoprolol aur kab deni hai?': 'रात के अलावा, मेटोप्रोलोल और कब देनी है?',
+  'Subah ke alawa, Metoprolol aur kab deni hai?': 'सुबह के अलावा, मेटोप्रोलोल और कब देनी है?',
+
+  // ---- 5. Emergency ----
+  'Agar seene mein 15 minute se zyada dard ho, saans phoole, pasina aaye ya behoshi ho, toh turant 108 par call karke emergency aaiye. Ghar par mat rukiye.':
+    'अगर सीने में पंद्रह मिनट से ज़्यादा दर्द हो, साँस फूले, पसीना आए या बेहोशी हो, तो तुरंत एक सौ आठ पर कॉल करके इमरजेंसी आइए। घर पर मत रुकिए।',
+  'Ghar par agar papa ko seene mein dard ho ya saans phoole, toh aap kya karoge?':
+    'घर पर अगर पापा को सीने में दर्द हो या साँस फूले, तो आप क्या करोगे?',
+  'Kaun se lakshan dikhein toh turant madad leni hai, aur kahan call karoge?':
+    'कौन से लक्षण दिखें तो तुरंत मदद लेनी है, और कहाँ कॉल करोगे?',
+  'Emergency mein aapka plan kya hoga? Apne shabdon mein bataiye.': 'इमरजेंसी में आपका प्लान क्या होगा? अपने शब्दों में बताइए।',
+  'Kaun si takleef ho toh turant 108 bulana hai?': 'कौन सी तकलीफ़ हो तो तुरंत एक सौ आठ बुलाना है?',
+  'Aisa ho toh aap turant kya karoge, kise phone karoge?': 'ऐसा हो तो आप तुरंत क्या करोगे, किसे फ़ोन करोगे?',
+
+  // ---- 6. Follow-up OPD ----
+  'Saat din baad hospital ki cardiology OPD mein dikhane aana hai.': 'सात दिन बाद हॉस्पिटल की कार्डियोलॉजी ओपीडी में दिखाने आना है।',
+  'Hospital dobara kab dikhane aana hai, aur kahan?': 'हॉस्पिटल दोबारा कब दिखाने आना है, और कहाँ?',
+  'Agli checkup kitne din baad hai, aur kis vibhag mein?': 'अगली चेकअप कितने दिन बाद है, और किस विभाग में?',
+  'Follow-up visit ke baare mein apne shabdon mein bataiye.': 'फ़ॉलो-अप विज़िट के बारे में अपने शब्दों में बताइए।',
+  'Kitne din baad dikhane aana hai?': 'कितने दिन बाद दिखाने आना है?',
+  'Hospital mein kahan, kis vibhag mein dikhana hai?': 'हॉस्पिटल में कहाँ, किस विभाग में दिखाना है?',
+
+  // ---- Day-3 home call ----
+  'Roz chaar goliyan: Clopidogrel nashte ke baad, Aspirin dopahar ke khane ke baad, Metoprolol subah aur raat, aur Atorvastatin raat ko.':
+    'रोज़ चार गोलियाँ: क्लोपिडोग्रेल नाश्ते के बाद, एस्पिरिन दोपहर के खाने के बाद, मेटोप्रोलोल सुबह और रात, और एटोरवास्टैटिन रात को।',
+  'Aaj kaunsi goliyan di?': 'आज कौन सी गोलियाँ दीं?',
+  'Aaj subah se ab tak papa ko kaun kaun si dawai di hai?': 'आज सुबह से अब तक पापा को कौन कौन सी दवाई दी है?',
+  'Aaj ki goliyon ke naam bataiye.': 'आज की गोलियों के नाम बताइए।',
+  'Aspirin ke alawa aaj aur kaunsi goli di?': 'एस्पिरिन के अलावा आज और कौन सी गोली दी?',
+  'Khoon patla karne wali goli ke alawa aaj aur kaunsi goli di?': 'ख़ून पतला करने वाली गोली के अलावा आज और कौन सी गोली दी?',
+  'Saans phoole ya pairon mein soojan ho toh turant 108 par call kijiye.': 'साँस फूले या पैरों में सूजन हो तो तुरंत एक सौ आठ पर कॉल कीजिए।',
+  'Saans phoolna ya pairon mein soojan?': 'साँस फूलना या पैरों में सूजन?',
+  'Aaj papa ki tabiyat kaisi hai? Koi takleef?': 'आज पापा की तबीयत कैसी है? कोई तकलीफ़?',
+  'Pichhle do din mein koi nayi pareshani hui?': 'पिछले दो दिन में कोई नई परेशानी हुई?',
+};
+
+/** Roman keys, longest first, so a sentence is never half-replaced by a shorter key inside it. */
+const KEYS = Object.keys(HINDI_DEVANAGARI).sort((a, b) => b.length - a.length);
+
+/**
+ * Text to send to a Hindi voice. Every approved Roman sentence inside `text` (re-explanations and
+ * summaries join several) is replaced by its Devanagari twin; anything else is left as written.
+ */
+export function toSpokenHindi(text: string): string {
+  let out = text;
+  for (const k of KEYS) if (out.includes(k)) out = out.split(k).join(HINDI_DEVANAGARI[k]);
+  return out;
+}

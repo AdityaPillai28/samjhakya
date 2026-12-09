@@ -8,6 +8,8 @@ export type ActiveSpeechProvider = ServerSpeechProvider | 'webspeech';
 
 const MODE = (process.env.SPEECH_PROVIDER || 'auto').trim().toLowerCase();
 
+import { toSpokenHindi } from '../src/shared/hindiSpeech';
+
 const SARVAM_KEY = (process.env.SARVAM_API_KEY || '').trim();
 const SARVAM_BASE = (process.env.SARVAM_BASE_URL || 'https://api.sarvam.ai').replace(/\/+$/, '');
 const SARVAM_STT_MODEL = process.env.SARVAM_STT_MODEL || 'saaras:v3';
@@ -208,7 +210,7 @@ export async function synthesizeSpeech(
           'api-subscription-key': SARVAM_KEY,
         },
         body: JSON.stringify({
-          text: text.slice(0, 2400),
+          text: (lang === 'hi' ? toSpokenHindi(text) : text).slice(0, 2400),
           language_code: BCP47[lang],
           model: SARVAM_TTS_MODEL,
           speaker: SARVAM_TTS_SPEAKER,

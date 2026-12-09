@@ -14,7 +14,11 @@ const cleanups: (() => void)[] = [];
 function makeTestApp() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'samjhakya-api-'));
   const store = new Store(dir);
-  const { app, ivr } = createApp(store);
+  // A stand-in built frontend, so SPA routes are testable on a fresh clone (no `npm run build` needed).
+  const dist = path.join(dir, 'dist');
+  fs.mkdirSync(dist);
+  fs.writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>SamjhaKya</title><div id="root"></div>');
+  const { app, ivr } = createApp(store, { distDir: dist });
   cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
   return { app, store, ivr };
 }

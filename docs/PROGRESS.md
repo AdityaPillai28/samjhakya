@@ -63,12 +63,20 @@ Status against [IMPLEMENTATION_PLAN.md](IMPLEMENTATION_PLAN.md). Last updated: 3
 - [x] B — Escalation
 - [x] C — Day-3 red flag
 
+## Finale additions (Dec 2026, see `docs/FINALE_PLAYBOOK.md`)
+
+- [x] Memory model (half-life regression) drives which instructions each follow-up call re-checks (`src/shared/memory.ts`), wired into the browser call and Twilio IVR
+- [x] Patient chart: discharge readiness verdict + predicted recall day 1/3/7/21 + follow-up schedule (`ComprehensionCard`)
+- [x] Nurse voice dictation in Import EHR (`DictateButton`, `src/shared/dictation.ts`)
+- [x] Natural Indian voice: Devanagari twins for all spoken Hindi, Indian neural voice preference, Twilio Wavenet voices
+- [x] `npm test` passes on a fresh clone
+
 ## Verification results
 
 | Check | Result |
 |---|---|
 | `npm ci` + `npm run build` (`tsc --noEmit`, Vite, esbuild) | ✅ Clean pass (`dist/` 258.16 kB JS, `dist-server/index.mjs` 124.3 kb) |
-| `npm test` (Vitest) | ✅ 108 / 108 passing across 12 suites (`ruleGrader`, `phase1Grader`, `aiElements`, `phase2Review`, `phase3Engine`, `eval/gate`, `engine`, `ehrImport`, `validation`, `wav`, `ivr`, `api`) |
+| `npm test` (Vitest) | ✅ 123 / 123 passing across 15 suites, with no prior build (adds `memory`, `dictation`, `hindiSpeech`) |
 | `npm run eval` (rule grader) | ✅ Tuning 341 cases 99.7% (κ 0.995), held-out 120 cases 87.5% (κ 0.805); 0 critical false passes on both |
 | Express SPA + zero-key API routes (`/`, `/nurse`, `/patient/ramesh`, `/session/ramesh`, `/call/ramesh`, `/api/health`) | ✅ All 200; `/api/health` returns `{ ok: true, aiGrader: "off", speechProvider: "webspeech", ivrEnabled: false }` |
 | Fresh clone (no `.env`) → `docker compose up --build -d` (Round 1 verification) | ✅ Container healthy on commit `9018010` (`docker` CLI not installed in current host environment) |

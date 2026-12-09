@@ -21,6 +21,7 @@ import {
 } from '../components/Icons';
 import { NurseShell, Spinner, StatusPill, VerdictPill } from '../components/common';
 import { Donut, SegmentBar } from '../components/Charts';
+import { ComprehensionCard } from '../components/ComprehensionCard';
 import { patientLangLabel } from '../shared/seed';
 import { MAX_RETRIES, orderItems } from '../shared/engine';
 import { computeValidationStats, exportValidationCsv } from '../shared/validation';
@@ -222,6 +223,13 @@ export default function PatientPage() {
       )}
 
       <PatientSummary state={state} patient={p} items={items} openAlerts={openAlerts.length} />
+
+      <ComprehensionCard
+        patient={p}
+        items={items}
+        attempts={state.attempts.filter((a) => a.patient_id === p.id)}
+        alerts={state.alerts.filter((a) => a.patient_id === p.id)}
+      />
 
       {/* Tabs */}
       <div className="mt-6 border-b border-paper-300 flex gap-6" role="tablist">

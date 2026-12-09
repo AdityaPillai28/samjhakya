@@ -25,21 +25,34 @@ describe('Twilio IVR Day-3 call state machine', () => {
 
   it('completes a full day-3 IVR call including silent retry, out-of-plan question, and negated symptom', async () => {
     const store = makeStore();
+    // Bedside check first: blood thinner needed one re-explanation, everything else right first time.
+    // The memory model should then re-check only the blood thinner on the home call.
+    const bedside = (key: string, attempt_no: number, verdict: 'understood' | 'wrong') =>
+      store.addAttempt({
+        patient_id: 'ramesh', instruction_id: `ramesh-${key}`, session_kind: 'discharge', attempt_no,
+        transcript: '', verdict, missing: [], grader_detail: 'test', demo: false,
+      });
+    bedside('i1', 1, 'wrong');
+    bedside('i1', 2, 'understood');
+    for (const k of ['i2', 'i5', 'i3', 'i4', 'i6']) bedside(k, 1, 'understood');
     const ivr = new IvrManager(store);
     const session = ivr.createSession('ramesh');
+    expect(session.items.map((i) => i.id)).toEqual(['ramesh-i1', 'ramesh-d1', 'ramesh-d2']);
 
     const startXml = await ivr.handleStart(session.id, 'https://example.test');
     expect(startXml).toContain('<Gather');
     expect(startXml).toContain('language="hi-IN"');
+    expect(startXml).toContain('voice="Google.hi-IN-Wavenet-A"'); // Indian neural voice, not Twilio's default
+    expect(startXml).toContain('नमस्ते'); // Hindi spoken from Devanagari, not English-phonetic Roman
     expect(store.snapshot.patients.find((p) => p.id === 'ramesh')?.active_session).toBe('day3');
 
     // Silent caller -> 1 free re-listen without consuming attempt 1
     const silentXml = await ivr.handleGather(session.id, '', 'https://example.test');
-    expect(silentXml).toContain('Phir se boliye.');
+    expect(silentXml).toContain('फिर से बोलिए।');
 
     // Out-of-plan question -> logged and re-asked
     const oopXml = await ivr.handleGather(session.id, 'Kya papa chai pee sakte hain?', 'https://example.test');
-    expect(oopXml).toContain('Yeh main nurse ko bata deta hoon.');
+    expect(oopXml).toContain('यह मैं नर्स को बता देता हूँ।');
     expect(store.snapshot.questions.filter((q) => q.patient_id === 'ramesh')).toHaveLength(1);
 
     // Item 1 (clopidogrel) understood
@@ -48,11 +61,11 @@ describe('Twilio IVR Day-3 call state machine', () => {
       'Roz nashte ke baad, ek saal, doctor bole tabhi band',
       'https://example.test',
     );
-    expect(q2Xml).toContain('Bilkul sahi.');
+    expect(q2Xml).toContain('बिल्कुल सही।');
 
     // Item 2 (today's tablets) understood
     const q3Xml = await ivr.handleGather(session.id, 'Aaj clopidogrel aur aspirin dono di hai', 'https://example.test');
-    expect(q3Xml).toContain('Bilkul sahi.');
+    expect(q3Xml).toContain('बिल्कुल सही।');
 
     // Item 3 (negated symptoms) -> NOT a false 108, completes call cleanly
     const endXml = await ivr.handleGather(
@@ -60,7 +73,7 @@ describe('Twilio IVR Day-3 call state machine', () => {
       'Nahi, saans bilkul theek hai, koi soojan nahi hai',
       'https://example.test',
     );
-    expect(endXml).toContain('Bilkul sahi.');
+    expect(endXml).toContain('बिल्कुल सही।');
     expect(endXml).toContain('<Hangup/>');
     expect(ivr.getCall(session.id)?.status).toBe('completed');
     expect(store.snapshot.alerts.filter((a) => a.patient_id === 'ramesh')).toHaveLength(0);
@@ -76,7 +89,7 @@ describe('Twilio IVR Day-3 call state machine', () => {
     await ivr.handleGather(session.id, 'Roz nashte ke baad, ek saal, doctor bole tabhi band', 'https://example.test');
     const rfXml = await ivr.handleGather(session.id, 'Papa ki saans phool rahi hai', 'https://example.test');
 
-    expect(rfXml).toContain('Abhi 108 par call kijiye.');
+    expect(rfXml).toContain('अभी एक सौ आठ पर कॉल कीजिए।');
     expect(rfXml).toContain('<Hangup/>');
     expect(ivr.getCall(session.id)?.status).toBe('red_flag');
     const rameshAlerts = store.snapshot.alerts.filter((a) => a.patient_id === 'ramesh');

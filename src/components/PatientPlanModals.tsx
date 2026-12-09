@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api } from '../api';
+import { DictateButton } from './DictateButton';
 import { SAMPLE_DISCHARGE_TEXT, SAMPLE_FHIR_BUNDLE, type ImportedEhrRecord } from '../shared/ehrImport';
 import type { Instruction, KeyElement, Lang, Patient, SessionKind } from '../shared/types';
 
@@ -278,10 +279,23 @@ export function EhrImportModal({ onClose, onImported }: { onClose: () => void; o
           </label>
         </div>
 
+        <div className="flex flex-wrap items-start gap-3 rounded-xl border border-brand-200 bg-brand-50/60 px-3 py-2.5">
+          <DictateButton
+            onText={(line) => {
+              setPreview(null);
+              setPayload((prev) => (prev.trim() ? `${prev.trimEnd()}\n${line}` : line));
+            }}
+          />
+          <p className="text-xs text-ink-500 flex-1 min-w-[200px]">
+            <b className="text-ink-700">Voice for nurses too.</b> Say “patient Ramesh Kumar 62”, then one order per sentence, e.g. “critical clopidogrel
+            75 milligrams once daily after breakfast for 12 months, never stop unless the doctor says”. Pause between orders, then press Preview.
+          </p>
+        </div>
+
         <textarea
           rows={7}
           className="w-full glass-input p-3 font-mono text-xs"
-          placeholder="Paste FHIR R4 Bundle JSON, CSV, or discharge summary lines…"
+          placeholder="Dictate, or paste FHIR R4 Bundle JSON, CSV, or discharge summary lines…"
           value={payload}
           onChange={(e) => {
             setPayload(e.target.value);

@@ -293,6 +293,7 @@ Every integration is configured in `.env.example` and falls back cleanly when un
   - Opening the app on a phone via a LAN IP over plain http (e.g. `http://192.168.1.5:3000`) blocks the mic.
   - For phone testing, use HTTPS (e.g. a tunnel) or Chrome's "insecure origins treated as secure" flag.
 - **Internet is required:** Chrome's `hi-IN` / `kn-IN` recognition runs on Google's servers.
+- **The most natural free Hindi voice is in Microsoft Edge** (Swara / Madhur Online). The app picks an Indian neural voice automatically and speaks Hindi from hand-checked Devanagari (`src/shared/hindiSpeech.ts`), not English-phonetic Roman text. With `SARVAM_API_KEY` set, Sarvam Bulbul v3 is used instead.
 
 ## ⚠️ Limitations
 

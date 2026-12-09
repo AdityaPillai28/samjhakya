@@ -21,7 +21,8 @@ const isVerdict = (v: unknown): v is Verdict => v === 'understood' || v === 'par
 const isLang = (l: unknown): l is Lang => l === 'hi' || l === 'kn' || l === 'en';
 const str = (v: unknown, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : '');
 
-export function createApp(store: Store) {
+export function createApp(store: Store, opts: { distDir?: string } = {}) {
+  const dist = opts.distDir ?? DIST;
   const ivr = new IvrManager(store);
   const app = express();
   app.disable('x-powered-by');
@@ -355,9 +356,9 @@ export function createApp(store: Store) {
   app.get('/favicon.ico', (_req, res) => res.status(204).end());
 
   // ---------- static app + SPA fallback ----------
-  if (DIST) {
-    app.use(express.static(DIST, { index: false, maxAge: '1h' }));
-    app.get('*', (_req, res) => res.sendFile(path.join(DIST, 'index.html')));
+  if (dist) {
+    app.use(express.static(dist, { index: false, maxAge: '1h' }));
+    app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
   } else {
     app.get('*', (_req, res) =>
       res.status(503).send('<h1>SamjhaKya</h1><p>Frontend not built. Run <code>npm run build</code> (or use <code>npm run dev</code>).</p>'),

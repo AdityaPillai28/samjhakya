@@ -8,6 +8,14 @@ import { aiEnabled, gradeWithAi } from './aiGrader';
 import { activeSpeechProvider, synthesizeSpeech } from './speechProxy';
 import type { Store } from './store';
 import { decide, itemsForSession, MAX_RETRIES, PHRASES, pickQuestion } from '../src/shared/engine';
+import { followUpCallMs } from '../src/shared/memory';
+import { toSpokenHindi } from '../src/shared/hindiSpeech';
+
+const TWILIO_VOICE: Record<Lang, string> = {
+  hi: process.env.TWILIO_VOICE_HI ?? 'Google.hi-IN-Wavenet-A',
+  kn: process.env.TWILIO_VOICE_KN ?? 'Google.kn-IN-Wavenet-A',
+  en: process.env.TWILIO_VOICE_EN ?? 'Google.en-IN-Wavenet-A',
+};
 import { combineGrades } from '../src/shared/grade';
 import { detectRedFlag, gradeRule, isOutOfPlanQuestion } from '../src/shared/ruleGrader';
 import type { Instruction, Lang } from '../src/shared/types';
@@ -89,10 +97,11 @@ export class IvrManager {
     const snap = this.store.snapshot;
     const patient = snap.patients.find((p) => p.id === patientId);
     if (!patient) throw new Error('unknown patient');
-    const items = itemsForSession(
-      snap.instructions.filter((i) => i.patient_id === patientId),
-      'day3',
-    );
+    const attempts = snap.attempts.filter((a) => a.patient_id === patientId);
+    const items = itemsForSession(snap.instructions.filter((i) => i.patient_id === patientId), 'day3', {
+      attempts,
+      atMs: followUpCallMs(attempts, patient.discharge_date),
+    });
     if (items.length === 0) throw new Error('patient has no instructions for day-3 call');
 
     const session: IvrCallSession = {
@@ -168,7 +177,10 @@ export class IvrManager {
         return `<Play>${escapeXml(`${baseUrl}/api/ivr/audio/${token}.wav`)}</Play>`;
       }
     }
-    return `<Say language="${BCP47[lang]}">${escapeXml(text)}</Say>`;
+    // Indian neural voices on Twilio (override with TWILIO_VOICE_HI / _KN / _EN). Hindi is spoken from Devanagari.
+    const voice = TWILIO_VOICE[lang];
+    const spoken = lang === 'hi' ? toSpokenHindi(text) : text;
+    return `<Say language="${BCP47[lang]}"${voice ? ` voice="${escapeXml(voice)}"` : ''}>${escapeXml(spoken)}</Say>`;
   }
 
   private async askXml(session: IvrCallSession, prefixLines: string[], baseUrl: string): Promise<string> {
