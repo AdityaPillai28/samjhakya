@@ -50,6 +50,39 @@ export interface Instruction {
   key_elements: KeyElement[];
   danger_phrases: string[];
   source?: 'template' | 'nurse' | 'ehr';
+  /** Plan-template key (i1, i2 …): pools results for the same instruction across patients. */
+  template_key?: string;
+  /** Set for medicine instructions: enables the "show me the pill" strip check. */
+  medication?: Medication;
+}
+
+export interface Medication {
+  /** Generic name, as printed on Indian strips (e.g. clopidogrel). */
+  generic: string;
+  /** Common brand names printed on strips (e.g. Clopilet, Deplatt). */
+  brand_aliases: string[];
+  /** e.g. "75 mg" */
+  strength?: string;
+  /** How the family refers to it, spoken in the prompt ("the blood-thinner strip"). */
+  label: Localized;
+}
+
+export type PillStatus = 'match' | 'mismatch' | 'combination' | 'unreadable';
+
+export interface PillCheck {
+  status: PillStatus;
+  /** Text read off the strip (vision model or on-device OCR). */
+  read_text: string;
+  /** Name on the strip that matched the expected medicine. */
+  matched?: string;
+  /** For a mismatch / combination: the other medicine the strip appears to be. */
+  other_drug?: string;
+  /** Strength printed on the strip differs from the plan (needs a nurse look). */
+  strength_mismatch?: boolean;
+  /** Stored, cropped strip photo (served to signed-in nurses only). */
+  image_ref?: string;
+  source: 'vision' | 'ocr';
+  note?: string;
 }
 
 export interface ClinicianReview {
@@ -74,6 +107,31 @@ export interface Attempt {
   /** Rule and AI graders disagreed on whether this was understood: a nurse should look at it. */
   needs_review?: boolean;
   clinician_review?: ClinicianReview;
+  /** Present when this attempt was a "show me the pill" strip check rather than a spoken answer. */
+  pill_check?: PillCheck;
+  /** Which explanation wording the family heard ('base' = the plan's own simple_text). */
+  variant_id?: string;
+  /** Filled by the server: pools results across patients for the Insights view. */
+  instruction_key?: string;
+  lang?: Lang;
+}
+
+/** An alternative plain-language explanation of one template instruction, in one language. */
+export interface ExplanationVariant {
+  id: string;
+  instruction_key: string;
+  lang: Lang;
+  simple_text: string;
+  /** candidate: being A/B tested · live: promoted and now the plan's wording · retired: dropped or replaced */
+  status: 'candidate' | 'live' | 'retired';
+  origin: 'ai' | 'nurse';
+  /** The wording this one was written to replace. */
+  replaces_text: string;
+  /** Why it was drafted: the most-missed elements at the time. */
+  rationale: string;
+  created_at: string;
+  promoted_at?: string;
+  retired_at?: string;
 }
 
 export interface Alert {
@@ -102,6 +160,10 @@ export interface DbState {
   attempts: Attempt[];
   alerts: Alert[];
   questions: OutOfPlanQuestion[];
+  /** Explanation wordings under test / promoted (see Insights). */
+  variants: ExplanationVariant[];
+  /** Earlier discharges from this ward (anonymised), used only for Insights. */
+  history: Attempt[];
 }
 
 export interface RuleResult {

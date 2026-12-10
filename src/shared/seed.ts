@@ -16,6 +16,12 @@ const HOSPITAL = ['hospital', 'aspatal', 'haspatal', 'अस्पताल', '�
 export const PLAN_TEMPLATE: PlanTemplate[] = [
   {
     key: 'i1',
+    medication: {
+      generic: 'clopidogrel',
+      brand_aliases: ['Clopilet', 'Deplatt', 'Clopitab', 'Plavix', 'Clavix', 'Noklot', 'Ceruvin'],
+      strength: '75 mg',
+      label: { hi: 'khoon patla karne wali goli (Clopidogrel)', en: 'blood thinner (clopidogrel)', kn: 'ರಕ್ತ ತೆಳುವಾಗಿಸುವ ಮಾತ್ರೆ (ಕ್ಲೋಪಿಡೋಗ್ರೆಲ್)' },
+    },
     position: 1,
     stage: 'discharge',
     critical: true,
@@ -67,6 +73,12 @@ export const PLAN_TEMPLATE: PlanTemplate[] = [
   },
   {
     key: 'i2',
+    medication: {
+      generic: 'aspirin',
+      brand_aliases: ['Ecosprin', 'Loprin', 'Delisprin', 'Aspicot', 'Colsprin'],
+      strength: '75 mg',
+      label: { hi: 'Aspirin', en: 'aspirin', kn: 'ಆಸ್ಪಿರಿನ್' },
+    },
     position: 2,
     stage: 'discharge',
     critical: true,
@@ -108,6 +120,12 @@ export const PLAN_TEMPLATE: PlanTemplate[] = [
   },
   {
     key: 'i3',
+    medication: {
+      generic: 'atorvastatin',
+      brand_aliases: ['Atorva', 'Storvas', 'Lipitor', 'Atocor', 'Aztor', 'Tonact', 'Atorlip'],
+      strength: '40 mg',
+      label: { hi: 'cholesterol wali goli (Atorvastatin)', en: 'cholesterol tablet (atorvastatin)', kn: 'ಕೊಲೆಸ್ಟ್ರಾಲ್ ಮಾತ್ರೆ (ಅಟೊರ್ವಾಸ್ಟಾಟಿನ್)' },
+    },
     position: 3,
     stage: 'discharge',
     critical: false,
@@ -139,6 +157,12 @@ export const PLAN_TEMPLATE: PlanTemplate[] = [
   },
   {
     key: 'i4',
+    medication: {
+      generic: 'metoprolol',
+      brand_aliases: ['Met XL', 'Metolar', 'Seloken', 'Betaloc', 'Starpress', 'Revelol'],
+      strength: '25 mg',
+      label: { hi: 'dhadkan wali goli (Metoprolol)', en: 'heart-rate tablet (metoprolol)', kn: 'ಹೃದಯ ಬಡಿತದ ಮಾತ್ರೆ (ಮೆಟೊಪ್ರೊಲೊಲ್)' },
+    },
     position: 4,
     stage: 'discharge',
     critical: false,
@@ -519,6 +543,7 @@ export function buildInstructions(patientId: string): Instruction[] {
     key_elements: rest.key_elements.map((el) => (FOLLOWUPS[key]?.[el.name] ? { ...el, followup: FOLLOWUPS[key][el.name] } : el)),
     id: `${patientId}-${key}`,
     patient_id: patientId,
+    template_key: key,
   }));
 }
 
@@ -546,6 +571,12 @@ export function seedState(now = new Date()): DbState {
           source: 'ehr',
         }),
       );
+      base[base.length - 1].medication = {
+        generic: 'furosemide',
+        brand_aliases: ['Lasix', 'Frusemide', 'Frusenex'],
+        strength: '40 mg',
+        label: { hi: 'peshab wali goli (Furosemide)', en: 'water tablet (furosemide)', kn: 'ಮೂತ್ರದ ಮಾತ್ರೆ (ಫ್ಯೂರೋಸೆಮೈಡ್)' },
+      };
     }
     if (p.id === 'fatima') {
       base[0] = buildInstructionFromDraft('fatima', 'fatima-i1', 1, {
@@ -559,6 +590,12 @@ export function seedState(now = new Date()): DbState {
         },
         source: 'nurse',
       });
+      base[0].medication = {
+        generic: 'warfarin',
+        brand_aliases: ['Warf', 'Uniwarfin', 'Coumadin', 'Warfin'],
+        strength: '5 mg',
+        label: { hi: 'Warfarin (khoon patla karne wali goli)', en: 'warfarin (blood thinner)', kn: 'ವಾರ್ಫರಿನ್ (ರಕ್ತ ತೆಳುವಾಗಿಸುವ ಮಾತ್ರೆ)' },
+      };
     }
     return base;
   });
@@ -697,7 +734,7 @@ export function seedState(now = new Date()): DbState {
     created_at: new Date(t0 + 1_470_000).toISOString(),
   });
 
-  return { patients, instructions, attempts, alerts, questions };
+  return { patients, instructions, attempts, alerts, questions, variants: [], history: [] };
 }
 
 export function patientLangLabel(l: Lang): string {

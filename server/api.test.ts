@@ -77,11 +77,51 @@ async function invokeApp(
   };
 }
 
+async function nurseHeaders(app: Express): Promise<Record<string, string>> {
+  const r = (await invokeApp(app, 'POST', '/api/pin', { pin: '1234' })).json();
+  return { authorization: `Bearer ${r.token}` };
+}
+
 afterEach(() => {
   while (cleanups.length) cleanups.pop()!();
 });
 
 describe('Express API & SPA routes end-to-end', () => {
+  it('rejects nurse-only routes without a valid token, keeps family routes open', async () => {
+    const { app, store } = makeTestApp();
+    for (const [m, url] of [
+      ['POST', '/api/reset'],
+      ['DELETE', '/api/patients/ramesh'],
+      ['PATCH', '/api/instructions/ramesh-i1'],
+      ['POST', '/api/ehr/import'],
+      ['POST', '/api/ivr/call'],
+      ['GET', '/api/ivr/calls'],
+      ['POST', '/api/patients/ramesh/clear'],
+    ] as const) {
+      const r = await invokeApp(app, m, url, m === 'GET' ? undefined : {});
+      expect(r.status, `${m} ${url}`).toBe(401);
+    }
+    const forged = await invokeApp(app, 'POST', '/api/reset', {}, { authorization: 'Bearer n.9999999999999.forged' });
+    expect(forged.status).toBe(401);
+    expect(store.snapshot.patients.some((p) => p.id === 'ramesh')).toBe(true);
+
+    // family session routes need no token
+    const grade = await invokeApp(app, 'POST', '/api/grade', { instructionId: 'ramesh-i1', transcript: 'x', lang: 'hi' });
+    expect(grade.status).toBe(200);
+    const sess = await invokeApp(app, 'POST', '/api/patients/ramesh/session', { kind: 'discharge' });
+    expect(sess.status).toBe(200);
+
+    const ok = await invokeApp(app, 'DELETE', '/api/patients/ramesh', undefined, await nurseHeaders(app));
+    expect(ok.status).toBe(200);
+  });
+
+  it('locks out an address after repeated wrong PINs', async () => {
+    const { app } = makeTestApp();
+    for (let i = 0; i < 8; i++) expect((await invokeApp(app, 'POST', '/api/pin', { pin: '0000' })).json().ok).toBe(false);
+    const locked = await invokeApp(app, 'POST', '/api/pin', { pin: '1234' });
+    expect(locked.status).toBe(429);
+  });
+
   it('serves health, SPA routes, PIN check, and clean zero-key defaults', async () => {
     const { app } = makeTestApp();
 
@@ -91,6 +131,7 @@ describe('Express API & SPA routes end-to-end', () => {
       aiGrader: 'off',
       speechProvider: 'webspeech',
       ivrEnabled: false,
+      pillReader: 'ocr',
     });
 
     for (const route of ['/', '/nurse', '/patient/ramesh', '/session/ramesh', '/call/ramesh']) {
@@ -135,6 +176,7 @@ describe('Express API & SPA routes end-to-end', () => {
 
   it('supports nurse patient creation, custom instructions, EHR FHIR import, validation review, and IVR webhook flow', async () => {
     const { app, ivr } = makeTestApp();
+    const auth = await nurseHeaders(app);
 
     // 1. Create custom patient with blank plan
     const createdPat = (
@@ -145,7 +187,7 @@ describe('Express API & SPA routes end-to-end', () => {
         caregiver: 'Amit',
         language: 'hi',
         planMode: 'blank',
-      })
+      }, auth)
     ).json();
     expect(createdPat.id).toBe('test-patient');
     expect(createdPat.plan_source).toBe('nurse');
@@ -155,18 +197,18 @@ describe('Express API & SPA routes end-to-end', () => {
       await invokeApp(app, 'POST', '/api/instructions/suggest', {
         text: 'Atorvastatin 40 mg: once daily at night',
         stage: 'discharge',
-      })
+      }, auth)
     ).json();
     expect(suggested.source).toBe('rule');
 
     const addedIns = (
-      await invokeApp(app, 'POST', `/api/patients/${createdPat.id}/instructions`, suggested.draft)
+      await invokeApp(app, 'POST', `/api/patients/${createdPat.id}/instructions`, suggested.draft, auth)
     ).json();
     expect(addedIns.patient_id).toBe(createdPat.id);
 
     // 3. EHR FHIR R4 Bundle import
     const imported = (
-      await invokeApp(app, 'POST', '/api/ehr/import', { payload: SAMPLE_FHIR_BUNDLE })
+      await invokeApp(app, 'POST', '/api/ehr/import', { payload: SAMPLE_FHIR_BUNDLE }, auth)
     ).json();
     expect(imported.format).toBe('fhir_r4');
     expect(imported.patient.name).toBe('Lakshmi Devi');
@@ -199,13 +241,13 @@ describe('Express API & SPA routes end-to-end', () => {
       await invokeApp(app, 'POST', `/api/attempts/${att.id}/review`, {
         nurseVerdict: 'understood',
         note: 'Verified at bedside',
-      })
+      }, auth)
     ).json();
     expect(reviewed.clinician_review.agrees).toBe(true);
     expect(reviewed.clinician_review.note).toBe('Verified at bedside');
 
     // 5. IVR call simulated check + live TwiML webhook execution
-    const simCall = (await invokeApp(app, 'POST', '/api/ivr/call', { patientId: 'ramesh' })).json();
+    const simCall = (await invokeApp(app, 'POST', '/api/ivr/call', { patientId: 'ramesh' }, auth)).json();
     expect(simCall.mode).toBe('simulated');
 
     const session = ivr.createSession('ramesh');

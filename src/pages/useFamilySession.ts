@@ -71,6 +71,9 @@ export function useFamilySession(patientId: string, kind: SessionKind, demo: Sce
 
   useEffect(() => cleanup, [cleanup]);
 
+  // Family mode locks the tab: the nurse PIN is needed again to get back to the dashboard.
+  useEffect(() => api.signOut(), []);
+
   const start = useCallback(async () => {
     const s = stateRef.current;
     const p = s?.patients.find((x) => x.id === patientId);

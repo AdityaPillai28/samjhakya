@@ -6,6 +6,9 @@
 //                          non-critical & still wrong after 2 retries: needs-review -> NEXT
 //                          partly + missing element has an approved follow-up question:
 //                            REEXPLAIN -> ask only about that element -> grade (previous + new answer together)
+//   understood + medicine with a strip check (discharge only):
+//     SHOW_PILL ("show me the strip") -> match: confirm · mismatch: say which strip it is, ask once more
+//     -> mismatch again: ALERT (critical) / needs-review · unreadable or no camera: skip, voice verdict stands
 //   all done -> SUMMARY (built only from simple_text) -> END
 //
 // Unclear audio: if speech recognition reports low confidence and the answer is not
@@ -15,7 +18,8 @@
 // a hit stops the call and speaks "Abhi 108 par call kijiye".
 
 import { detectRedFlag, gradeRule, isOutOfPlanQuestion } from './ruleGrader';
-import type { GradeResult, Instruction, Lang, SessionKind, Verdict } from './types';
+import { otherDrugShort } from './pillMatch';
+import type { GradeResult, Instruction, Lang, Medication, PillCheck, SessionKind, Verdict } from './types';
 
 export const MAX_RETRIES = 2; // => at most 3 attempts per instruction
 /** Below this speech-recognition confidence (0–1) a not-understood answer earns one free re-listen. 0 = unknown, ignored. */
@@ -32,6 +36,7 @@ export type Phase =
   | 'ALERT'
   | 'REVIEW'
   | 'OUT_OF_PLAN'
+  | 'SHOW_PILL'
   | 'NEXT'
   | 'SUMMARY'
   | 'RED_FLAG'
@@ -75,6 +80,22 @@ export const PHRASES: Record<string, Record<Lang, string>> = {
   },
   redFlag: { hi: 'Abhi 108 par call kijiye.', en: 'Call 108 right now.', kn: 'ಈಗಲೇ 108 ಗೆ ಕರೆ ಮಾಡಿ.' },
   summary: { hi: 'Ek baar poora plan sun lijiye.', en: 'Here is the whole plan once more.', kn: 'ಒಮ್ಮೆ ಪೂರ್ತಿ ಯೋಜನೆ ಕೇಳಿ.' },
+  pillMatch: { hi: 'Haan, yahi sahi goli hai.', en: 'Yes, that is the right strip.', kn: 'ಹೌದು, ಇದೇ ಸರಿಯಾದ ಮಾತ್ರೆ.' },
+  pillStrength: {
+    hi: 'Naam sahi hai, lekin is par taakat alag likhi hai. Nurse ise check karengi.',
+    en: 'The name is right, but the strength printed on it is different. The nurse will check it.',
+    kn: 'ಹೆಸರು ಸರಿ, ಆದರೆ ಅದರ ಮೇಲೆ ಬೇರೆ ಶಕ್ತಿ ಬರೆದಿದೆ. ನರ್ಸ್ ಪರಿಶೀಲಿಸುತ್ತಾರೆ.',
+  },
+  pillCombination: {
+    hi: 'Is patte mein ek se zyada dawai hai. Nurse aapko ise samjha dengi.',
+    en: 'This strip has more than one medicine in it. The nurse will go over it with you.',
+    kn: 'ಈ ಪಟ್ಟಿಯಲ್ಲಿ ಒಂದಕ್ಕಿಂತ ಹೆಚ್ಚು ಔಷಧಿ ಇದೆ. ನರ್ಸ್ ವಿವರಿಸುತ್ತಾರೆ.',
+  },
+  pillUnreadable: {
+    hi: 'Patta saaf nahi dikha. Koi baat nahi, aage badhte hain.',
+    en: "I could not read the strip. That's fine, let's go on.",
+    kn: 'ಪಟ್ಟಿ ಸರಿಯಾಗಿ ಕಾಣಲಿಲ್ಲ. ಪರವಾಗಿಲ್ಲ, ಮುಂದೆ ಹೋಗೋಣ.',
+  },
   bye: {
     hi: 'Dhanyavaad. Apna aur papa ka khayal rakhiye.',
     en: 'Thank you. Take care.',
@@ -116,6 +137,43 @@ export function buildSummary(items: Instruction[], lang: Lang): string {
   return [PHRASES.summary[lang], ...orderItems(items.filter((i) => i.stage === 'discharge')).map((i) => i.simple_text[lang])].join(' ');
 }
 
+/** Brand / generic names the family can look for on the strip ("Clopidogrel ya Clopilet"). */
+function stripNames(med: Medication, lang: Lang): string {
+  const names = [med.generic.replace(/^\w/, (c) => c.toUpperCase()), ...med.brand_aliases.slice(0, 1)];
+  return names.join({ hi: ' ya ', en: ' or ', kn: ' ಅಥವಾ ' }[lang]);
+}
+
+export function pillPrompt(med: Medication, lang: Lang, retry = false): string {
+  const label = med.label[lang] || med.label.en;
+  const names = stripNames(med, lang);
+  if (retry)
+    return {
+      hi: `Ek baar aur — ${label} ka patta dikhaiye. Us par ${names} likha hoga.`,
+      en: `Once more — show me the ${label} strip. It will say ${names}.`,
+      kn: `ಇನ್ನೊಮ್ಮೆ — ${label} ಪಟ್ಟಿ ತೋರಿಸಿ. ಅದರ ಮೇಲೆ ${names} ಎಂದು ಬರೆದಿರುತ್ತದೆ.`,
+    }[lang];
+  return {
+    hi: `Ab ${label} ka patta camera ke saamne dikhaiye, naam wali taraf.`,
+    en: `Now hold the ${label} strip up to the camera, with the name facing it.`,
+    kn: `ಈಗ ${label} ಪಟ್ಟಿಯನ್ನು ಕ್ಯಾಮೆರಾ ಮುಂದೆ ಹಿಡಿಯಿರಿ, ಹೆಸರು ಇರುವ ಕಡೆ.`,
+  }[lang];
+}
+
+export function pillWrongPhrase(med: Medication, check: PillCheck, lang: Lang): string {
+  const label = med.label[lang] || med.label.en;
+  const other = otherDrugShort(check.other_drug) || { hi: 'koi aur dawai', en: 'a different medicine', kn: 'ಬೇರೆ ಔಷಧಿ' }[lang];
+  return {
+    hi: `Yeh ${other} ka patta lag raha hai, ${label} ka nahi.`,
+    en: `That looks like ${other}, not the ${label}.`,
+    kn: `ಇದು ${other} ಪಟ್ಟಿ ಎಂದು ಕಾಣುತ್ತದೆ, ${label} ಅಲ್ಲ.`,
+  }[lang];
+}
+
+/** Verdict a strip check contributes to the instruction. A combination strip is the right drug: nurse review, not a fail. */
+export function pillVerdict(c: PillCheck): Verdict {
+  return c.status === 'mismatch' ? 'wrong' : 'understood';
+}
+
 // ---------------- runner ----------------
 
 export interface AttemptRecord {
@@ -127,6 +185,7 @@ export interface AttemptRecord {
   missing: string[];
   grader_detail: string;
   needs_review?: boolean;
+  pill_check?: PillCheck;
 }
 
 /** Follow-up for a "partly" answer: ask about one missing element, then grade old + new answer together. */
@@ -149,6 +208,11 @@ export interface EngineIO {
   recordAttempt(a: AttemptRecord): Promise<void>;
   raiseAlert(a: { instruction_id: string | null; kind: 'not_understood' | 'red_flag'; reason: string; transcript: string }): Promise<void>;
   logQuestion(q: { instruction_id: string; transcript: string }): Promise<void>;
+  /**
+   * "Show me the pill": open the camera and resolve with the strip check once the strip is read
+   * (or "unreadable" on timeout). null = no camera / not available: the check is skipped. Optional.
+   */
+  showPill?(item: Instruction, tryNo: number): Promise<PillCheck | null>;
 }
 
 export class ReplayRequest extends Error {
@@ -184,6 +248,8 @@ export interface EngineView {
   outcomes: ItemOutcome[];
   redFlag: string | null;
   aiStatus: GradeResult['aiStatus'] | null;
+  /** The strip check on screen (SHOW_PILL): looking = camera open, waiting for a readable strip. */
+  pill: { looking: boolean; label: string; names: string; result: PillCheck | null } | null;
 }
 
 export interface EngineConfig {
@@ -220,6 +286,7 @@ export class SessionEngine {
       outcomes: items.map((i) => ({ instruction_id: i.id, verdict: 'wrong', attempts: 0, outcome: 'pending' })),
       redFlag: null,
       aiStatus: null,
+      pill: null,
     };
   }
 
@@ -389,6 +456,7 @@ export class SessionEngine {
       if (d === 'confirm') {
         this.updateOutcome(idx, { outcome: 'understood' });
         await this.say(PHRASES.confirm[lang], 'CONFIRM');
+        if (kind === 'discharge' && item.medication && this.io.showPill) await this.runPillCheck(item, idx, attemptNo);
         return 'done';
       }
       if (d === 'reexplain') {
@@ -416,6 +484,77 @@ export class SessionEngine {
       this.set({ phase: 'REVIEW' });
       await this.say(PHRASES.alert[lang], 'REVIEW');
       return 'done';
+    }
+  }
+
+  /** "Show me the pill" after a medicine was explained back correctly. At most two strips are looked at. */
+  private async runPillCheck(item: Instruction, idx: number, attemptNo: number): Promise<void> {
+    const { lang, kind } = this.cfg;
+    const med = item.medication!;
+    const view = { label: med.label[lang] || med.label.en, names: [med.generic, ...med.brand_aliases.slice(0, 2)].join(' · ') };
+    try {
+      for (let tryNo = 1; tryNo <= 2; tryNo++) {
+        if (tryNo === 1) await this.say(pillPrompt(med, lang), 'SHOW_PILL');
+        this.set({ phase: 'SHOW_PILL', mic: 'thinking', pill: { ...view, looking: true, result: null } });
+        const r = await this.io.showPill!(item, tryNo);
+        this.check();
+        if (!r) return; // no camera: the voice verdict stands
+        this.set({ pill: { ...view, looking: false, result: r } });
+        if (r.status === 'unreadable') {
+          await this.say(PHRASES.pillUnreadable[lang]);
+          return;
+        }
+        attemptNo++;
+        const other = otherDrugShort(r.other_drug);
+        await this.io.recordAttempt({
+          instruction_id: item.id,
+          session_kind: kind,
+          attempt_no: attemptNo,
+          transcript: `[showed strip] ${r.read_text}`.slice(0, 2000),
+          verdict: pillVerdict(r),
+          missing:
+            r.status === 'mismatch'
+              ? [`showed ${other || 'another medicine'} instead of ${med.generic}`]
+              : r.status === 'combination'
+                ? [`combination strip: also contains ${r.other_drug}`]
+                : r.strength_mismatch
+                  ? [`strength on strip differs from plan (${med.strength ?? '?'})`]
+                  : [],
+          grader_detail: `pill check (${r.source}): ${r.status}${r.matched ? ` "${r.matched}"` : ''}${other ? ` other=${other}` : ''}${r.note ? ` [${r.note}]` : ''}`,
+          needs_review: r.status === 'combination' || !!r.strength_mismatch,
+          pill_check: r,
+        });
+        if (r.status === 'match') {
+          await this.say(r.strength_mismatch ? PHRASES.pillStrength[lang] : PHRASES.pillMatch[lang]);
+          return;
+        }
+        if (r.status === 'combination') {
+          await this.say(PHRASES.pillCombination[lang]);
+          return;
+        }
+        // mismatch
+        if (tryNo === 1) {
+          await this.say(`${pillWrongPhrase(med, r, lang)} ${pillPrompt(med, lang, true)}`, 'SHOW_PILL');
+          continue;
+        }
+        if (item.critical) {
+          await this.io.raiseAlert({
+            instruction_id: item.id,
+            kind: 'not_understood',
+            reason: `Showed the wrong strip twice for ${med.generic} (showed ${other || 'another medicine'})`,
+            transcript: r.read_text,
+          });
+          this.updateOutcome(idx, { outcome: 'alert', verdict: 'wrong' });
+          this.set({ phase: 'ALERT' });
+        } else {
+          this.updateOutcome(idx, { outcome: 'needs_review', verdict: 'wrong' });
+          this.set({ phase: 'REVIEW' });
+        }
+        await this.say(PHRASES.alert[lang]);
+        return;
+      }
+    } finally {
+      this.set({ pill: null });
     }
   }
 

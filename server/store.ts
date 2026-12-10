@@ -19,9 +19,27 @@ import type {
   Verdict,
 } from '../src/shared/types';
 
+/** Pools the same plan instruction across patients: the template key, else the instruction itself. */
+export function instructionKey(ins: Pick<Instruction, 'id' | 'template_key'>): string {
+  return ins.template_key ?? `custom:${ins.id}`;
+}
+
 const DEFAULT_DATA_DIR = process.env.DATA_DIR || path.resolve(process.cwd(), 'data');
 
 type Listener = (s: DbState) => void;
+
+/** db.json files from before template keys / medication details: fill both in for template instructions. */
+function migrateTemplateKeys(state: DbState) {
+  const fresh = new Map(buildInstructions('x').map((i) => [i.template_key!, i]));
+  for (const ins of state.instructions) {
+    if (ins.template_key || ins.source === 'nurse' || ins.source === 'ehr') continue;
+    const key = ins.id.startsWith(`${ins.patient_id}-`) ? ins.id.slice(ins.patient_id.length + 1) : '';
+    const tpl = fresh.get(key);
+    if (!tpl || tpl.text !== ins.text) continue;
+    ins.template_key = key;
+    if (!ins.medication && tpl.medication) ins.medication = tpl.medication;
+  }
+}
 
 export class Store {
   private state: DbState;
@@ -44,6 +62,9 @@ export class Store {
         const parsed = JSON.parse(fs.readFileSync(this.dbFile, 'utf8')) as DbState;
         if (parsed?.patients && parsed?.instructions) {
           parsed.questions ??= [];
+          parsed.variants ??= [];
+          parsed.history ??= [];
+          migrateTemplateKeys(parsed);
           // a server restart ends any session that was running
           parsed.patients.forEach((p) => (p.active_session = null));
           console.log(`[store] loaded ${this.dbFile}`);
@@ -90,6 +111,11 @@ export class Store {
       this.saveTimer = null;
       this.writeNow();
     }
+  }
+
+  /** Directory for files kept next to db.json (pill-check photos). */
+  get dir(): string {
+    return this.dataDir;
   }
 
   get snapshot(): DbState {
@@ -148,7 +174,15 @@ export class Store {
   }
 
   addAttempt(a: Omit<Attempt, 'id' | 'created_at'>): Attempt {
-    const rec: Attempt = { ...a, id: randomUUID(), created_at: new Date().toISOString() };
+    const ins = this.state.instructions.find((i) => i.id === a.instruction_id);
+    const patient = this.state.patients.find((p) => p.id === a.patient_id);
+    const rec: Attempt = {
+      ...a,
+      instruction_key: a.instruction_key ?? (ins ? instructionKey(ins) : undefined),
+      lang: a.lang ?? patient?.language,
+      id: randomUUID(),
+      created_at: new Date().toISOString(),
+    };
     this.state.attempts.push(rec);
     this.changed();
     return rec;

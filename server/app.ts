@@ -5,14 +5,16 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Store } from './store';
 import { aiEnabled, gradeWithAi, suggestInstructionPlan } from './aiGrader';
+import { NurseAuth } from './auth';
 import { ivrEnabled, IvrManager, verifyTwilioSignature } from './ivr';
 import { activeSpeechProvider, synthesizeSpeech, transcribeSpeech } from './speechProxy';
 import { parseEhrPayload } from '../src/shared/ehrImport';
 import { gradeRule } from '../src/shared/ruleGrader';
 import { combineGrades } from '../src/shared/grade';
-import type { Lang, SessionKind, Verdict } from '../src/shared/types';
+import { matchStrip } from '../src/shared/pillMatch';
+import { decodeImageDataUrl, isImageRef, pillImagePath, readStrip, savePillImage, visionEnabled } from './pillVision';
+import type { Lang, PillCheck, PillStatus, SessionKind, Verdict } from '../src/shared/types';
 
-const NURSE_PIN = process.env.NURSE_PIN || '1234';
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = [path.resolve(__dirname, '../dist'), path.resolve(process.cwd(), 'dist')].find((d) => fs.existsSync(d));
 
@@ -20,14 +22,32 @@ const isKind = (k: unknown): k is SessionKind => k === 'discharge' || k === 'day
 const isVerdict = (v: unknown): v is Verdict => v === 'understood' || v === 'partly' || v === 'wrong';
 const isLang = (l: unknown): l is Lang => l === 'hi' || l === 'kn' || l === 'en';
 const str = (v: unknown, max = 2000) => (typeof v === 'string' ? v.slice(0, max) : '');
+const PILL_STATUSES: PillStatus[] = ['match', 'mismatch', 'combination', 'unreadable'];
 
-export function createApp(store: Store) {
+/** Accepts a client-sent pill check only in the exact shape the server itself produces. */
+function cleanPillCheck(v: any): PillCheck | undefined {
+  if (!v || typeof v !== 'object' || !PILL_STATUSES.includes(v.status)) return undefined;
+  return {
+    status: v.status,
+    read_text: str(v.read_text, 1000),
+    matched: v.matched ? str(v.matched, 120) : undefined,
+    other_drug: v.other_drug ? str(v.other_drug, 160) : undefined,
+    strength_mismatch: v.strength_mismatch === true || undefined,
+    image_ref: typeof v.image_ref === 'string' && isImageRef(v.image_ref) ? v.image_ref : undefined,
+    source: v.source === 'vision' ? 'vision' : 'ocr',
+    note: v.note ? str(v.note, 300) : undefined,
+  };
+}
+
+export function createApp(store: Store, auth: NurseAuth = new NurseAuth()) {
   const ivr = new IvrManager(store);
+  const nurse = auth.require;
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use('/api/speech/stt', express.json({ limit: '6mb' }));
   app.use('/api/ehr', express.json({ limit: '2mb' }));
+  app.use('/api/pill', express.json({ limit: '2.5mb' }));
   app.use('/api/ivr', express.urlencoded({ extended: false }));
   app.use(express.json({ limit: '200kb' }));
 
@@ -35,7 +55,7 @@ export function createApp(store: Store) {
 
   // ---------- health / state ----------
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, aiGrader: aiEnabled ? 'on' : 'off', speechProvider: activeSpeechProvider(), ivrEnabled });
+    res.json({ ok: true, aiGrader: aiEnabled ? 'on' : 'off', speechProvider: activeSpeechProvider(), ivrEnabled, pillReader: visionEnabled ? 'vision' : 'ocr' });
   });
 
   app.get('/api/state', (_req, res) => {
@@ -80,6 +100,37 @@ export function createApp(store: Store) {
     res.json(combineGrades(rule, ai, ai ? 'on' : 'unavailable'));
   });
 
+  // ---------- "show me the pill": read the strip, decide in code, keep the photo as evidence ----------
+  app.post('/api/pill/check', async (req, res) => {
+    const item = store.snapshot.instructions.find((i) => i.id === str(req.body?.instructionId, 200));
+    if (!item?.medication) return res.status(404).json({ error: 'unknown medicine instruction' });
+    const jpeg = decodeImageDataUrl(str(req.body?.image, 2_100_000));
+    if (!jpeg) return res.status(400).json({ error: 'image must be a JPEG/PNG data URL under 1.5 MB' });
+    const ocrText = str(req.body?.ocrText, 1000);
+
+    let reading = await readStrip(str(req.body?.image, 2_100_000));
+    let source: PillCheck['source'] = 'vision';
+    if (!reading) {
+      reading = { text: ocrText };
+      source = 'ocr';
+    }
+    const planMeds = store.snapshot.instructions
+      .filter((i) => i.patient_id === item.patient_id && i.medication)
+      .map((i) => i.medication!);
+    const m = matchStrip(reading, item.medication, planMeds);
+    const read_text = [reading.text, ...(reading.drug_names ?? [])].filter(Boolean).join(' · ').slice(0, 1000);
+    // Unreadable frames are retried many times a minute and prove nothing: only keep real evidence.
+    const image_ref = m.status === 'unreadable' ? undefined : savePillImage(store.dir, jpeg);
+    const out: PillCheck = { ...m, read_text, source, image_ref };
+    res.json(out);
+  });
+
+  app.get('/api/pill/image/:ref', nurse, (req, res) => {
+    const p = pillImagePath(store.dir, req.params.ref);
+    if (!p) return res.status(404).end();
+    res.set('cache-control', 'private, max-age=3600').type('jpeg').sendFile(p);
+  });
+
   // ---------- session / attempts / alerts / questions ----------
   app.post('/api/patients/:id/session', (req, res) => {
     const kind = req.body?.kind ?? null;
@@ -102,11 +153,14 @@ export function createApp(store: Store) {
       grader_detail: str(b.grader_detail, 1000),
       demo: !!b.demo,
       needs_review: b.needs_review === true,
+      pill_check: cleanPillCheck(b.pill_check),
+      variant_id: b.variant_id ? str(b.variant_id, 80) : undefined,
+      lang: isLang(b.lang) ? b.lang : undefined,
     });
     res.json(rec);
   });
 
-  app.post('/api/attempts/:id/review', (req, res) => {
+  app.post('/api/attempts/:id/review', nurse, (req, res) => {
     const v = req.body?.nurseVerdict;
     if (!isVerdict(v)) return res.status(400).json({ error: 'valid nurseVerdict required' });
     const updated = store.reviewAttempt(req.params.id, v, str(req.body?.note, 500));
@@ -127,7 +181,7 @@ export function createApp(store: Store) {
     res.json(rec);
   });
 
-  app.post('/api/alerts/:id/resolve', (req, res) => {
+  app.post('/api/alerts/:id/resolve', nurse, (req, res) => {
     if (!store.resolveAlert(req.params.id)) return res.status(404).json({ error: 'unknown alert' });
     res.json({ ok: true });
   });
@@ -145,13 +199,13 @@ export function createApp(store: Store) {
     );
   });
 
-  app.post('/api/patients/:id/clear', (req, res) => {
+  app.post('/api/patients/:id/clear', nurse, (req, res) => {
     store.clearPatientHistory(req.params.id);
     res.json({ ok: true });
   });
 
   // ---------- nurse-authored patients, per-patient plans & EHR import ----------
-  app.post('/api/patients', (req, res) => {
+  app.post('/api/patients', nurse, (req, res) => {
     const b = req.body ?? {};
     const name = str(b.name, 120).trim();
     if (!name) return res.status(400).json({ error: 'patient name is required' });
@@ -173,7 +227,7 @@ export function createApp(store: Store) {
     res.json(patient);
   });
 
-  app.patch('/api/patients/:id', (req, res) => {
+  app.patch('/api/patients/:id', nurse, (req, res) => {
     const b = req.body ?? {};
     const patch: Record<string, unknown> = {};
     if (typeof b.name === 'string' && b.name.trim()) patch.name = str(b.name, 120).trim();
@@ -189,12 +243,12 @@ export function createApp(store: Store) {
     res.json(updated);
   });
 
-  app.delete('/api/patients/:id', (req, res) => {
+  app.delete('/api/patients/:id', nurse, (req, res) => {
     if (!store.deletePatient(req.params.id)) return res.status(404).json({ error: 'unknown patient' });
     res.json({ ok: true });
   });
 
-  app.post('/api/patients/:id/instructions', (req, res) => {
+  app.post('/api/patients/:id/instructions', nurse, (req, res) => {
     const b = req.body ?? {};
     const text = str(b.text, 500).trim();
     if (!text) return res.status(400).json({ error: 'instruction text is required' });
@@ -212,7 +266,7 @@ export function createApp(store: Store) {
     res.json(created);
   });
 
-  app.patch('/api/instructions/:id', (req, res) => {
+  app.patch('/api/instructions/:id', nurse, (req, res) => {
     const b = req.body ?? {};
     const patch: Record<string, unknown> = {};
     if (typeof b.text === 'string' && b.text.trim()) patch.text = str(b.text, 500).trim();
@@ -227,30 +281,30 @@ export function createApp(store: Store) {
     res.json(updated);
   });
 
-  app.delete('/api/instructions/:id', (req, res) => {
+  app.delete('/api/instructions/:id', nurse, (req, res) => {
     if (!store.deleteInstruction(req.params.id)) return res.status(404).json({ error: 'unknown instruction' });
     res.json({ ok: true });
   });
 
-  app.post('/api/patients/:id/instructions/reorder', (req, res) => {
+  app.post('/api/patients/:id/instructions/reorder', nurse, (req, res) => {
     const ids = Array.isArray(req.body?.orderedIds) ? req.body.orderedIds.map((x: unknown) => str(x, 200)) : [];
     if (!store.reorderInstructions(req.params.id, ids)) return res.status(404).json({ error: 'unknown patient' });
     res.json({ ok: true });
   });
 
-  app.post('/api/patients/:id/plan/template', (req, res) => {
+  app.post('/api/patients/:id/plan/template', nurse, (req, res) => {
     if (!store.applyTemplatePlan(req.params.id)) return res.status(404).json({ error: 'unknown patient' });
     res.json({ ok: true });
   });
 
-  app.post('/api/instructions/suggest', async (req, res) => {
+  app.post('/api/instructions/suggest', nurse, async (req, res) => {
     const text = str(req.body?.text, 500).trim();
     if (!text) return res.status(400).json({ error: 'instruction text is required' });
     const stage = req.body?.stage === 'day3' ? 'day3' : 'discharge';
     res.json(await suggestInstructionPlan(text, stage));
   });
 
-  app.post('/api/ehr/preview', (req, res) => {
+  app.post('/api/ehr/preview', nurse, (req, res) => {
     try {
       const raw = typeof req.body?.payload === 'string' ? req.body.payload : JSON.stringify(req.body?.payload ?? '');
       res.json(parseEhrPayload(raw));
@@ -259,7 +313,7 @@ export function createApp(store: Store) {
     }
   });
 
-  app.post('/api/ehr/import', (req, res) => {
+  app.post('/api/ehr/import', nurse, (req, res) => {
     try {
       const raw = typeof req.body?.payload === 'string' ? req.body.payload : JSON.stringify(req.body?.payload ?? '');
       const targetPatientId =
@@ -294,7 +348,7 @@ export function createApp(store: Store) {
   });
 
   // ---------- Twilio Programmable Voice IVR (Day-3 calls) ----------
-  app.post('/api/ivr/call', async (req, res) => {
+  app.post('/api/ivr/call', nurse, async (req, res) => {
     const patientId = str(req.body?.patientId, 100);
     if (!patientId) return res.status(400).json({ error: 'patientId is required' });
     try {
@@ -304,7 +358,7 @@ export function createApp(store: Store) {
     }
   });
 
-  app.get('/api/ivr/calls', (req, res) => {
+  app.get('/api/ivr/calls', nurse, (req, res) => {
     const patientId = typeof req.query.patientId === 'string' ? req.query.patientId : undefined;
     res.json(ivr.listCalls(patientId));
   });
@@ -342,13 +396,16 @@ export function createApp(store: Store) {
     res.type(item.mimeType).send(item.buf);
   });
 
-  app.post('/api/reset', (_req, res) => {
+  app.post('/api/reset', nurse, (_req, res) => {
     store.reset();
     res.json({ ok: true });
   });
 
   app.post('/api/pin', (req, res) => {
-    res.json({ ok: String(req.body?.pin ?? '') === NURSE_PIN });
+    const ip = req.ip || 'unknown';
+    if (auth.isLockedOut(ip)) return res.status(429).json({ ok: false, error: 'too many wrong PINs — wait 5 minutes' });
+    const ok = auth.checkPin(str(req.body?.pin, 32), ip);
+    res.json(ok ? { ok, token: auth.issue() } : { ok });
   });
 
   app.use('/api', (_req, res) => res.status(404).json({ error: 'not found' }));

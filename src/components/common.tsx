@@ -2,7 +2,8 @@ import { Link, useLocation } from 'react-router-dom';
 import { AlertIcon, GridIcon, MicSmallIcon, PhoneIcon, PulseIcon } from './Icons';
 import type { ReactNode } from 'react';
 import type { PatientStatus, Verdict } from '../shared/types';
-import { useStore } from '../api';
+import { api, useNurseSignedIn, useStore } from '../api';
+import { PinPad } from './PinPad';
 
 export function Footer({ dark = false }: { dark?: boolean }) {
   return (
@@ -221,13 +222,36 @@ function Sidebar() {
           </span>
           {connected ? 'Live · ward synced' : 'Connecting…'}
         </div>
+        <button className="mt-2 w-full text-center text-[11px] text-ink-400 hover:text-ink" onClick={() => api.signOut()}>
+          Sign out
+        </button>
       </div>
     </aside>
   );
 }
 
+/** Full-page nurse sign-in, shown by NurseShell until this tab holds a valid nurse token. */
+function NurseSignIn() {
+  return (
+    <div className="min-h-full grid place-items-center p-6">
+      <div className="w-full max-w-sm">
+        <div className="mb-6 text-center">
+          <Wordmark size="lg" />
+          <p className="mt-3 text-sm text-ink-500">Cardiology · Ward 4B · nurse sign-in</p>
+        </div>
+        <div className="liquid-modal rounded-[24px] p-5 text-slate-900">
+          <PinPad hint="Enter the ward PIN to open the worklist." onSuccess={() => {}} />
+        </div>
+        <Footer />
+      </div>
+    </div>
+  );
+}
+
 export function NurseShell({ children, right }: { children: ReactNode; right?: ReactNode }) {
   const { connected } = useStore();
+  const signedIn = useNurseSignedIn();
+  if (!signedIn) return <NurseSignIn />;
   return (
     <div className="min-h-full relative overflow-x-hidden">
       <Sidebar />

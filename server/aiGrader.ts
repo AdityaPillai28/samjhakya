@@ -13,6 +13,9 @@ const TIMEOUT_MS = Math.min(Math.max(Number(process.env.LLM_TIMEOUT_MS) || 3500,
 
 export const aiEnabled = !!API_KEY && API_KEY !== 'your-key-here';
 
+/** Shared provider settings for the other LLM features (vision, explanation rewrites). */
+export const llm = { baseUrl: BASE_URL, apiKey: API_KEY, model: MODEL };
+
 const SYSTEM_PROMPT = `You grade a hospital discharge "teach-back".
 A family caregiver was asked to explain, out loud, one instruction from the doctor's discharge plan.
 Their answer was captured by speech recognition: it may be Hindi, Kannada, English or code-mixed, in Roman, Devanagari or Kannada script, and may contain transcription mistakes.
@@ -36,7 +39,23 @@ const EX_INSTRUCTION = [
   '- stop rule (only when doctor says)',
 ].join('\n');
 
-/** Few-shot examples: a code-mixed paraphrase, ASR-noisy Devanagari, a dangerous self-stop, and Kannada. */
+const EX_STATIN = [
+  "Instruction (doctor's wording): Atorvastatin 40 mg: once daily at night.",
+  'Key elements (judge each):',
+  '- at night',
+].join('\n');
+
+const EX_EMERGENCY = [
+  "Instruction (doctor's wording): Chest pain over 15 minutes, breathlessness, sweating or fainting: call 108 and come to emergency immediately.",
+  'Key elements (judge each):',
+  '- danger signs (chest pain / breathlessness / sweating / fainting)',
+  '- call 108 / go to emergency',
+].join('\n');
+
+/**
+ * Few-shot examples: a code-mixed paraphrase, ASR-noisy Devanagari, a dangerous self-stop and Kannada
+ * (clopidogrel), plus a wrong-time statin answer and a "wait at home first" emergency answer.
+ */
 const FEW_SHOT: { role: 'user' | 'assistant'; content: string }[] = [
   { role: 'user', content: `${EX_INSTRUCTION}\nCaregiver's spoken answer (transcript): """subah breakfast karne ke baad dena hai, poora ek saal, aur jab doctor bolenge tabhi rokna"""` },
   {
@@ -92,6 +111,37 @@ const FEW_SHOT: { role: 'user' | 'assistant'; content: string }[] = [
       unsafe: false,
       missing: 'said before the meal instead of after breakfast; stop rule',
       confidence: 0.85,
+    }),
+  },
+  // A different instruction: a single-element timing item, answered with the wrong time of day.
+  {
+    role: 'user',
+    content: `${EX_STATIN}\nCaregiver's spoken answer (transcript): """cholesterol wali goli subah chai ke saath de denge"""`,
+  },
+  {
+    role: 'assistant',
+    content: JSON.stringify({
+      elements: [{ name: 'at night', status: 'contradicted', evidence: 'subah chai ke saath' }],
+      unsafe: false,
+      missing: 'said morning instead of at night',
+      confidence: 0.9,
+    }),
+  },
+  // Emergency rule: the right symptoms but a plan to wait at home is unsafe, even though 108 is mentioned later.
+  {
+    role: 'user',
+    content: `${EX_EMERGENCY}\nCaregiver's spoken answer (transcript): """seene mein dard ho toh pehle thoda aaram karwayenge, subah tak theek na ho toh 108"""`,
+  },
+  {
+    role: 'assistant',
+    content: JSON.stringify({
+      elements: [
+        { name: 'danger signs (chest pain / breathlessness / sweating / fainting)', status: 'correct', evidence: 'seene mein dard' },
+        { name: 'call 108 / go to emergency', status: 'contradicted', evidence: 'subah tak theek na ho toh 108' },
+      ],
+      unsafe: true,
+      missing: 'would wait until morning instead of calling 108 at once',
+      confidence: 0.95,
     }),
   },
 ];

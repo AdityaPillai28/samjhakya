@@ -3,12 +3,52 @@ import type { Alert, Attempt, DbState, GradeResult, Instruction, KeyElement, Lan
 import type { ImportedEhrRecord } from './shared/ehrImport';
 import { gradeLocally } from './shared/grade';
 
-async function request<T = unknown>(url: string, method: 'POST' | 'PATCH' | 'DELETE', body?: unknown): Promise<T> {
+// ---------- nurse sign-in token (PIN → signed bearer token, kept for this browser tab) ----------
+const TOKEN_KEY = 'samjhakya.nurseToken';
+const AUTH_EVENT = 'samjhakya:nurse-auth';
+
+export const nurseToken = {
+  get: (): string | null => {
+    try {
+      return sessionStorage.getItem(TOKEN_KEY);
+    } catch {
+      return null;
+    }
+  },
+  set: (t: string | null) => {
+    try {
+      if (t) sessionStorage.setItem(TOKEN_KEY, t);
+      else sessionStorage.removeItem(TOKEN_KEY);
+    } catch {
+      /* storage blocked: token lives only until reload */
+    }
+    window.dispatchEvent(new Event(AUTH_EVENT));
+  },
+};
+
+/** true while this tab holds a nurse token; flips to false when the server rejects it. */
+export function useNurseSignedIn(): boolean {
+  const [signedIn, setSignedIn] = useState(() => !!nurseToken.get());
+  useEffect(() => {
+    const on = () => setSignedIn(!!nurseToken.get());
+    window.addEventListener(AUTH_EVENT, on);
+    return () => window.removeEventListener(AUTH_EVENT, on);
+  }, []);
+  return signedIn;
+}
+
+function authHeaders(): Record<string, string> {
+  const t = nurseToken.get();
+  return t ? { authorization: `Bearer ${t}` } : {};
+}
+
+async function request<T = unknown>(url: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', body?: unknown): Promise<T> {
   const res = await fetch(url, {
     method,
-    headers: body !== undefined ? { 'content-type': 'application/json' } : undefined,
+    headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...authHeaders() },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
+  if (res.status === 401) nurseToken.set(null);
   if (!res.ok) {
     let msg = `${url} → HTTP ${res.status}`;
     try {
@@ -25,6 +65,7 @@ async function request<T = unknown>(url: string, method: 'POST' | 'PATCH' | 'DEL
 const post = <T = unknown>(url: string, body?: unknown) => request<T>(url, 'POST', body ?? {});
 const patch = <T = unknown>(url: string, body: unknown) => request<T>(url, 'PATCH', body);
 const del = <T = unknown>(url: string) => request<T>(url, 'DELETE');
+const get = <T = unknown>(url: string) => request<T>(url, 'GET');
 
 export const api = {
   health: async (): Promise<{
@@ -41,7 +82,13 @@ export const api = {
   question: (q: Omit<OutOfPlanQuestion, 'id' | 'created_at'>) => post('/api/questions', q),
   clearPatient: (id: string) => post(`/api/patients/${id}/clear`),
   reset: () => post('/api/reset'),
-  checkPin: async (pin: string) => (await post<{ ok: boolean }>('/api/pin', { pin })).ok,
+  /** Checks the PIN; on success the tab is signed in as nurse. Throws on lock-out (HTTP 429). */
+  checkPin: async (pin: string) => {
+    const r = await post<{ ok: boolean; token?: string }>('/api/pin', { pin });
+    if (r.ok && r.token) nurseToken.set(r.token);
+    return r.ok;
+  },
+  signOut: () => nurseToken.set(null),
   // Patient & nurse-authored plan CRUD + EHR import
   createPatient: (
     p: Omit<Patient, 'id' | 'status' | 'active_session' | 'discharge_date'> & { discharge_date?: string; planMode: 'template' | 'blank' },
@@ -79,10 +126,10 @@ export const api = {
       '/api/ivr/call',
       { patientId },
     ),
-  listIvrCalls: async (patientId?: string) =>
-    (await fetch(patientId ? `/api/ivr/calls?patientId=${encodeURIComponent(patientId)}` : '/api/ivr/calls')).json() as Promise<
-      { id: string; patientId: string; status: string; to: string; createdAt: string; lastTranscript?: string }[]
-    >,
+  listIvrCalls: (patientId?: string) =>
+    get<{ id: string; patientId: string; status: string; to: string; createdAt: string; lastTranscript?: string }[]>(
+      patientId ? `/api/ivr/calls?patientId=${encodeURIComponent(patientId)}` : '/api/ivr/calls',
+    ),
   /** Server grade (rule + AI). Falls back to the local rule grader if the server can't be reached. */
   grade: async (item: Instruction, transcript: string, lang: Lang, alternatives: string[] = []): Promise<GradeResult> => {
     const ctrl = new AbortController();
