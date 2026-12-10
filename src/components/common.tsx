@@ -160,6 +160,8 @@ function Sidebar() {
             />
             <SideLink to="/session/ramesh" icon={<MicSmallIcon width={16} height={16} />} label="Bedside voice check" active={false} />
             <SideLink to="/call/ramesh" icon={<PhoneIcon width={16} height={16} />} label="Day-3 call demo" active={false} />
+            <SideLink to="/line/ramesh" icon={<MicSmallIcon width={16} height={16} />} label="Family voice line" active={false} />
+            <SideLink to="/outcomes" icon={<PulseIcon width={16} height={16} />} label="Outcomes" active={pathname === '/outcomes'} />
           </div>
         </div>
 

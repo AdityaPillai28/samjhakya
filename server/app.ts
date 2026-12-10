@@ -9,6 +9,7 @@ import { NurseAuth } from './auth';
 import { ivrEnabled, IvrManager, verifyTwilioSignature } from './ivr';
 import { activeSpeechProvider, synthesizeSpeech, transcribeSpeech } from './speechProxy';
 import { parseEhrPayload } from '../src/shared/ehrImport';
+import { consentFromAnswer, mayCall } from '../src/shared/consent';
 import { gradeRule } from '../src/shared/ruleGrader';
 import { combineGrades } from '../src/shared/grade';
 import { matchStrip } from '../src/shared/pillMatch';
@@ -39,9 +40,14 @@ function cleanPillCheck(v: any): PillCheck | undefined {
   };
 }
 
-export function createApp(store: Store, auth: NurseAuth = new NurseAuth()) {
+export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAuth } = {}) {
+  const dist = opts.distDir ?? DIST;
+  const auth = opts.auth ?? new NurseAuth();
   const ivr = new IvrManager(store);
   const nurse = auth.require;
+  // Urgent alerts nobody acknowledged in time climb the escalation ladder.
+  const escalator = setInterval(() => store.escalateOverdue(), 30_000);
+  escalator.unref?.();
   const app = express();
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
@@ -179,6 +185,85 @@ export function createApp(store: Store, auth: NurseAuth = new NurseAuth()) {
     });
     console.log(`[alert] ${rec.patient_id}: ${rec.reason}`);
     res.json(rec);
+  });
+
+  app.post('/api/alerts/:id/ack', nurse, (req, res) => {
+    if (!store.acknowledgeAlert(req.params.id)) return res.status(404).json({ error: 'unknown alert' });
+    res.json({ ok: true });
+  });
+
+  // ---------- voice consent (DPDP Act 2023) ----------
+  app.post('/api/patients/:id/consent', (req, res) => {
+    const transcript = str(req.body?.transcript, 400).trim();
+    const rec = consentFromAnswer(transcript, new Date().toISOString());
+    if (!rec) return res.json({ status: 'unclear' });
+    const p = store.setConsent(req.params.id, rec);
+    if (!p) return res.status(404).json({ error: 'unknown patient' });
+    console.log(`[consent] ${p.id}: ${rec.granted ? 'granted' : 'refused'}`);
+    res.json({ status: rec.granted ? 'granted' : 'refused', consent: rec });
+  });
+
+  // ---------- family voice line: "ask anything" ----------
+  app.post('/api/line/ask', (req, res) => {
+    const b = req.body ?? {};
+    const patient = store.snapshot.patients.find((p) => p.id === b.patient_id);
+    const transcript = str(b.transcript, 600).trim();
+    if (!patient) return res.status(404).json({ error: 'unknown patient' });
+    if (!transcript) return res.status(400).json({ error: 'empty question' });
+    const lang: Lang = b.lang === 'en' || b.lang === 'kn' || b.lang === 'hi' ? b.lang : patient.language;
+    const { result, question } = store.askLine({
+      patientId: patient.id,
+      transcript,
+      lang,
+      sessionKind: isKind(b.session_kind) ? b.session_kind : 'line',
+      instructionId: b.instruction_id ? str(b.instruction_id, 200) : undefined,
+    });
+    console.log(`[line] ${patient.id}: ${result.kind}`);
+    res.json({
+      kind: result.kind,
+      reply: result.reply,
+      questionId: question.id,
+      answerId: result.kind === 'approved' ? result.answer.id : undefined,
+      instructionId: result.kind === 'plan' ? result.instruction.id : undefined,
+    });
+  });
+
+  app.post('/api/questions/:id/answer', nurse, (req, res) => {
+    const b = req.body ?? {};
+    const keywords = (Array.isArray(b.keywords) ? b.keywords : str(b.keywords, 300).split(','))
+      .map((k: unknown) => String(k).trim().toLowerCase())
+      .filter(Boolean)
+      .slice(0, 8);
+    const q = store.snapshot.questions.find((x) => x.id === req.params.id);
+    const patient = q && store.snapshot.patients.find((p) => p.id === q.patient_id);
+    const lang: Lang = b.lang === 'en' || b.lang === 'kn' || b.lang === 'hi' ? b.lang : patient?.language ?? 'hi';
+    const rec = store.answerQuestion(req.params.id, {
+      answer: str(b.answer, 1000),
+      keywords,
+      scope: b.scope === 'all' ? 'all' : 'patient',
+      approvedBy: str(b.approved_by, 80) || 'Ward nurse',
+      lang,
+    });
+    if (!rec) return res.status(400).json({ error: 'need an answer and at least one keyword' });
+    res.json(rec);
+  });
+
+  // ---------- dose-time voice reminders ----------
+  app.post('/api/doses', (req, res) => {
+    const b = req.body ?? {};
+    const slot = b.slot === 'morning' || b.slot === 'afternoon' || b.slot === 'night' ? b.slot : null;
+    if (!slot) return res.status(400).json({ error: 'bad slot' });
+    // Reminder calls are outbound: only with the family's recorded consent.
+    const patient = store.snapshot.patients.find((p) => p.id === b.patient_id);
+    if (patient && !mayCall(patient.consent)) return res.status(409).json({ error: 'no consent to call this family' });
+    const out = store.recordDose({
+      patientId: str(b.patient_id, 100),
+      instructionId: str(b.instruction_id, 200),
+      slot,
+      transcript: str(b.transcript, 400),
+    });
+    if (!out) return res.status(404).json({ error: 'no such dose in the plan' });
+    res.json(out);
   });
 
   app.post('/api/alerts/:id/resolve', nurse, (req, res) => {
@@ -351,6 +436,10 @@ export function createApp(store: Store, auth: NurseAuth = new NurseAuth()) {
   app.post('/api/ivr/call', nurse, async (req, res) => {
     const patientId = str(req.body?.patientId, 100);
     if (!patientId) return res.status(400).json({ error: 'patientId is required' });
+    // A real outbound call needs the family's recorded consent (DPDP Act 2023). Simulated calls are allowed for demos.
+    const patient = store.snapshot.patients.find((p) => p.id === patientId);
+    if (ivrEnabled && patient && !mayCall(patient.consent))
+      return res.status(409).json({ error: 'The family has not given consent to calls yet. Capture it on the family line first.' });
     try {
       res.json(await ivr.placeOutboundCall(patientId, reqBaseUrl(req)));
     } catch (e) {
@@ -412,9 +501,9 @@ export function createApp(store: Store, auth: NurseAuth = new NurseAuth()) {
   app.get('/favicon.ico', (_req, res) => res.status(204).end());
 
   // ---------- static app + SPA fallback ----------
-  if (DIST) {
-    app.use(express.static(DIST, { index: false, maxAge: '1h' }));
-    app.get('*', (_req, res) => res.sendFile(path.join(DIST, 'index.html')));
+  if (dist) {
+    app.use(express.static(dist, { index: false, maxAge: '1h' }));
+    app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
   } else {
     app.get('*', (_req, res) =>
       res.status(503).send('<h1>SamjhaKya</h1><p>Frontend not built. Run <code>npm run build</code> (or use <code>npm run dev</code>).</p>'),

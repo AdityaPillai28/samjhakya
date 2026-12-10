@@ -44,6 +44,8 @@
 - A full-screen voice session in their language, with one control: a 3D voice orb that reacts as it listens, thinks and speaks.
 - Wrong or partial answers get a simple re-explanation, then a differently worded question, or a follow-up that asks only about the missing piece.
 - A day-3 phone check that stops at once and says *"call 108"* if a red-flag symptom is mentioned.
+- **A family voice line (`/line/:id`) for the 30 days at home:** ask anything by voice. Answers come only from clinician-approved content; anything new goes to the nurse, whose answer is then spoken to every family who asks the same thing.
+- **Dose-time reminder calls:** "Has the Aspirin been given? Say yes or no." Answers in Hindi, Kannada or English are logged.
 
 </td>
 <td width="50%" valign="top">
@@ -53,6 +55,9 @@
 - A patient chart with the discharge plan, the exact words of every answer, and what was missing.
 - Agree / Override review of every grade, plus a CSV audit export.
 - Custom plans, EHR import (HL7 FHIR R4, JSON, CSV, text) and an optional real IVR call.
+- **A call-back queue with an escalation ladder:** a home emergency goes to the family (108), the ward, the on-call doctor and the patient's ASHA worker, and auto-calls the doctor if no nurse acknowledges it in 10 minutes. Missed critical medicines and unanswered questions become call-backs.
+- **Medicine adherence** per dose from the reminder calls, and a predicted-memory view that decides what each follow-up call re-checks.
+- **Live readmission risk** per family (LACE index + what the voice system hears), a **30-day care-journey timeline**, an **Outcomes** page for hospital leadership, and **voice consent** (DPDP Act 2023) before any automated call.
 
 </td>
 </tr>
@@ -293,6 +298,7 @@ Every integration is configured in `.env.example` and falls back cleanly when un
   - Opening the app on a phone via a LAN IP over plain http (e.g. `http://192.168.1.5:3000`) blocks the mic.
   - For phone testing, use HTTPS (e.g. a tunnel) or Chrome's "insecure origins treated as secure" flag.
 - **Internet is required:** Chrome's `hi-IN` / `kn-IN` recognition runs on Google's servers.
+- **The most natural free Hindi voice is in Microsoft Edge** (Swara / Madhur Online). The app picks an Indian neural voice automatically and speaks Hindi from hand-checked Devanagari (`src/shared/hindiSpeech.ts`), not English-phonetic Roman text. With `SARVAM_API_KEY` set, Sarvam Bulbul v3 is used instead.
 
 ## ⚠️ Limitations
 
@@ -312,6 +318,8 @@ src/components/    voice orb (three.js), nurse PIN menu, patient/plan/EHR modals
 ```
 
 ## 📚 Docs
+
+- **[System design](docs/SYSTEM_DESIGN.md):** the 30-day voice care loop, architecture (built vs target), safety invariants, risk model, scale and cost model, privacy, pilot design.
 
 | Document | What's inside |
 |---|---|

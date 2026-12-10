@@ -6,8 +6,16 @@ import { randomUUID } from 'node:crypto';
 import { buildInstructionFromDraft, type DraftInstructionInput } from '../src/shared/planBuilder';
 import { materializeImportedInstructions, parseEhrPayload } from '../src/shared/ehrImport';
 import { buildInstructions, seedState } from '../src/shared/seed';
+import { answerFamilyQuestion, type LineResult } from '../src/shared/careLine';
+import { doseNeedsCallback, doseSchedule, localDay, parseYesNo } from '../src/shared/doses';
+import { initialEscalations, levelFor, overdueEscalation } from '../src/shared/escalation';
 import type {
   Alert,
+  ApprovedAnswer,
+  ConsentRecord,
+  DoseLog,
+  DoseSlot,
+  Lang,
   Attempt,
   ClinicianReview,
   DbState,
@@ -65,6 +73,8 @@ export class Store {
           parsed.variants ??= [];
           parsed.history ??= [];
           migrateTemplateKeys(parsed);
+          parsed.answers ??= [];
+          parsed.doses ??= [];
           // a server restart ends any session that was running
           parsed.patients.forEach((p) => (p.active_session = null));
           console.log(`[store] loaded ${this.dbFile}`);
@@ -138,7 +148,8 @@ export class Store {
     const s = this.state;
     const p = s.patients.find((x) => x.id === patientId);
     if (!p) return 'not_started';
-    if (s.alerts.some((a) => a.patient_id === patientId && !a.resolved)) return 'alert';
+    // An unanswered family question waits in the call-back queue but does not make the patient "ALERT".
+    if (s.alerts.some((a) => a.patient_id === patientId && !a.resolved && a.kind !== 'question')) return 'alert';
     if (p.active_session) return 'in_progress';
     const attempts = s.attempts.filter((a) => a.patient_id === patientId);
     if (attempts.length === 0) return 'not_started';
@@ -188,11 +199,150 @@ export class Store {
     return rec;
   }
 
-  addAlert(a: Omit<Alert, 'id' | 'created_at' | 'resolved'>): Alert {
-    const rec: Alert = { ...a, id: randomUUID(), resolved: false, created_at: new Date().toISOString() };
+  addAlert(a: Omit<Alert, 'id' | 'created_at' | 'resolved' | 'level' | 'escalations'>): Alert {
+    const created_at = new Date().toISOString();
+    const patient = this.state.patients.find((p) => p.id === a.patient_id);
+    const rec: Alert = {
+      ...a,
+      id: randomUUID(),
+      resolved: false,
+      created_at,
+      level: levelFor(a.kind),
+      escalations: initialEscalations(a, patient, created_at, this.smsEnabled),
+    };
     this.state.alerts.push(rec);
     this.changed();
     return rec;
+  }
+
+  /** true once a real SMS/voice provider is wired for escalations (Twilio); otherwise steps are marked simulated */
+  smsEnabled = false;
+
+  acknowledgeAlert(id: string) {
+    const a = this.state.alerts.find((x) => x.id === id);
+    if (!a) return false;
+    a.acknowledged_at ??= new Date().toISOString();
+    this.changed();
+    return true;
+  }
+
+  /** Urgent alerts nobody acknowledged in time → auto-escalate to the on-call doctor. Returns how many escalated. */
+  escalateOverdue(nowMs = Date.now()): number {
+    let n = 0;
+    for (const a of this.state.alerts) {
+      const e = overdueEscalation(a, nowMs, this.smsEnabled);
+      if (e) {
+        (a.escalations ??= []).push(e);
+        n++;
+      }
+    }
+    if (n) this.changed();
+    return n;
+  }
+
+  /** Family voice line: answer from approved content, else route to the nurse. Logs everything. */
+  askLine(input: { patientId: string; transcript: string; lang: Lang; sessionKind?: SessionKind | 'line'; instructionId?: string }): {
+    result: LineResult;
+    question: OutOfPlanQuestion;
+  } {
+    const s = this.state;
+    const result = answerFamilyQuestion(input.transcript, {
+      patientId: input.patientId,
+      lang: input.lang,
+      instructions: s.instructions,
+      answers: s.answers,
+    });
+    const question: OutOfPlanQuestion = {
+      id: randomUUID(),
+      patient_id: input.patientId,
+      instruction_id: input.instructionId ?? (result.kind === 'plan' ? result.instruction.id : ''),
+      session_kind: input.sessionKind ?? 'line',
+      transcript: input.transcript,
+      created_at: new Date().toISOString(),
+      status: result.kind === 'nurse' ? 'open' : 'auto',
+      answer_id: result.kind === 'approved' ? result.answer.id : undefined,
+      reply: result.reply,
+    };
+    s.questions.push(question);
+    if (result.kind === 'approved') result.answer.uses += 1;
+    if (result.kind === 'red_flag') {
+      this.addAlert({
+        patient_id: input.patientId,
+        instruction_id: null,
+        kind: 'red_flag',
+        reason: `Family line red flag: "${result.flag}": family told to call 108`,
+        transcript: input.transcript,
+      });
+    } else if (result.kind === 'nurse') {
+      this.addAlert({
+        patient_id: input.patientId,
+        instruction_id: question.id,
+        kind: 'question',
+        reason: 'Family question waiting for a nurse answer',
+        transcript: input.transcript,
+      });
+    } else this.changed();
+    return { result, question };
+  }
+
+  /** Nurse answers a family question once; the answer is then reused by voice for similar questions. */
+  answerQuestion(questionId: string, input: { answer: string; keywords: string[]; scope: 'patient' | 'all'; approvedBy: string; lang: Lang }): ApprovedAnswer | null {
+    const s = this.state;
+    const q = s.questions.find((x) => x.id === questionId);
+    if (!q || !input.answer.trim() || !input.keywords.length) return null;
+    const rec: ApprovedAnswer = {
+      id: randomUUID(),
+      patient_id: input.scope === 'all' ? null : q.patient_id,
+      keywords: input.keywords,
+      question: q.transcript,
+      answer: input.answer.trim(),
+      lang: input.lang,
+      approved_by: input.approvedBy,
+      created_at: new Date().toISOString(),
+      uses: 0,
+    };
+    s.answers.push(rec);
+    q.status = 'answered';
+    q.answer_id = rec.id;
+    for (const a of s.alerts) if (a.kind === 'question' && a.instruction_id === q.id) a.resolved = true;
+    this.changed();
+    return rec;
+  }
+
+  /** A dose-reminder answer. Returns the log and whether it went to the nurse's call-back queue. */
+  recordDose(input: { patientId: string; instructionId: string; slot: DoseSlot; transcript: string; atMs?: number }): { log: DoseLog; alert: Alert | null } | null {
+    const s = this.state;
+    const ins = s.instructions.find((i) => i.id === input.instructionId && i.patient_id === input.patientId);
+    const dose = ins && doseSchedule([ins]).find((d) => d.slot === input.slot);
+    if (!ins || !dose) return null;
+    const at = input.atMs ?? Date.now();
+    const log: DoseLog = {
+      id: randomUUID(),
+      patient_id: input.patientId,
+      instruction_id: ins.id,
+      medicine: dose.medicine,
+      slot: input.slot,
+      date: localDay(at),
+      status: parseYesNo(input.transcript),
+      transcript: input.transcript,
+      created_at: new Date(at).toISOString(),
+    };
+    s.doses.push(log);
+    const reason = doseNeedsCallback(log, s.doses.filter((d) => d.patient_id === input.patientId), ins.critical);
+    const alert = reason
+      ? this.addAlert({ patient_id: input.patientId, instruction_id: ins.id, kind: 'dose_missed', reason, transcript: input.transcript })
+      : null;
+    if (!alert) this.changed();
+    return { log, alert };
+  }
+
+  /** Record the family's spoken consent answer (DPDP Act 2023). */
+  setConsent(patientId: string, consent: ConsentRecord): Patient | null {
+    const p = this.state.patients.find((x) => x.id === patientId);
+    if (!p) return null;
+    p.consent = consent;
+    this.changed();
+    return p;
   }
 
   resolveAlert(id: string) {
@@ -215,6 +365,8 @@ export class Store {
     s.attempts = s.attempts.filter((a) => a.patient_id !== patientId);
     s.alerts = s.alerts.filter((a) => a.patient_id !== patientId);
     s.questions = s.questions.filter((a) => a.patient_id !== patientId);
+    s.doses = s.doses.filter((a) => a.patient_id !== patientId);
+    s.answers = s.answers.filter((a) => a.patient_id !== patientId);
     this.changed();
   }
 
@@ -270,6 +422,8 @@ export class Store {
     this.state.attempts = this.state.attempts.filter((a) => a.patient_id !== patientId);
     this.state.alerts = this.state.alerts.filter((a) => a.patient_id !== patientId);
     this.state.questions = this.state.questions.filter((q) => q.patient_id !== patientId);
+    this.state.doses = this.state.doses.filter((q) => q.patient_id !== patientId);
+    this.state.answers = this.state.answers.filter((q) => q.patient_id !== patientId);
     this.changed();
     return true;
   }

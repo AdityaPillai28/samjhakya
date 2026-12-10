@@ -1,12 +1,15 @@
 // Browser Web Speech API implementation of SpeechProvider.
 import { ReplayRequest, StopRequest } from '../shared/engine';
+import { toSpokenHindi } from '../shared/hindiSpeech';
 import type { Lang } from '../shared/types';
 import { BCP47, MicError, type SpeechProvider, type SpeechSupport, type VoiceChoice } from './SpeechProvider';
 
 const SILENCE_MS = 2000; // our own end-of-answer timer
 const NO_SPEECH_MS = 9000; // nothing heard at all → resolve ""
 const HARD_LIMIT_MS = 30000;
-const RATE = 0.9;
+/** Neural Indian voices sound most natural near normal speed; older voices need a little slower. */
+const RATE_NEURAL = 0.97;
+const RATE_BASIC = 0.9;
 /** n-best hypotheses requested from Chrome; extra ones are only used to catch danger phrases. */
 const MAX_ALTERNATIVES = 3;
 
@@ -30,9 +33,19 @@ function loadVoices(): Promise<SpeechSynthesisVoice[]> {
   });
 }
 
+/** Known natural-sounding Indian voices (Edge/Windows neural, Chrome Google), best first. */
+const INDIAN_VOICES = [/swara/i, /madhur/i, /kajal/i, /neerja/i, /prabhat/i, /sapna/i, /gagan/i, /google.*(हिन्दी|hindi|ಕನ್ನಡ|kannada|india)/i, /kalpana/i, /hemant/i, /heera/i, /ravi/i];
+
+export function isNeural(v: SpeechSynthesisVoice): boolean {
+  return /natural|online|neural/i.test(v.name);
+}
+
 function score(v: SpeechSynthesisVoice): number {
   const n = v.name.toLowerCase();
-  return (n.includes('google') ? 4 : 0) + (n.includes('natural') || n.includes('online') ? 3 : 0) + (v.localService ? 0 : 1);
+  const indian = INDIAN_VOICES.findIndex((r) => r.test(v.name));
+  const indianScore = indian >= 0 ? 20 - indian : 0;
+  // Indian-accented neural voices beat everything; a robotic default (e.g. "Microsoft Hemant" desktop) ranks last.
+  return indianScore + (isNeural(v) ? 10 : 0) + (n.includes('google') ? 4 : 0) + (v.localService ? 0 : 1) + (/-in$/i.test(v.lang.replace('_', '-')) ? 3 : 0);
 }
 
 function bestVoice(voices: SpeechSynthesisVoice[], bcp: string): SpeechSynthesisVoice | null {
@@ -87,7 +100,8 @@ export class WebSpeechProvider implements SpeechProvider {
     const token = ++this.speakToken;
     speechSynthesis.cancel();
     const voice = bestVoice(this.voices.length ? this.voices : speechSynthesis.getVoices(), BCP47[lang]);
-    const parts = chunks(text);
+    // Hindi voices read Roman letters with English phonetics; give them the Devanagari twin.
+    const parts = chunks(lang === 'hi' || voice?.lang?.toLowerCase().startsWith('hi') ? toSpokenHindi(text) : text);
     return new Promise<void>((resolve) => {
       let i = 0;
       const next = () => {
@@ -96,7 +110,7 @@ export class WebSpeechProvider implements SpeechProvider {
         const u = new SpeechSynthesisUtterance(part);
         u.lang = voice?.lang ?? BCP47[lang];
         if (voice) u.voice = voice;
-        u.rate = RATE;
+        u.rate = voice && isNeural(voice) ? RATE_NEURAL : RATE_BASIC;
         // Chrome occasionally never fires onend — guard with a length-based timeout.
         const guard = setTimeout(done, 2500 + part.length * 110);
         let finished = false;

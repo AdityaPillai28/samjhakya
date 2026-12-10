@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, useStore } from '../api';
+import { followUpCallMs } from '../shared/memory';
 import { itemsForSession, SessionEngine, type EngineIO, type EngineView } from '../shared/engine';
 import type { Lang, Patient, SessionKind } from '../shared/types';
 import { MicError, type SpeechProvider, type VoiceChoice } from '../speech/SpeechProvider';
@@ -86,9 +87,11 @@ export function useFamilySession(patientId: string, kind: SessionKind, demo: Sce
     const vc = await provider.chooseVoice(p.language);
     setVoice(vc);
     const lang = vc.speakLang;
+    const patientAttempts = s.attempts.filter((a) => a.patient_id === p.id);
     const items = itemsForSession(
       s.instructions.filter((i) => i.patient_id === p.id),
       kind,
+      kind === 'day3' ? { attempts: patientAttempts, atMs: followUpCallMs(patientAttempts, p.discharge_date) } : undefined,
     );
 
     const io: EngineIO = {
@@ -103,7 +106,10 @@ export function useFamilySession(patientId: string, kind: SessionKind, demo: Sce
         await api.alert({ ...a, patient_id: p.id }).catch(() => {});
       },
       logQuestion: async (q) => {
-        await api.question({ ...q, patient_id: p.id, session_kind: kind }).catch(() => {});
+        // Same brain as the family line: approved answers are spoken back, the rest goes to the nurse.
+        const r = await api.ask({ patient_id: p.id, transcript: q.transcript, lang, session_kind: kind, instruction_id: q.instruction_id }).catch(() => null);
+        if (!r) await api.question({ ...q, patient_id: p.id, session_kind: kind }).catch(() => {});
+        return r && (r.kind === 'approved' || r.kind === 'plan') ? r.reply : undefined;
       },
     };
     const engine = new SessionEngine({ kind, lang, items, maxItems: scenario?.maxItems }, io, setView);

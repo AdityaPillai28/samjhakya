@@ -19,7 +19,8 @@
 
 import { detectRedFlag, gradeRule, isOutOfPlanQuestion } from './ruleGrader';
 import { otherDrugShort } from './pillMatch';
-import type { GradeResult, Instruction, Lang, Medication, PillCheck, SessionKind, Verdict } from './types';
+import { selectRechecks } from './memory';
+import type { Attempt, GradeResult, Instruction, Lang, Medication, PillCheck, SessionKind, Verdict } from './types';
 
 export const MAX_RETRIES = 2; // => at most 3 attempts per instruction
 /** Below this speech-recognition confidence (0–1) a not-understood answer earns one free re-listen. 0 = unknown, ignored. */
@@ -111,10 +112,23 @@ export function orderItems(items: Instruction[]): Instruction[] {
 }
 
 /** Items for a session: bedside = discharge plan; day-3 = re-check of top critical discharge item + home questions. */
-export function itemsForSession(all: Instruction[], kind: SessionKind): Instruction[] {
+export interface FollowUpContext {
+  /** this patient's answers so far — drives the memory model */
+  attempts: Attempt[];
+  /** when the call happens (epoch ms) */
+  atMs: number;
+}
+
+/**
+ * Items for a session. Bedside = the discharge plan, critical first.
+ * Home call = discharge instructions to re-check + the day-3 symptom questions. With a
+ * FollowUpContext, the re-checks are chosen by the memory model (what is most likely to have
+ * been forgotten by then); without one, the first critical instruction is re-checked.
+ */
+export function itemsForSession(all: Instruction[], kind: SessionKind, ctx?: FollowUpContext): Instruction[] {
   if (kind === 'discharge') return orderItems(all.filter((i) => i.stage === 'discharge'));
   const orderedDischarge = orderItems(all.filter((i) => i.stage === 'discharge'));
-  const recheck = orderedDischarge.slice(0, 1);
+  const recheck = ctx ? selectRechecks(orderedDischarge, ctx.attempts, ctx.atMs) : orderedDischarge.slice(0, 1);
   const home = all.filter((i) => i.stage === 'day3').sort((a, b) => a.position - b.position);
   return [...recheck, ...home];
 }
@@ -207,7 +221,8 @@ export interface EngineIO {
   listenConfidence?(): number | null;
   recordAttempt(a: AttemptRecord): Promise<void>;
   raiseAlert(a: { instruction_id: string | null; kind: 'not_understood' | 'red_flag'; reason: string; transcript: string }): Promise<void>;
-  logQuestion(q: { instruction_id: string; transcript: string }): Promise<void>;
+  /** Logs an out-of-plan question; may return an approved answer to speak instead of "I'll tell the nurse". */
+  logQuestion(q: { instruction_id: string; transcript: string }): Promise<string | void>;
   /**
    * "Show me the pill": open the camera and resolve with the strip check once the strip is read
    * (or "unreadable" on timeout). null = no camera / not available: the check is skipped. Optional.
@@ -410,8 +425,9 @@ export class SessionEngine {
       // Out-of-plan question
       if (!oopUsed && isOutOfPlanQuestion(item, transcript)) {
         oopUsed = true;
-        await this.io.logQuestion({ instruction_id: item.id, transcript });
-        await this.say(PHRASES.outOfPlan[lang], 'OUT_OF_PLAN');
+        // The family line answers it by voice if a clinician already approved an answer.
+        const reply = await this.io.logQuestion({ instruction_id: item.id, transcript });
+        await this.say(reply || PHRASES.outOfPlan[lang], 'OUT_OF_PLAN');
         continue; // re-ask (same attempt number)
       }
 

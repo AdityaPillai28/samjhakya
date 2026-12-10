@@ -14,7 +14,11 @@ const cleanups: (() => void)[] = [];
 function makeTestApp() {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'samjhakya-api-'));
   const store = new Store(dir);
-  const { app, ivr } = createApp(store);
+  // A stand-in built frontend, so SPA routes are testable on a fresh clone (no `npm run build` needed).
+  const dist = path.join(dir, 'dist');
+  fs.mkdirSync(dist);
+  fs.writeFileSync(path.join(dist, 'index.html'), '<!doctype html><title>SamjhaKya</title><div id="root"></div>');
+  const { app, ivr } = createApp(store, { distDir: dist });
   cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
   return { app, store, ivr };
 }
@@ -254,5 +258,55 @@ describe('Express API & SPA routes end-to-end', () => {
     const twiml = await invokeApp(app, 'POST', `/api/ivr/twiml?callId=${encodeURIComponent(session.id)}`);
     expect(twiml.status).toBe(200);
     expect(twiml.text).toContain('<Gather');
+  });
+});
+
+describe('family voice line, dose reminders, escalation (API)', () => {
+  it('question → nurse answers once → same question reworded is answered by voice', async () => {
+    const { app, store } = makeTestApp();
+    const first = (await invokeApp(app, 'POST', '/api/line/ask', { patient_id: 'ramesh', transcript: 'Kya papa chai pee sakte hain?' })).json();
+    expect(first.kind).toBe('nurse');
+    expect(store.snapshot.alerts.find((a) => a.kind === 'question')?.level).toBe('callback');
+
+    const ans = await invokeApp(app, 'POST', `/api/questions/${first.questionId}/answer`, {
+      answer: 'Din mein ek ya do cup chai theek hai.',
+      keywords: 'chai',
+    }, await nurseHeaders(app));
+    expect(ans.status).toBe(200);
+    expect(store.snapshot.alerts.find((a) => a.kind === 'question')?.resolved).toBe(true);
+
+    const again = (await invokeApp(app, 'POST', '/api/line/ask', { patient_id: 'ramesh', transcript: 'Papa ko chai de sakte hain?' })).json();
+    expect(again.kind).toBe('approved');
+    expect(again.reply).toContain('ek ya do cup chai');
+    expect(store.snapshot.answers[0].uses).toBe(1);
+  });
+
+  it('a red flag on the line raises an urgent alert with the full escalation ladder', async () => {
+    const { app, store } = makeTestApp();
+    const r = (await invokeApp(app, 'POST', '/api/line/ask', { patient_id: 'ramesh', transcript: 'Papa ki saans phool rahi hai' })).json();
+    expect(r.kind).toBe('red_flag');
+    const alert = store.snapshot.alerts.find((a) => a.patient_id === 'ramesh')!;
+    expect(alert.level).toBe('urgent');
+    expect(alert.escalations!.map((e) => e.to)).toEqual(['family', 'ward', 'doctor', 'asha']);
+    expect(store.escalateOverdue(Date.parse(alert.created_at) + 11 * 60_000)).toBe(1);
+    expect(alert.escalations!.at(-1)!.channel).toBe('call');
+    expect((await invokeApp(app, 'POST', `/api/alerts/${alert.id}/ack`, {}, await nurseHeaders(app))).status).toBe(200);
+  });
+
+  it('dose reminder: "haan" is logged as taken; a missed critical dose goes to the call-back queue', async () => {
+    const { app, store } = makeTestApp();
+    // no consent yet → no reminder calls
+    expect((await invokeApp(app, 'POST', '/api/doses', { patient_id: 'ramesh', instruction_id: 'ramesh-i2', slot: 'afternoon', transcript: 'haan' })).status).toBe(409);
+    expect((await invokeApp(app, 'POST', '/api/patients/ramesh/consent', { transcript: 'hmm' })).json().status).toBe('unclear');
+    expect((await invokeApp(app, 'POST', '/api/patients/ramesh/consent', { transcript: 'Haan, theek hai' })).json().status).toBe('granted');
+    expect(store.snapshot.patients.find((p) => p.id === 'ramesh')?.consent?.transcript).toBe('Haan, theek hai');
+    const ok = (await invokeApp(app, 'POST', '/api/doses', { patient_id: 'ramesh', instruction_id: 'ramesh-i2', slot: 'afternoon', transcript: 'Haan de di' })).json();
+    expect(ok.log.status).toBe('taken');
+    expect(ok.alert).toBeNull();
+    const miss = (await invokeApp(app, 'POST', '/api/doses', { patient_id: 'ramesh', instruction_id: 'ramesh-i1', slot: 'morning', transcript: 'Nahi, bhool gaye' })).json();
+    expect(miss.log.status).toBe('missed');
+    expect(miss.alert.kind).toBe('dose_missed');
+    expect(store.snapshot.patients.find((p) => p.id === 'ramesh')?.status).toBe('alert');
+    expect((await invokeApp(app, 'POST', '/api/doses', { patient_id: 'ramesh', instruction_id: 'ramesh-i2', slot: 'night', transcript: 'haan' })).status).toBe(404);
   });
 });

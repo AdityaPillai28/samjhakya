@@ -10,7 +10,7 @@ import { prunePillImages } from './pillVision';
 const PORT = Number(process.env.PORT || 3000);
 const store = new Store();
 const auth = new NurseAuth();
-const { app } = createApp(store, auth);
+const { app } = createApp(store, { auth });
 if (auth.usingDefaultPin) {
   console.warn('[auth] WARNING: NURSE_PIN is the default "1234". Set NURSE_PIN (and SESSION_SECRET) before using this with real patients.');
 }
