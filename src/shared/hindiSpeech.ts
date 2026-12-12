@@ -147,6 +147,11 @@ export const HINDI_DEVANAGARI: Record<string, string> = {
   'Jawab aate hi main aapko bataunga.': 'जवाब आते ही मैं आपको बताऊँगा।',
   'Yeh baat nurse phone par khud samjhayengi.': 'यह बात नर्स फ़ोन पर ख़ुद समझाएँगी।',
   'Kya yeh baat suljh gayi? Haan ya nahi boliye.': 'क्या यह बात सुलझ गई? हाँ या नहीं बोलिए।',
+  // family line on an ordinary phone (server/lineCall.ts)
+  'Namaste, yeh hospital ki parivaar line hai. Boliye, kya pareshani hai?': 'नमस्ते, यह हॉस्पिटल की परिवार लाइन है। बोलिए, क्या परेशानी है?',
+  'Aur kuch batana hai? Boliye, ya phone rakh dijiye.': 'और कुछ बताना है? बोलिए, या फ़ोन रख दीजिए।',
+  'Dhanyavaad. Apna khayal rakhiye.': 'धन्यवाद। अपना ख़याल रखिए।',
+  'Namaste, hospital se aapke liye jawab aaya hai.': 'नमस्ते, हॉस्पिटल से आपके लिए जवाब आया है।',
   // the sample answer used in the dentist story
   'Goli band mat kijiye, roz deni hai. Sirf heart doctor bole tabhi band karna.': 'गोली बंद मत कीजिए, रोज़ देनी है। सिर्फ़ हार्ट डॉक्टर बोलें तभी बंद करना।',
 };

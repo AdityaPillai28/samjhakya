@@ -7,6 +7,7 @@ import type { Store } from './store';
 import { aiEnabled, gradeWithAi, suggestInstructionPlan } from './aiGrader';
 import { NurseAuth } from './auth';
 import { registerCaseRoutes } from './cases';
+import { registerLineCallRoutes } from './lineCall';
 import { publicState } from './privacy';
 import { ivrBaseUrl, ivrEnabled, IvrManager, normalizeE164, verifyTwilioSignature } from './ivr';
 import { activeSpeechProvider, synthesizeSpeech, transcribeSpeech } from './speechProxy';
@@ -507,6 +508,9 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     const xml = await ivr.handleGather(callId, speechResult, baseUrl);
     res.type('text/xml').send(xml);
   });
+
+  // Families calling in, and the call back that closes a case on understanding.
+  registerLineCallRoutes(app, { store, ivr, nurse, reqBaseUrl });
 
   app.post('/api/ivr/status', (req, res) => {
     const callId = String(req.query.callId ?? '');

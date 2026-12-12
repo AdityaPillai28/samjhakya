@@ -94,6 +94,8 @@ export const api = {
   answerCase: (id: string, text: string, sayBack?: string[]) => post<CareCase>(`/api/cases/${id}/answer`, { text, say_back: sayBack }),
   confirmCase: (id: string, transcript: string) => post<ConfirmResult>(`/api/cases/${id}/confirm`, { transcript }),
   confirmCaseByPhone: (id: string, familyWords: string) => post<CareCase>(`/api/cases/${id}/confirm-by-phone`, { transcript: familyWords }),
+  /** Phone the family with the answer; the call asks them to explain it back and can close the case. */
+  callWithAnswer: (id: string) => post<{ mode: 'twilio' | 'simulated'; sid?: string; message?: string }>(`/api/cases/${id}/call`),
   /** Points that can be ticked for this case, and the question the family will be asked. */
   caseCheck: (id: string) => get<{ points: string[]; question: string }>(`/api/cases/${id}/check`),
   answerQuestion: (id: string, b: { answer: string; keywords: string[]; scope: 'patient' | 'all'; lang?: Lang }) =>

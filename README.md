@@ -103,6 +103,7 @@ npm run dev        # Express API on :3000 + SamjhaKya on :5173 + hospital dashbo
 npm test           # Vitest: rule grader, AI-reply parsing, session engine, demo scenarios, grader eval gate
 npm run eval       # grader report on the gold set (tuning + held-out), with every failure explained
 npm run eval:ai    # same, live against the AI grader (needs LLM_API_KEY)
+npm run simulate   # one family's first week at home through the real engine: kind, urgency, owner, deadline
 npm run ivr:check  # is a real phone call ready? Twilio account, caller number, public URL (places no call)
 npm run typecheck  # both apps
 npm run build && npm start   # production build on :3000; hospital dashboard at /hospital/
@@ -338,6 +339,7 @@ aether-health/     hospital dashboard (React + Vite), served at /hospital/; src/
 
 ## 📚 Docs
 
+- **[Problem cases](docs/CASES_API.md):** how a family's problem is opened, answered, and closed only when they explain the answer back.
 - **[System design](docs/SYSTEM_DESIGN.md):** the 30-day voice care loop, architecture (built vs target), safety invariants, risk model, scale and cost model, privacy, pilot design.
 
 | Document | What's inside |

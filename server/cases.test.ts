@@ -6,6 +6,8 @@ import type { AddressInfo } from 'node:net';
 import { afterEach, describe, expect, it } from 'vitest';
 import { createApp } from './app';
 import { NurseAuth } from './auth';
+import { toSpokenHindi } from '../src/shared/hindiSpeech';
+import { LINE_CALL_PHRASES } from './lineCall';
 import { Store } from './store';
 
 const cleanups: (() => void)[] = [];
@@ -104,6 +106,58 @@ describe('the dentist story over HTTP', () => {
     expect(store.snapshot.cases.some((c) => c.patient_id === 'ramesh')).toBe(false);
     await call('POST', '/api/reset', {}, true);
     expect(store.snapshot.cases.map((c) => c.patient_id).sort()).toEqual(['arvind', 'fatima', 'lakshmi']);
+  });
+});
+
+describe('the family line on an ordinary phone', () => {
+  it('every fixed Hindi sentence has a Devanagari twin', () => {
+    for (const v of Object.values(LINE_CALL_PHRASES)) expect(toSpokenHindi(v.hi)).not.toMatch(/[A-Za-z]/);
+  });
+  const form = async (base: string, url: string, body: Record<string, string>) =>
+    (await fetch(base + url, { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams(body) })).text();
+  const nextUrl = (xml: string) => new URL(xml.match(/action="([^"]+)"/)![1].replace(/&amp;/g, '&'));
+  const go = (u: URL) => u.pathname + u.search;
+
+  it('they call, say the problem, get the case sentence; they call again and close it by explaining', async () => {
+    const { store, base, call } = await boot();
+    const From = store.snapshot.patients.find((p) => p.id === 'sunita')!.phone;
+    const hello = await form(base, '/api/ivr/inbound', { From });
+    expect(hello).toContain('क्या परेशानी है');
+    const promise = await form(base, go(nextUrl(hello)), { SpeechResult: DENTIST });
+    expect(promise).toContain('बंद मत कीजिए');
+    expect(promise).toContain('और कुछ बताना है');
+    const c = store.snapshot.cases.find((x) => x.patient_id === 'sunita')!;
+    expect(c.kind).toBe('stop_medicine');
+
+    expect((await call('POST', `/api/cases/${c.id}/call`, {}, true)).status).toBe(409); // nothing to say yet
+    await call('POST', `/api/cases/${c.id}/answer`, { text: KEEP }, true);
+    const answer = await form(base, '/api/ivr/inbound', { From });
+    expect(answer).toContain('जवाब आया है');
+    expect(answer).toContain('तो अब आप क्या करेंगे');
+    const again = await form(base, go(nextUrl(answer)), { SpeechResult: 'theek hai kal se goli band' });
+    expect(again).toContain('एक बार फिर सुनिए');
+    const done = await form(base, go(nextUrl(again)), { SpeechResult: 'गोली रोज देनी है डॉक्टर बोले बिना बंद नहीं करनी' });
+    expect(done).toContain('सुलझ गई');
+    expect(done).toContain('<Hangup/>');
+    expect(store.getCase(c.id)!.status).toBe('solved');
+  });
+
+  it('an emergency on the phone: 108 twice, then off the line', async () => {
+    const { base } = await boot();
+    const xml = await form(base, '/api/ivr/line?patient=ramesh&turn=1', { SpeechResult: 'papa ke seene mein bahut dard ho raha hai' });
+    expect(xml.match(/एक सौ आठ/g)).toHaveLength(2);
+    expect(xml).toContain('<Hangup/>');
+    expect(xml).not.toContain('<Gather');
+  });
+
+  it('an unknown number reaches the sample patient and never hears anyone else’s answer', async () => {
+    const { store, base, call } = await boot();
+    const c = (await call('POST', '/api/line/ask', { patient_id: 'ramesh', transcript: DENTIST })).body.case;
+    await call('POST', `/api/cases/${c.id}/answer`, { text: KEEP }, true);
+    const xml = await form(base, '/api/ivr/inbound', { From: '+44 7700 900123' });
+    expect(xml).toContain('क्या परेशानी है');
+    expect(xml).not.toContain('जवाब आया है');
+    expect(store.getCase(c.id)!.status).toBe('answered');
   });
 });
 
