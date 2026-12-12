@@ -6,6 +6,7 @@ import { fileURLToPath } from 'node:url';
 import type { Store } from './store';
 import { aiEnabled, gradeWithAi, suggestInstructionPlan } from './aiGrader';
 import { NurseAuth } from './auth';
+import { registerCareRoutes } from './care';
 import { registerCaseRoutes } from './cases';
 import { registerLineCallRoutes } from './lineCall';
 import { publicState } from './privacy';
@@ -146,6 +147,7 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     if (!p) return res.status(404).end();
     res.set('cache-control', 'private, max-age=3600').type('jpeg').sendFile(p);
   });
+  registerCareRoutes(app, { store, nurse, openCase: store.openCase });
 
   // ---------- session / attempts / alerts / questions ----------
   app.post('/api/patients/:id/session', (req, res) => {

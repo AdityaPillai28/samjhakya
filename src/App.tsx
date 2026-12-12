@@ -8,6 +8,9 @@ import OutcomesPage from './pages/OutcomesPage';
 import CallPage from './pages/CallPage';
 import FieldStudyPage from './pages/FieldStudyPage';
 import { JuryBoardPage, JuryJoinPage } from './pages/JuryPages';
+import CardPage from './pages/CardPage';
+import CirclePage from './pages/CirclePage';
+import HomePage from './pages/HomePage';
 import { MicDeniedPage, NotFoundPage, UnsupportedPage } from './pages/InfoPages';
 
 export default function App() {
@@ -30,6 +33,9 @@ export default function App() {
         <Route path="/field" element={<FieldStudyPage />} />
         <Route path="/jury" element={<JuryBoardPage />} />
         <Route path="/j" element={<JuryJoinPage />} />
+        <Route path="/home/:id" element={<HomePage />} />
+        <Route path="/card/:token" element={<CardPage />} />
+        <Route path="/circle/:id" element={<CirclePage />} />
         <Route path="/mic-denied" element={<MicDeniedPage />} />
         <Route path="/unsupported" element={<UnsupportedPage />} />
         <Route path="*" element={<NotFoundPage />} />
