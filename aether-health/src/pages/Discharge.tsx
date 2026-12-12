@@ -1,12 +1,12 @@
 import { useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { AlertOctagon, ExternalLink, HeartHandshake, Loader2, MessageSquareQuote, Phone, ShieldAlert, ShieldCheck, UserPlus, Users } from 'lucide-react';
+import { AlertOctagon, Clock3, ExternalLink, HeartHandshake, Loader2, MessageSquareQuote, Phone, ShieldAlert, ShieldCheck, UserPlus, Users } from 'lucide-react';
 import type { Patient } from '@/types';
 import { PageHeader } from '@/components/layout/PageHeader';
 import { Badge, type Tone } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Avatar, EmptyState, Panel, PanelHeader, Progress } from '@/components/ui/misc';
-import { EnrolDialog, LiveCallCard, SkOffline, TeachBackBadge, tbKey, useTeachBackActions } from '@/components/teachback/TeachBack';
+import { countTeachBack, EnrolDialog, LiveCallCard, SkOffline, TeachBackBadge, tbKey, useTeachBackActions } from '@/components/teachback/TeachBack';
 import { useHospital } from '@/store/hospital';
 import { DEPT } from '@/data/reference';
 import { findSkPatient, skUrl, teachBackFor, useSk, type TeachBack } from '@/services/samjhakya';
@@ -53,6 +53,7 @@ export default function Discharge() {
     [patients, state],
   );
 
+  const counts = countTeachBack(rows.map((r) => r.tb));
   const linkedIds = new Set(rows.map((r) => r.tb.sk.id));
   const alerts = rows.flatMap((r) => r.tb.openAlerts.map((a) => ({ a, p: r.p }))).sort((x, y) => (x.a.kind === 'red_flag' ? -1 : 0) - (y.a.kind === 'red_flag' ? -1 : 0) || y.a.created_at.localeCompare(x.a.created_at));
   const liveCalls = calls.filter((c) => linkedIds.has(c.patientId)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt));
@@ -61,6 +62,7 @@ export default function Discharge() {
   return (
     <>
       <PageHeader
+        sample={false}
         title="Discharge follow-up"
         description="Whether each cardiac patient’s family understood the discharge plan, checked by voice in SamjhaKya before and after they go home."
         meta={
@@ -87,12 +89,17 @@ export default function Discharge() {
               Connection lost. Showing the last results received; reconnecting automatically.
             </p>
           )}
-          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-4">
-            <Stat label="Families enrolled" value={rows.length} icon={<Users />} tone="brand" />
-            <Stat label="Understood the plan" value={rows.filter((r) => r.tb.ready).length} icon={<ShieldCheck />} tone="ok" />
-            <Stat label="Need re-teaching" value={rows.filter((r) => !r.tb.ready).length} icon={<ShieldAlert />} tone="warn" />
-            <Stat label="Open alerts from home" value={alerts.length} icon={<AlertOctagon />} tone="crit" />
+          <div className="grid grid-cols-2 gap-4 md:grid-cols-3 xl:grid-cols-5">
+            <Stat label="Understood the plan" value={counts.ready} icon={<ShieldCheck />} tone="ok" />
+            <Stat label="Need re-teaching" value={counts.gaps} icon={<ShieldAlert />} tone="warn" />
+            <Stat label="In progress" value={counts.in_progress} icon={<Clock3 />} tone="brand" />
+            <Stat label="Not started" value={counts.not_started} icon={<Users />} tone="brand" />
+            <Stat label="Danger signs" value={counts.danger} icon={<AlertOctagon />} tone="crit" />
           </div>
+          <p className="-mt-2 text-sm text-ink-2">
+            {rows.length} {rows.length === 1 ? 'family' : 'families'} enrolled. Each is counted once, in the first group that applies.
+            {alerts.length > 0 && ` ${alerts.length} open ${alerts.length === 1 ? 'alert' : 'alerts'} from home.`}
+          </p>
 
           <div className="grid grid-cols-1 gap-5 2xl:grid-cols-[minmax(0,1fr)_380px]">
             <Panel>

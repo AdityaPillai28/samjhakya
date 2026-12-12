@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
-import { AlertIcon, CheckIcon, GridIcon, MicSmallIcon, PhoneIcon, PulseIcon } from './Icons';
+import { AlertIcon, CheckIcon, ChevronDownIcon, GridIcon, MicSmallIcon, PhoneIcon, PulseIcon, UserIcon } from './Icons';
 import type { ReactNode } from 'react';
-import type { PatientStatus, Verdict } from '../shared/types';
+import type { DbState, PatientStatus, Verdict } from '../shared/types';
 import { api, useNurseSignedIn, useStore } from '../api';
 import { PinPad } from './PinPad';
 
@@ -82,169 +82,121 @@ export function AiBadge() {
   );
 }
 
-const STATUS_DOT: Record<PatientStatus, string> = {
-  alert: 'bg-ember-600',
-  in_progress: 'bg-med-500',
-  not_started: 'bg-ink-300',
-  all_clear: 'bg-sage',
-};
-
-function SideLink({
-  to,
-  icon,
-  label,
-  active,
-  badge,
-}: {
-  to: string;
-  icon: ReactNode;
-  label: string;
-  active: boolean;
-  badge?: ReactNode;
-}) {
-  return (
-    <Link
-      to={to}
-      className={`group flex items-center gap-3 rounded-2xl px-2 py-1.5 text-[14px] font-medium transition-colors ${
-        active ? 'bg-med-50 text-med-800' : 'text-ink-500 hover:bg-paper-100 hover:text-ink'
-      }`}
-    >
-      <span
-        className={`grid place-items-center h-9 w-9 rounded-full shrink-0 transition-colors ${
-          active ? 'bg-med-600 text-white shadow-sm' : 'bg-paper-100 text-ink-500 group-hover:bg-white group-hover:text-ink'
-        }`}
-      >
-        {icon}
-      </span>
+function SideLink({ to, icon, label, active, badge, external }: { to: string; icon: ReactNode; label: string; active: boolean; badge?: ReactNode; external?: boolean }) {
+  const cls = `group flex items-center gap-3 rounded-lg px-2.5 py-2 text-[14px] font-medium transition-colors ${
+    active ? 'bg-med-50 text-med-800' : 'text-ink-500 hover:bg-paper-200 hover:text-ink'
+  }`;
+  const body = (
+    <>
+      <span className={`shrink-0 ${active ? 'text-med-700' : 'text-ink-400 group-hover:text-ink'}`}>{icon}</span>
       <span className="flex-1 truncate">{label}</span>
       {badge}
+      {external && (
+        <span aria-hidden className="text-ink-400">
+          ↗
+        </span>
+      )}
+    </>
+  );
+  return external ? (
+    <a href={to} className={cls}>
+      {body}
+    </a>
+  ) : (
+    <Link to={to} className={cls} aria-current={active ? 'page' : undefined}>
+      {body}
     </Link>
   );
 }
 
 /** Aether Health, the hospital dashboard: same server at /hospital/, its own dev server in development. */
-const HOSPITAL_URL = import.meta.env.DEV ? 'http://localhost:5180/' : '/hospital/';
+export const HOSPITAL_URL = import.meta.env.DEV ? 'http://localhost:5180/' : '/hospital/';
+
+const TOOLS: { to: string; label: string; icon: ReactNode }[] = [
+  { to: '/story', label: 'The story (stage)', icon: <PulseIcon width={16} height={16} /> },
+  { to: '/session/ramesh', label: 'Bedside voice check', icon: <MicSmallIcon width={16} height={16} /> },
+  { to: '/call/ramesh', label: 'Day-3 call', icon: <PhoneIcon width={16} height={16} /> },
+  { to: '/line/ramesh', label: 'Family voice line', icon: <MicSmallIcon width={16} height={16} /> },
+  { to: '/field', label: 'Field study', icon: <CheckIcon width={16} height={16} /> },
+  { to: '/jury', label: 'Jury mode', icon: <GridIcon width={16} height={16} /> },
+];
 
 function Sidebar() {
   const { state, connected, aiGrader, speechProvider } = useStore();
-  const { pathname, search } = useLocation();
-  const params = new URLSearchParams(search);
-  const openAlerts = state?.alerts.filter((a) => !a.resolved).length ?? 0;
-  const patients = state ? state.patients.filter((p) => p.cohort !== 'jury').sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.name.localeCompare(b.name)) : [];
-  const onWorklist = pathname === '/nurse';
+  const { pathname } = useLocation();
+  const urgent = urgentCount(state);
   const speechLabel = speechProvider === 'sarvam' ? 'Sarvam AI' : speechProvider === 'bhashini' ? 'Bhashini' : 'Web Speech';
+  const inTools = TOOLS.some((t) => pathname === t.to);
 
   return (
-    <aside className="hidden lg:flex fixed inset-y-4 left-4 z-30 w-[264px] flex-col rounded-[28px] bg-white/90 backdrop-blur-xl border border-white shadow-[0_20px_50px_-30px_rgba(14,27,46,0.35)]">
+    <aside className="hidden lg:flex fixed inset-y-0 left-0 z-30 w-[248px] flex-col bg-white border-r border-paper-300">
       <div className="px-5 pt-5 pb-4">
         <Link to="/nurse" className="block">
           <Wordmark />
         </Link>
-        <p className="mt-2.5 text-xs text-ink-400">Cardiology · Ward 4B</p>
+        <p className="mt-2 text-xs text-ink-500">Cardiology · Ward 4B</p>
       </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 pb-3 space-y-5">
-        <div>
-          <p className="side-label">Ward</p>
-          <div className="space-y-0.5">
-            <SideLink to="/nurse" icon={<GridIcon width={16} height={16} />} label="Worklist" active={onWorklist && params.get('status') !== 'alert'} />
-            <SideLink
-              to="/nurse?status=alert"
-              icon={<AlertIcon width={16} height={16} />}
-              label="Alerts"
-              active={onWorklist && params.get('status') === 'alert'}
-              badge={
-                openAlerts > 0 ? (
-                  <span className="grid place-items-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-ember-600 text-white text-[11px] font-bold tabular-nums">
-                    {openAlerts}
-                  </span>
-                ) : undefined
-              }
-            />
-            <SideLink to="/session/ramesh" icon={<MicSmallIcon width={16} height={16} />} label="Bedside voice check" active={false} />
-            <SideLink to="/call/ramesh" icon={<PhoneIcon width={16} height={16} />} label="Day-3 call demo" active={false} />
-            <SideLink to="/line/ramesh" icon={<MicSmallIcon width={16} height={16} />} label="Family voice line" active={false} />
-            <SideLink to="/outcomes" icon={<PulseIcon width={16} height={16} />} label="Outcomes" active={pathname === '/outcomes'} />
-            <SideLink to="/field" icon={<CheckIcon width={16} height={16} />} label="Field study" active={pathname === '/field'} />
-            <SideLink to="/jury" icon={<GridIcon width={16} height={16} />} label="Jury mode" active={pathname === '/jury'} />
-            <a
-              href={HOSPITAL_URL}
-              className="group flex items-center gap-3 rounded-2xl px-2 py-1.5 text-[14px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink"
-            >
-              <span className="grid place-items-center h-9 w-9 rounded-full shrink-0 transition-colors bg-paper-100 text-ink-500 group-hover:bg-white group-hover:text-ink">
-                <GridIcon width={16} height={16} />
-              </span>
-              <span className="flex-1">Hospital dashboard</span>
-              <span aria-hidden className="text-ink-400">↗</span>
-            </a>
-          </div>
+      <nav className="flex-1 overflow-y-auto px-3 pb-3" aria-label="Main">
+        <div className="space-y-0.5">
+          <SideLink
+            to="/nurse"
+            icon={<AlertIcon width={16} height={16} />}
+            label="Desk"
+            active={pathname === '/nurse'}
+            badge={
+              urgent > 0 ? (
+                <span className="grid place-items-center min-w-[22px] h-[22px] px-1.5 rounded-full bg-ember-600 text-white text-[11px] font-bold tabular-nums" aria-label={`${urgent} need you now`}>
+                  {urgent}
+                </span>
+              ) : undefined
+            }
+          />
+          <SideLink to="/patients" icon={<UserIcon width={16} height={16} />} label="Patients" active={pathname === '/patients' || pathname.startsWith('/patient/')} />
+          <SideLink to="/outcomes" icon={<PulseIcon width={16} height={16} />} label="Outcomes" active={pathname === '/outcomes'} />
+          <SideLink to={HOSPITAL_URL} icon={<GridIcon width={16} height={16} />} label="Hospital system" active={false} external />
         </div>
 
-        <div>
-          <p className="side-label">Patients</p>
-          <div className="space-y-0.5">
-            {patients.map((p) => {
-              const active = pathname === `/patient/${p.id}`;
-              return (
-                <Link
-                  key={p.id}
-                  to={`/patient/${p.id}`}
-                  className={`flex items-center gap-3 rounded-2xl px-2 py-1.5 text-[13px] transition-colors ${
-                    active ? 'bg-med-50 text-med-800 font-semibold' : 'text-ink-500 hover:bg-paper-100 hover:text-ink'
-                  }`}
-                >
-                  <span
-                    className={`grid place-items-center h-8 w-8 rounded-full text-[11px] font-bold shrink-0 ${
-                      active ? 'bg-med-600 text-white' : 'bg-paper-100 text-ink-500'
-                    }`}
-                  >
-                    {p.name
-                      .split(/\s+/)
-                      .slice(0, 2)
-                      .map((w) => w[0])
-                      .join('')}
-                  </span>
-                  <span className="flex-1 truncate">{p.name}</span>
-                  <span className={`h-2 w-2 rounded-full shrink-0 ${STATUS_DOT[p.status]}`} title={p.status.replace('_', ' ')} />
-                </Link>
-              );
-            })}
+        <details className="mt-5 group/tools" open={inTools || undefined}>
+          <summary className="flex cursor-pointer list-none items-center gap-2 rounded-lg px-2.5 py-1.5 text-xs font-medium text-ink-500 hover:text-ink [&::-webkit-details-marker]:hidden">
+            <ChevronDownIcon width={14} height={14} className="-rotate-90 transition-transform group-open/tools:rotate-0" />
+            Tools
+          </summary>
+          <div className="mt-1 space-y-0.5">
+            {TOOLS.map((t) => (
+              <SideLink key={t.to} to={t.to} icon={t.icon} label={t.label} active={pathname === t.to} />
+            ))}
           </div>
-        </div>
-
-        <div>
-          <p className="side-label">System</p>
-          <div className="space-y-2 px-2 text-[13px] text-ink-500">
-            <p className="flex items-center gap-3">
-              <span className="grid place-items-center h-8 w-8 rounded-full bg-paper-100 shrink-0">
-                <PulseIcon width={15} height={15} />
-              </span>
-              <span className="flex-1">{aiGrader === 'on' ? 'AI + rule grader' : 'Rule grader'}</span>
-            </p>
-            <p className="flex items-center gap-3">
-              <span className="grid place-items-center h-8 w-8 rounded-full bg-paper-100 shrink-0">
-                <MicSmallIcon width={15} height={15} />
-              </span>
-              <span className="flex-1">{speechLabel}</span>
-            </p>
-          </div>
-        </div>
+        </details>
       </nav>
 
-      <div className="p-3">
-        <div className="flex items-center gap-2.5 rounded-full bg-ink text-white px-4 py-2.5 text-xs font-medium">
-          <span className="relative flex h-2.5 w-2.5">
-            {connected && <span className="absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-60 animate-ping" />}
-            <span className={`relative inline-flex h-2.5 w-2.5 rounded-full ${connected ? 'bg-emerald-400' : 'bg-ink-300'}`} />
+      <div className="border-t border-paper-300 px-5 py-3.5 text-xs text-ink-500 space-y-1">
+        <p className="flex items-center gap-2">
+          <span className={`h-2 w-2 rounded-full ${connected ? 'bg-sage' : 'bg-ink-300'}`} aria-hidden />
+          {connected ? 'Live' : 'Connecting…'}
+          <span className="text-ink-300" aria-hidden>
+            ·
           </span>
-          {connected ? 'Live · ward synced' : 'Connecting…'}
-        </div>
-        <button className="mt-2 w-full text-center text-[11px] text-ink-400 hover:text-ink" onClick={() => api.signOut()}>
+          {aiGrader === 'on' ? 'AI + rule grader' : 'Rule grader'}
+        </p>
+        <p>{speechLabel} speech</p>
+        <button className="pt-1 text-ink-500 hover:text-ink underline-offset-2 hover:underline" onClick={() => api.signOut()}>
           Sign out
         </button>
       </div>
     </aside>
   );
+}
+
+/** Families who need someone now: urgent or overdue open cases (or, before the case engine, open urgent alerts). */
+function urgentCount(state: DbState | null): number {
+  if (!state) return 0;
+  const cases = (state as DbState & { cases?: { status: string; urgency: string; due_at: string }[] }).cases;
+  if (Array.isArray(cases)) {
+    const now = Date.now();
+    return cases.filter((c) => (c.status === 'open' || c.status === 'taken' || c.status === 'reopened') && (c.urgency === 'now' || new Date(c.due_at).getTime() <= now)).length;
+  }
+  return state.alerts.filter((a) => !a.resolved && a.kind === 'red_flag').length;
 }
 
 /** Full-page nurse sign-in, shown by NurseShell until this tab holds a valid nurse token. */
@@ -265,6 +217,30 @@ function NurseSignIn() {
   );
 }
 
+function MobileNav() {
+  const { pathname } = useLocation();
+  const items = [
+    { to: '/nurse', label: 'Desk' },
+    { to: '/patients', label: 'Patients' },
+    { to: '/outcomes', label: 'Outcomes' },
+  ];
+  return (
+    <nav aria-label="Main" className="flex gap-1 overflow-x-auto px-3 pb-2 text-sm">
+      {items.map((i) => {
+        const active = pathname === i.to || (i.to === '/patients' && pathname.startsWith('/patient/'));
+        return (
+          <Link key={i.to} to={i.to} aria-current={active ? 'page' : undefined} className={`rounded-md px-3 py-1.5 font-medium whitespace-nowrap ${active ? 'bg-med-50 text-med-800' : 'text-ink-500'}`}>
+            {i.label}
+          </Link>
+        );
+      })}
+      <a href={HOSPITAL_URL} className="rounded-md px-3 py-1.5 font-medium whitespace-nowrap text-ink-500">
+        Hospital system ↗
+      </a>
+    </nav>
+  );
+}
+
 export function NurseShell({ children, right }: { children: ReactNode; right?: ReactNode }) {
   const { connected } = useStore();
   const signedIn = useNurseSignedIn();
@@ -272,7 +248,7 @@ export function NurseShell({ children, right }: { children: ReactNode; right?: R
   return (
     <div className="min-h-full relative overflow-x-hidden">
       <Sidebar />
-      <div className="lg:pl-[284px] min-h-full flex flex-col">
+      <div className="lg:pl-[248px] min-h-full flex flex-col">
         {/* Mobile / tablet header (the sidebar takes over on large screens) */}
         <header className="lg:hidden sticky top-0 z-20 bg-white/90 backdrop-blur-xl border-b border-paper-300">
           <div className="px-4 h-14 flex items-center gap-3">
@@ -285,9 +261,10 @@ export function NurseShell({ children, right }: { children: ReactNode; right?: R
             </span>
             {right}
           </div>
+          <MobileNav />
         </header>
-        {right && <div className="hidden lg:flex justify-end max-w-[1280px] w-full mx-auto px-8 pt-5 -mb-3">{right}</div>}
-        <main className="flex-1 w-full max-w-[1280px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">{children}</main>
+        {right && <div className="hidden lg:flex justify-end max-w-[1440px] w-full mx-auto px-8 pt-4 -mb-4">{right}</div>}
+        <main className="flex-1 w-full max-w-[1440px] mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-8">{children}</main>
         <Footer />
       </div>
     </div>

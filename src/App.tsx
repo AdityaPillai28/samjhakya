@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
-import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
-import NurseDashboard from './pages/NurseDashboard';
+import { Route, Routes, useLocation } from 'react-router-dom';
+import NurseDashboard, { PatientsPage } from './pages/NurseDashboard';
+import StartPage from './pages/StartPage';
+import StoryPage from './pages/StoryPage';
 import PatientPage from './pages/PatientPage';
 import SessionPage from './pages/SessionPage';
 import FamilyLinePage from './pages/FamilyLinePage';
@@ -20,8 +22,10 @@ export default function App() {
   return (
     <div key={location.pathname} className="min-h-full animate-page">
       <Routes location={location}>
-        <Route path="/" element={<Navigate to="/nurse" replace />} />
+        <Route path="/" element={<StartPage />} />
         <Route path="/nurse" element={<NurseDashboard />} />
+        <Route path="/patients" element={<PatientsPage />} />
+        <Route path="/story" element={<StoryPage />} />
         <Route path="/patient/:id" element={<PatientPage />} />
         <Route path="/session/:id" element={<SessionPage />} />
         <Route path="/call/:id" element={<CallPage />} />

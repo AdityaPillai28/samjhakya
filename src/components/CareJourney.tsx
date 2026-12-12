@@ -4,9 +4,9 @@ import { TIER_CUTOFF, patientRisk, type RiskResult } from '../shared/risk';
 import type { Alert, Attempt, DoseLog, Instruction, OutOfPlanQuestion, Patient } from '../shared/types';
 
 export const TIER_STYLE: Record<RiskResult['tier'], { label: string; pill: string; ring: string }> = {
-  high: { label: 'High risk', pill: 'bg-ember-600 text-white', ring: '#D92D20' },
-  medium: { label: 'Medium risk', pill: 'bg-amber-400 text-amber-950', ring: '#F5A524' },
-  low: { label: 'Low risk', pill: 'bg-emerald-100 text-emerald-800', ring: '#12A26B' },
+  high: { label: 'High risk', pill: 'bg-ember-600 text-white', ring: '#DC3545' },
+  medium: { label: 'Medium risk', pill: 'bg-amber-100 text-amber-900', ring: '#B7791F' },
+  low: { label: 'Low risk', pill: 'bg-paper-200 text-ink-700', ring: '#A3AFBD' },
 };
 
 export function RiskPill({ risk }: { risk: RiskResult }) {

@@ -17,7 +17,7 @@ export default function Help() {
   const set = useUi((s) => s.set);
   return (
     <>
-      <PageHeader title="Help" description="How the workspace behaves, and the shortcuts that make it faster." />
+      <PageHeader sample={false} title="Help" description="How the workspace behaves, and the shortcuts that make it faster." />
       <div className="grid max-w-[1100px] gap-x-14 gap-y-10 lg:grid-cols-[minmax(0,1fr)_320px]">
         <section>
           <h2 className="mb-2 text-md font-semibold text-ink">Questions</h2>

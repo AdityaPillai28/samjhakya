@@ -33,8 +33,8 @@ const MOTION: Record<OrbState, Motion> = {
 };
 
 const PALETTE: Record<OrbTone, { deep: string; light: string; rim: string; hot: string; dots: string }> = {
-  dark: { deep: '#04203F', light: '#9CC9FF', rim: '#E3F1FF', hot: '#38BDF8', dots: '#DCE9FD' },
-  light: { deep: '#0A2A55', light: '#4F91EE', rim: '#BCD5FB', hot: '#1A6FE0', dots: '#0B5CC9' },
+  dark: { deep: '#05302C', light: '#8EE0D3', rim: '#E3F7F4', hot: '#2EB1A3', dots: '#CDEFEA' },
+  light: { deep: '#053B37', light: '#46B1A3', rim: '#BFE5DF', hot: '#13897F', dots: '#086F68' },
 };
 
 // Ashima / Stefan Gustavson 3D simplex noise
@@ -276,8 +276,8 @@ export default function Orb({ state = 'idle', tone = 'dark', className = '' }: {
 export function OrbFallback({ state = 'idle', tone = 'dark', className = '' }: { state?: OrbState; tone?: OrbTone; className?: string }) {
   const bg =
     tone === 'dark'
-      ? 'radial-gradient(circle at 34% 30%, #CFE4FF 0%, #1A6FE0 38%, #0A2A55 72%, #061629 100%)'
-      : 'radial-gradient(circle at 34% 30%, #8DB8F6 0%, #0B5CC9 40%, #0E3166 78%)';
+      ? 'radial-gradient(circle at 34% 30%, #CDEFEA 0%, #13897F 38%, #053B37 72%, #0A1B22 100%)'
+      : 'radial-gradient(circle at 34% 30%, #8CCFC5 0%, #086F68 40%, #043F3B 78%)';
   return (
     <div className={`relative grid place-items-center ${className}`} aria-hidden>
       <div

@@ -127,6 +127,14 @@ export const HINDI_DEVANAGARI: Record<string, string> = {
   'Is patte mein ek se zyada dawai hai. Nurse aapko ise samjha dengi.':
     'इस पत्ते में एक से ज़्यादा दवाई है। नर्स आपको इसे समझा देंगी।',
   'Patta saaf nahi dikha. Koi baat nahi, aage badhte hain.': 'पत्ता साफ़ नहीं दिखा। कोई बात नहीं, आगे बढ़ते हैं।',
+
+  // ---- Daivik: the dentist story on /story (src/components/story/script.ts) ----
+  'Dentist bol raha hai daant nikalne ke liye khoon patla wali goli band karo.':
+    'डेंटिस्ट बोल रहा है दाँत निकालने के लिए ख़ून पतला वाली गोली बंद करो।',
+  'Goli band mat kijiye. Stent ke baad yeh goli zaroori hai. Dentist se kahiye ki daant nikalne se pehle mujhse baat karein.':
+    'गोली बंद मत कीजिए। स्टेंट के बाद यह गोली ज़रूरी है। डेंटिस्ट से कहिए कि दाँत निकालने से पहले मुझसे बात करें।',
+  'Theek hai, kal se goli band.': 'ठीक है, कल से गोली बंद।',
+  'Goli roz deni hai, doctor bole bina band nahi karni.': 'गोली रोज़ देनी है, डॉक्टर बोले बिना बंद नहीं करनी।',
 };
 
 /** Roman keys, longest first, so a sentence is never half-replaced by a shorter key inside it. */
