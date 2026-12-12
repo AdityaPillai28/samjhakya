@@ -100,7 +100,7 @@ export const api = {
   caseCheck: (id: string) => get<{ points: string[]; question: string }>(`/api/cases/${id}/check`),
   answerQuestion: (id: string, b: { answer: string; keywords: string[]; scope: 'patient' | 'all'; lang?: Lang }) =>
     post<ApprovedAnswer>(`/api/questions/${id}/answer`, b),
-  dose: (b: { patient_id: string; instruction_id: string; slot: DoseSlot; transcript: string }) =>
+  dose: (b: { patient_id: string; instruction_id: string; slot: DoseSlot; transcript: string; self?: boolean }) =>
     post<{ log: DoseLog; alert: Alert | null }>('/api/doses', b),
   question: (q: Omit<OutOfPlanQuestion, 'id' | 'created_at'>) => post('/api/questions', q),
   clearPatient: (id: string) => post(`/api/patients/${id}/clear`),
@@ -230,6 +230,11 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     let es: EventSource | null = null;
     let cancelled = false;
+    // A page kept for the Back button would hold its stream open, and over HTTP/1.1 a browser allows six per site.
+    const leave = () => es?.close();
+    const back = (e: PageTransitionEvent) => e.persisted && location.reload();
+    window.addEventListener('pagehide', leave);
+    window.addEventListener('pageshow', back);
     api.state().then((s) => !cancelled && setState(s)).catch(() => {});
     try {
       es = new EventSource(session ? `/api/events?token=${encodeURIComponent(session)}` : '/api/events');
@@ -255,6 +260,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     }
     return () => {
       cancelled = true;
+      window.removeEventListener('pagehide', leave);
+      window.removeEventListener('pageshow', back);
       es?.close();
     };
   }, [session]);
