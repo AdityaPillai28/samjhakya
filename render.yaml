@@ -12,13 +12,19 @@ services:
         value: "20"
       - key: DATA_DIR
         value: /tmp/samjhakya-data
+      # Values below marked sync: false are set in the Render dashboard (Environment).
+      # The Blueprint never overwrites them, so a PIN or key set there stays set.
       - key: NURSE_PIN
-        value: "1234"
-      - key: LLM_BASE_URL
-        value: https://api.groq.com/openai/v1
-      - key: LLM_MODEL
-        value: llama-3.3-70b-versatile
+        sync: false
+      - key: SESSION_SECRET
+        sync: false
       - key: LLM_API_KEY
+        sync: false
+      - key: LLM_BASE_URL
+        sync: false
+      - key: LLM_MODEL
+        sync: false
+      - key: LLM_VISION_MODEL
         sync: false
       - key: SPEECH_PROVIDER
         value: auto
