@@ -103,6 +103,7 @@ npm run dev        # Express API on :3000 + Vite on :5173 (proxied)
 npm test           # Vitest: rule grader, AI-reply parsing, session engine, demo scenarios, grader eval gate
 npm run eval       # grader report on the gold set (tuning + held-out), with every failure explained
 npm run eval:ai    # same, live against the AI grader (needs LLM_API_KEY)
+npm run ivr:check  # is a real phone call ready? Twilio account, caller number, public URL (places no call)
 npm run build && npm start   # production build served on :3000
 ```
 
@@ -158,6 +159,8 @@ Watch the worklist tab update live. **Reset** on the worklist restores the sampl
 | `/patient/:id` | **Patient chart.** Banner with caregiver, phone, language, discharge date and MRN; open alerts with *Mark resolved*. **Discharge plan** tab: critical items first, spoken re-explanation, questions and grading keys, and add / edit / reorder / delete. **Teach-back report** tab: verdict per instruction, timeline of attempts, nurse review, alert log, questions asked outside the plan. |
 | `/session/:id` | **Family mode.** Full screen, large question, the voice orb (idle · listening · thinking · speaking · error), a progress bar, the live transcript. No navigation; exit only with the PIN. |
 | `/call/:id` | **Simulated day-3 phone call.** Caller, timer, answer / hang up; the same engine with home questions. |
+| `/field` | **Field study.** Add real participants, run the check in person or by phone, label each answer blind (the app's grade is revealed after you choose), and read off agreement, Cohen's κ and dangerous misunderstandings caught. **Show as slide** for a projector. |
+| `/jury`, `/j` | **Jury mode.** A QR code on the projector; each judge's phone opens `/j`, picks a language and explains the blood thinner back. The board fills live. Closes itself after 45 minutes; jury sessions stay out of the worklist. |
 | `/mic-denied`, `/unsupported` | How to allow the mic in Chrome, or switch to Chrome. |
 
 ## 🔧 How it works
@@ -326,6 +329,8 @@ src/components/    voice orb (three.js), nurse PIN menu, patient/plan/EHR modals
 | [Implementation plan](docs/IMPLEMENTATION_PLAN.md) | The original build plan |
 | [Progress log](docs/PROGRESS.md) | What was built, and how each part was verified |
 | [Updates, 7 Dec 2026](docs/UPDATES_2026-12-07.md) | Grader upgrades (phases 1–3) and the clinical redesign (phase 4) |
+| [Finale playbook](docs/FINALE_PLAYBOOK.md) | Judge questions and answers, evidence, business model, demo script |
+| [Stage runbook](docs/STAGE_RUNBOOK.md) | The night before: real phone calls, field study, jury mode, fallbacks |
 
 <br />
 

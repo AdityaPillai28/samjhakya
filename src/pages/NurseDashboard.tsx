@@ -16,6 +16,7 @@ import {
 } from '../components/Icons';
 import { AddPatientModal, EhrImportModal } from '../components/PatientPlanModals';
 import { NurseShell, STATUS_ORDER, Spinner, StatusPill, playChime } from '../components/common';
+import { LiveCallSlot } from '../components/LiveCall';
 import { patientLangLabel } from '../shared/seed';
 import { computeValidationStats, exportValidationCsv } from '../shared/validation';
 import { ALERT_TITLE } from '../components/HomeCare';
@@ -85,7 +86,7 @@ export default function NurseDashboard() {
 
   const sortedPatients = useMemo(() => {
     if (!state) return [];
-    return [...state.patients].sort((a, b) => {
+    return state.patients.filter((p) => p.cohort !== 'jury').sort((a, b) => {
       if (a.id === pinnedAlert && a.status === 'alert') return -1;
       if (b.id === pinnedAlert && b.status === 'alert') return 1;
       return (
@@ -112,7 +113,7 @@ export default function NurseDashboard() {
   }, [sortedPatients, filter, query]);
 
   const counts = useMemo(() => {
-    const all = state?.patients ?? [];
+    const all = (state?.patients ?? []).filter((p) => p.cohort !== 'jury');
     return {
       all: all.length,
       alert: all.filter((p) => p.status === 'alert').length,
@@ -126,7 +127,7 @@ export default function NurseDashboard() {
     if (!state) return { critOk: 0, critTotal: 0, pct: 0, openAlerts: 0, validation: computeValidationStats([], []) };
     let critOk = 0;
     let critTotal = 0;
-    for (const p of state.patients) {
+    for (const p of state.patients.filter((x) => x.cohort !== 'jury')) {
       const pr = criticalProgress(state, p);
       critOk += pr.ok;
       critTotal += pr.total;
@@ -216,6 +217,10 @@ export default function NurseDashboard() {
           </button>
         </div>
       </section>
+
+      <div className="-mt-3 mb-5">
+        <LiveCallSlot />
+      </div>
 
       {/* KPI tiles */}
       {state && charts && (

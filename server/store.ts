@@ -403,6 +403,52 @@ export class Store {
     return patient;
   }
 
+  /**
+   * A judge who scanned the stage QR code: the standard cardiac plan cut down to its single most important
+   * critical instruction (the blood thinner), so the whole teach-back takes about 30 seconds on a phone.
+   */
+  addJuryPatient(name: string, language: Lang): Patient {
+    const id = this.uniquePatientId(`jury ${name}`);
+    const patient: Patient = {
+      id,
+      name,
+      age: 58,
+      condition: 'Stent after heart attack (jury demo)',
+      caregiver: name,
+      caregiver_relation: 'judge',
+      phone: '+91 90000 00000',
+      language,
+      discharge_date: new Date().toISOString().slice(0, 10),
+      status: 'not_started',
+      active_session: null,
+      plan_source: 'template',
+      cohort: 'jury',
+    };
+    const plan = buildInstructions(id)
+      .filter((i) => i.stage === 'discharge')
+      .sort((a, b) => Number(b.critical) - Number(a.critical) || a.position - b.position)
+      .slice(0, 1);
+    this.state.patients.push(patient);
+    this.state.instructions.push(...plan);
+    this.changed();
+    return patient;
+  }
+
+  /** Deletes every patient in a cohort (and their plans, attempts and alerts). */
+  removeCohort(cohort: 'field' | 'jury'): number {
+    const ids = new Set(this.state.patients.filter((p) => p.cohort === cohort).map((p) => p.id));
+    if (ids.size === 0) return 0;
+    const s = this.state;
+    s.patients = s.patients.filter((p) => !ids.has(p.id));
+    s.instructions = s.instructions.filter((i) => !ids.has(i.patient_id));
+    s.attempts = s.attempts.filter((a) => !ids.has(a.patient_id));
+    s.alerts = s.alerts.filter((a) => !ids.has(a.patient_id));
+    s.questions = s.questions.filter((q) => !ids.has(q.patient_id));
+    s.doses = s.doses.filter((d) => !ids.has(d.patient_id));
+    this.changed();
+    return ids.size;
+  }
+
   updatePatient(
     patientId: string,
     patch: Partial<Pick<Patient, 'name' | 'age' | 'condition' | 'caregiver' | 'caregiver_relation' | 'phone' | 'language' | 'discharge_date' | 'ehr_mrn'>>,

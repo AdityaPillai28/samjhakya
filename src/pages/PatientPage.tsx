@@ -22,6 +22,7 @@ import {
 import { NurseShell, Spinner, StatusPill, VerdictPill } from '../components/common';
 import { Donut, SegmentBar } from '../components/Charts';
 import { ComprehensionCard } from '../components/ComprehensionCard';
+import { CallPhoneModal, LiveCallSlot } from '../components/LiveCall';
 import { CareJourneyCard } from '../components/CareJourney';
 import { AdherenceCard, ALERT_TITLE, AlertCard, FamilyQuestions } from '../components/HomeCare';
 import { patientLangLabel } from '../shared/seed';
@@ -62,8 +63,7 @@ export default function PatientPage() {
   const { state, ivrEnabled } = useStore();
   const [tab, setTab] = useState<'plan' | 'report'>('plan');
   const [editingPatient, setEditingPatient] = useState(false);
-  const [ivrBanner, setIvrBanner] = useState<{ mode: string; text: string; callUrl?: string } | null>(null);
-  const [ivrBusy, setIvrBusy] = useState(false);
+  const [calling, setCalling] = useState(false);
 
   if (!state) return <NurseShell><Spinner /></NurseShell>;
   const p = state.patients.find((x) => x.id === id);
@@ -83,25 +83,6 @@ export default function PatientPage() {
   const openAlerts = state.alerts
     .filter((a) => a.patient_id === id && !a.resolved)
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
-
-  const placeIvr = async () => {
-    setIvrBusy(true);
-    try {
-      const res = await api.startIvrCall(p.id);
-      setIvrBanner({
-        mode: res.mode,
-        text:
-          res.mode === 'twilio'
-            ? `Live IVR call placed to ${p.phone} (SID ${res.sid}). This chart updates as the caregiver answers.`
-            : res.message || 'Twilio is not configured. Use the simulated day-3 call instead.',
-        callUrl: res.callUrl,
-      });
-    } catch (e) {
-      setIvrBanner({ mode: 'error', text: (e as Error).message });
-    } finally {
-      setIvrBusy(false);
-    }
-  };
 
   return (
     <NurseShell>
@@ -187,37 +168,19 @@ export default function PatientPage() {
           </Link>
           <button
             type="button"
-            className="btn-secondary"
-            disabled={ivrBusy}
-            title={ivrEnabled ? 'Place a real outbound phone call' : 'Set TWILIO_* env vars to enable live phone calls'}
-            onClick={() => void placeIvr()}
+            className={ivrEnabled ? 'btn-primary' : 'btn-secondary'}
+            title={ivrEnabled ? 'Place a real phone call' : 'Set TWILIO_* env vars to enable real phone calls'}
+            onClick={() => setCalling(true)}
           >
             <PhoneIcon width={14} height={14} />
-            <span>{ivrBusy ? 'Calling…' : 'Place IVR call'}</span>
+            <span>Call a phone</span>
             {!ivrEnabled && <span className="tag bg-paper-200 text-ink-400">Off</span>}
           </button>
         </div>
 
-        {ivrBanner && (
-          <div
-            className={`mx-5 sm:mx-6 mb-4 rounded-lg border px-4 py-2.5 text-sm flex flex-wrap items-center justify-between gap-2 ${
-              ivrBanner.mode === 'error' ? 'bg-ember-50 border-ember-600/30 text-ember-700' : 'bg-med-50 border-med-200 text-med-800'
-            }`}
-          >
-            <span>{ivrBanner.text}</span>
-            <div className="flex items-center gap-3">
-              {ivrBanner.callUrl && (
-                <Link to={ivrBanner.callUrl} className="font-semibold underline">
-                  Open simulated call
-                </Link>
-              )}
-              <button type="button" className="text-xs font-semibold opacity-70 hover:opacity-100" onClick={() => setIvrBanner(null)}>
-                Dismiss
-              </button>
-            </div>
-          </div>
-        )}
       </section>
+
+      <LiveCallSlot patientId={p.id} />
 
       {/* Open alerts come first, above everything else */}
       {openAlerts.length > 0 && (
@@ -274,6 +237,7 @@ export default function PatientPage() {
         {tab === 'plan' ? <PlanTab items={items} patient={p} /> : <ReportTab state={state} patient={p} items={items} />}
       </div>
       {editingPatient && <EditPatientModal patient={p} onClose={() => setEditingPatient(false)} />}
+      {calling && <CallPhoneModal patient={p} onClose={() => setCalling(false)} />}
     </NurseShell>
   );
 }

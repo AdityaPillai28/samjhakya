@@ -1,4 +1,5 @@
 // SamjhaKya server entry point.
+import './env'; // must stay first: loads .env before other modules read their keys
 import { createApp } from './app';
 import { aiEnabled, checkModelOnStartup } from './aiGrader';
 import { ivrEnabled } from './ivr';

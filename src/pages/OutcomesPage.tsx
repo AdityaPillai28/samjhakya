@@ -29,6 +29,7 @@ export default function OutcomesPage() {
   const o = computeOutcomes(state);
   const risk = wardRisk(state);
   const ranked = state.patients
+    .filter((p) => p.cohort !== 'jury')
     .map((p) => ({ p, r: risk.get(p.id)! }))
     .sort((a, b) => b.r.score - a.r.score)
     .slice(0, 5);

@@ -38,6 +38,23 @@ export interface Patient {
   admission?: AdmissionInfo;
   /** Family's consent to calls and data use (DPDP Act 2023), captured by voice. */
   consent?: ConsentRecord;
+  /** field = a real person in the team's field test (/field); jury = a judge who scanned the stage QR code (/jury). */
+  cohort?: 'field' | 'jury';
+}
+
+/** A live phone call as the dashboard sees it (number masked). Streamed over SSE as `event: ivr`. */
+export interface LiveCallView {
+  id: string;
+  patientId: string;
+  kind: SessionKind;
+  /** masked, e.g. +91 ••••••••21 */
+  to: string;
+  status: 'queued' | 'ringing' | 'in_progress' | 'completed' | 'red_flag' | 'failed';
+  /** what the call is asking right now */
+  question?: string;
+  log: { at: string; who: 'app' | 'family' | 'system'; text: string; verdict?: Verdict }[];
+  createdAt: string;
+  updatedAt: string;
 }
 
 export interface AdmissionInfo {

@@ -2,7 +2,7 @@
   "name": "samjhakya",
   "version": "1.0.0",
   "private": true,
-  "description": "SamjhaKya — voice-first discharge teach-back for cardiac patients' caregivers",
+  "description": "SamjhaKya \u2014 voice-first discharge teach-back for cardiac patients' caregivers",
   "type": "module",
   "engines": {
     "node": ">=20"
@@ -17,7 +17,8 @@
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "eval": "tsx scripts/eval.ts",
-    "eval:ai": "tsx scripts/eval-ai.ts"
+    "eval:ai": "tsx scripts/eval-ai.ts",
+    "ivr:check": "tsx scripts/ivr-check.ts"
   },
   "dependencies": {
     "express": "4.21.2"
@@ -33,6 +34,7 @@
     "concurrently": "9.1.0",
     "esbuild": "0.24.0",
     "postcss": "8.4.49",
+    "qrcode-generator": "^1.4.4",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "react-router-dom": "6.28.0",

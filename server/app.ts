@@ -6,10 +6,10 @@ import { fileURLToPath } from 'node:url';
 import type { Store } from './store';
 import { aiEnabled, gradeWithAi, suggestInstructionPlan } from './aiGrader';
 import { NurseAuth } from './auth';
-import { ivrEnabled, IvrManager, verifyTwilioSignature } from './ivr';
+import { ivrBaseUrl, ivrEnabled, IvrManager, normalizeE164, verifyTwilioSignature } from './ivr';
 import { activeSpeechProvider, synthesizeSpeech, transcribeSpeech } from './speechProxy';
 import { parseEhrPayload } from '../src/shared/ehrImport';
-import { consentFromAnswer, mayCall } from '../src/shared/consent';
+import { CONSENT_VERSION, consentFromAnswer, mayCall } from '../src/shared/consent';
 import { gradeRule } from '../src/shared/ruleGrader';
 import { combineGrades } from '../src/shared/grade';
 import { matchStrip } from '../src/shared/pillMatch';
@@ -78,12 +78,16 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     });
     res.flushHeaders();
     const send = (s: unknown) => res.write(`event: state\ndata: ${JSON.stringify(s)}\n\n`);
+    const sendCalls = (c: unknown) => res.write(`event: ivr\ndata: ${JSON.stringify(c)}\n\n`);
     send(store.snapshot);
+    sendCalls(ivr.liveView());
     const unsub = store.subscribe(send);
+    const unsubCalls = ivr.onChange(sendCalls);
     const ping = setInterval(() => res.write(': ping\n\n'), 20_000);
     req.on('close', () => {
       clearInterval(ping);
       unsub();
+      unsubCalls();
     });
   });
 
@@ -306,6 +310,7 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
         language: isLang(b.language) ? b.language : 'hi',
         discharge_date: str(b.discharge_date, 20).trim() || new Date().toISOString().slice(0, 10),
         ehr_mrn: b.ehr_mrn ? str(b.ehr_mrn, 60).trim() : undefined,
+        cohort: b.cohort === 'field' ? 'field' : undefined,
       },
       mode,
     );
@@ -436,16 +441,36 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
   app.post('/api/ivr/call', nurse, async (req, res) => {
     const patientId = str(req.body?.patientId, 100);
     if (!patientId) return res.status(400).json({ error: 'patientId is required' });
-    // A real outbound call needs the family's recorded consent (DPDP Act 2023). Simulated calls are allowed for demos.
+    const kind = isKind(req.body?.kind) ? req.body.kind : 'day3';
+    // Optional: dial a different number (e.g. a judge's phone on stage) instead of the one on the chart.
+    let to: string | undefined;
+    if (req.body?.to) {
+      const n = normalizeE164(str(req.body.to, 40));
+      if (!n) return res.status(400).json({ error: 'Phone number must be in international format, e.g. +91 98765 43210' });
+      to = n;
+    }
     const patient = store.snapshot.patients.find((p) => p.id === patientId);
-    if (ivrEnabled && patient && !mayCall(patient.consent))
-      return res.status(409).json({ error: 'The family has not given consent to calls yet. Capture it on the family line first.' });
+    // The nurse can record that the person being called agreed out loud, in front of her (DPDP Act 2023).
+    if (patient && !mayCall(patient.consent) && req.body?.consentAttested === true) {
+      store.setConsent(patientId, {
+        granted: true,
+        at: new Date().toISOString(),
+        method: 'nurse',
+        transcript: 'Spoken consent to calls confirmed by the nurse before placing the call.',
+        version: CONSENT_VERSION,
+      });
+    }
+    // A real outbound call needs the family's recorded consent. Simulated calls are allowed for demos.
+    if (ivrEnabled && patient && !mayCall(store.snapshot.patients.find((p) => p.id === patientId)?.consent))
+      return res.status(409).json({ error: 'No consent to calls yet. Tick "they agreed to this call", or capture consent on the family line.' });
     try {
-      res.json(await ivr.placeOutboundCall(patientId, reqBaseUrl(req)));
+      res.json(await ivr.placeOutboundCall(patientId, reqBaseUrl(req), { kind, to }));
     } catch (e) {
       res.status(400).json({ error: (e as Error).message });
     }
   });
+
+  app.get('/api/ivr/live', nurse, (_req, res) => res.json(ivr.liveView()));
 
   app.get('/api/ivr/calls', nurse, (req, res) => {
     const patientId = typeof req.query.patientId === 'string' ? req.query.patientId : undefined;
@@ -453,7 +478,7 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
   });
 
   app.post('/api/ivr/twiml', async (req, res) => {
-    const baseUrl = reqBaseUrl(req);
+    const baseUrl = ivrBaseUrl(reqBaseUrl(req));
     if (!verifyTwilioSignature(`${baseUrl}${req.originalUrl}`, req.body ?? {}, String(req.get('x-twilio-signature') ?? ''))) {
       return res.status(403).send('Invalid Twilio signature');
     }
@@ -463,7 +488,7 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
   });
 
   app.post('/api/ivr/gather', async (req, res) => {
-    const baseUrl = reqBaseUrl(req);
+    const baseUrl = ivrBaseUrl(reqBaseUrl(req));
     if (!verifyTwilioSignature(`${baseUrl}${req.originalUrl}`, req.body ?? {}, String(req.get('x-twilio-signature') ?? ''))) {
       return res.status(403).send('Invalid Twilio signature');
     }
@@ -483,6 +508,43 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     const item = ivr.getAudio(req.params.token);
     if (!item) return res.status(404).end();
     res.type(item.mimeType).send(item.buf);
+  });
+
+  // ---------- Jury mode: judges scan a QR code and do a 30-second teach-back on their own phone ----------
+  const jury = { open: false, until: 0, byIp: new Map<string, number>() };
+  const juryOpen = () => jury.open && Date.now() < jury.until;
+  const JURY_MAX = 60;
+
+  app.get('/api/jury', (_req, res) => {
+    res.json({ open: juryOpen(), until: juryOpen() ? new Date(jury.until).toISOString() : null });
+  });
+
+  app.post('/api/jury/open', nurse, (req, res) => {
+    jury.open = req.body?.open !== false;
+    // Closes itself after 45 minutes, so a QR code left on a slide can't fill the ward later.
+    jury.until = jury.open ? Date.now() + 45 * 60_000 : 0;
+    if (jury.open) jury.byIp.clear();
+    res.json({ open: juryOpen(), until: juryOpen() ? new Date(jury.until).toISOString() : null });
+  });
+
+  app.post('/api/jury/join', (req, res) => {
+    if (!juryOpen()) return res.status(403).json({ error: 'Jury mode is closed.' });
+    const ip = req.ip || 'unknown';
+    const used = jury.byIp.get(ip) ?? 0;
+    // Venue Wi-Fi puts a whole hall behind one IP, so the cap is generous; it only stops a runaway loop.
+    if (used >= 25) return res.status(429).json({ error: 'Too many joins from this network.' });
+    const existing = store.snapshot.patients.filter((p) => p.cohort === 'jury').length;
+    if (existing >= JURY_MAX) return res.status(429).json({ error: 'The jury ward is full.' });
+    const lang: Lang = isLang(req.body?.lang) ? req.body.lang : 'hi';
+    const rawName = str(req.body?.name, 40).replace(/[^\p{L}\p{N} .'-]/gu, '').trim();
+    const name = rawName || `Judge ${existing + 1}`;
+    const patient = store.addJuryPatient(name, lang);
+    jury.byIp.set(ip, used + 1);
+    res.json({ id: patient.id, name: patient.name });
+  });
+
+  app.post('/api/jury/clear', nurse, (_req, res) => {
+    res.json({ removed: store.removeCohort('jury') });
   });
 
   app.post('/api/reset', nurse, (_req, res) => {

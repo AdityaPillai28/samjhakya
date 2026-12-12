@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Alert, ApprovedAnswer, ConsentRecord, Attempt, DoseLog, DoseSlot, DbState, GradeResult, Instruction, KeyElement, Lang, OutOfPlanQuestion, Patient, SessionKind, Verdict } from './shared/types';
+import type { Alert, ApprovedAnswer, ConsentRecord, Attempt, DoseLog, DoseSlot, DbState, GradeResult, Instruction, KeyElement, Lang, LiveCallView, OutOfPlanQuestion, Patient, SessionKind, Verdict } from './shared/types';
 import type { ImportedEhrRecord } from './shared/ehrImport';
 import { gradeLocally } from './shared/grade';
 
@@ -103,7 +103,7 @@ export const api = {
   signOut: () => nurseToken.set(null),
   // Patient & nurse-authored plan CRUD + EHR import
   createPatient: (
-    p: Omit<Patient, 'id' | 'status' | 'active_session' | 'discharge_date'> & { discharge_date?: string; planMode: 'template' | 'blank' },
+    p: Omit<Patient, 'id' | 'status' | 'active_session' | 'discharge_date'> & { discharge_date?: string; planMode: 'template' | 'blank'; cohort?: 'field' },
   ) => post<Patient>('/api/patients', p),
   updatePatient: (id: string, p: Partial<Patient>) => patch<Patient>(`/api/patients/${id}`, p),
   deletePatient: (id: string) => del(`/api/patients/${id}`),
@@ -133,11 +133,15 @@ export const api = {
     }),
   reviewAttempt: (attemptId: string, nurseVerdict: Verdict, note: string) =>
     post<Attempt>(`/api/attempts/${attemptId}/review`, { nurseVerdict, note }),
-  startIvrCall: (patientId: string) =>
+  startIvrCall: (patientId: string, opts: { to?: string; kind?: SessionKind; consentAttested?: boolean } = {}) =>
     post<{ mode: 'twilio' | 'simulated'; callId?: string; sid?: string; status?: string; callUrl?: string; message?: string }>(
       '/api/ivr/call',
-      { patientId },
+      { patientId, ...opts },
     ),
+  jury: async (): Promise<{ open: boolean; until: string | null }> => (await fetch('/api/jury')).json(),
+  setJuryOpen: (open: boolean) => post<{ open: boolean; until: string | null }>('/api/jury/open', { open }),
+  joinJury: (lang: Lang, name: string) => post<{ id: string; name: string }>('/api/jury/join', { lang, name }),
+  clearJury: () => post<{ removed: number }>('/api/jury/clear'),
   listIvrCalls: (patientId?: string) =>
     get<{ id: string; patientId: string; status: string; to: string; createdAt: string; lastTranscript?: string }[]>(
       patientId ? `/api/ivr/calls?patientId=${encodeURIComponent(patientId)}` : '/api/ivr/calls',
@@ -173,6 +177,8 @@ interface StoreValue {
   aiGrader: 'on' | 'off' | 'unknown';
   speechProvider: SpeechBackend;
   ivrEnabled: boolean;
+  /** Real phone calls from the last hour, streamed live (numbers masked). */
+  calls: LiveCallView[];
 }
 const StoreCtx = createContext<StoreValue>({
   state: null,
@@ -180,6 +186,7 @@ const StoreCtx = createContext<StoreValue>({
   aiGrader: 'unknown',
   speechProvider: 'unknown',
   ivrEnabled: false,
+  calls: [],
 });
 
 export function StoreProvider({ children }: { children: ReactNode }) {
@@ -188,6 +195,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [aiGrader, setAi] = useState<'on' | 'off' | 'unknown'>('unknown');
   const [speechProvider, setSpeechProvider] = useState<SpeechBackend>('unknown');
   const [ivrEnabled, setIvrEnabled] = useState(false);
+  const [calls, setCalls] = useState<LiveCallView[]>([]);
 
   useEffect(() => {
     let es: EventSource | null = null;
@@ -215,6 +223,13 @@ export function StoreProvider({ children }: { children: ReactNode }) {
           /* ignore malformed SSE frame */
         }
       });
+      es.addEventListener('ivr', (ev) => {
+        try {
+          setCalls(JSON.parse((ev as MessageEvent).data));
+        } catch {
+          /* ignore malformed SSE frame */
+        }
+      });
       es.onerror = () => setConnected(false);
     } catch {
       /* SSE unsupported — initial fetch still works */
@@ -225,7 +240,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, []);
 
-  return <StoreCtx.Provider value={{ state, connected, aiGrader, speechProvider, ivrEnabled }}>{children}</StoreCtx.Provider>;
+  return <StoreCtx.Provider value={{ state, connected, aiGrader, speechProvider, ivrEnabled, calls }}>{children}</StoreCtx.Provider>;
 }
 
 export const useStore = () => useContext(StoreCtx);

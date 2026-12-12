@@ -309,4 +309,51 @@ describe('family voice line, dose reminders, escalation (API)', () => {
     expect(store.snapshot.patients.find((p) => p.id === 'ramesh')?.status).toBe('alert');
     expect((await invokeApp(app, 'POST', '/api/doses', { patient_id: 'ramesh', instruction_id: 'ramesh-i2', slot: 'night', transcript: 'haan' })).status).toBe(404);
   });
+
+  it('jury mode: closed by default, opens for 45 min, a join creates a one-instruction jury patient', async () => {
+    const { app, store } = makeTestApp();
+    expect((await invokeApp(app, 'POST', '/api/jury/join', { lang: 'hi' })).status).toBe(403);
+    expect((await invokeApp(app, 'POST', '/api/jury/open', { open: true })).status).toBe(401); // nurse only
+    const opened = (await invokeApp(app, 'POST', '/api/jury/open', { open: true }, await nurseHeaders(app))).json();
+    expect(opened.open).toBe(true);
+    expect((await invokeApp(app, 'GET', '/api/jury')).json().open).toBe(true);
+
+    const j = (await invokeApp(app, 'POST', '/api/jury/join', { lang: 'kn', name: 'Priya <script>' })).json();
+    const p = store.snapshot.patients.find((x) => x.id === j.id)!;
+    expect(p.cohort).toBe('jury');
+    expect(p.name).toBe('Priya script');
+    expect(p.language).toBe('kn');
+    const plan = store.snapshot.instructions.filter((i) => i.patient_id === j.id);
+    expect(plan).toHaveLength(1);
+    expect(plan[0].critical).toBe(true);
+    expect(plan[0].stage).toBe('discharge');
+
+    const anon = (await invokeApp(app, 'POST', '/api/jury/join', { lang: 'xx' })).json();
+    expect(store.snapshot.patients.find((x) => x.id === anon.id)?.language).toBe('hi');
+
+    expect((await invokeApp(app, 'POST', '/api/jury/clear', {}, await nurseHeaders(app))).json().removed).toBe(2);
+    expect(store.snapshot.patients.some((x) => x.cohort === 'jury')).toBe(false);
+    expect(store.snapshot.instructions.some((i) => i.patient_id === j.id)).toBe(false);
+  });
+
+  it('call a phone: rejects a malformed number, records nurse-confirmed consent, falls back to the browser without Twilio', async () => {
+    const { app, store } = makeTestApp();
+    const h = await nurseHeaders(app);
+    expect((await invokeApp(app, 'POST', '/api/ivr/call', { patientId: 'ramesh', to: '12ab' }, h)).status).toBe(400);
+    const r = (await invokeApp(app, 'POST', '/api/ivr/call', { patientId: 'ramesh', to: '98765 43210', kind: 'discharge', consentAttested: true }, h)).json();
+    expect(r.mode).toBe('simulated');
+    expect(r.callUrl).toBe('/session/ramesh');
+    const c = store.snapshot.patients.find((p) => p.id === 'ramesh')?.consent;
+    expect(c?.granted).toBe(true);
+    expect(c?.method).toBe('nurse');
+    expect((await invokeApp(app, 'GET', '/api/ivr/live', undefined, h)).json()).toEqual([]);
+  });
+
+  it('field participants are tagged with the field cohort', async () => {
+    const { app } = makeTestApp();
+    const p = (await invokeApp(app, 'POST', '/api/patients', { name: 'Field · Mummy', language: 'hi', cohort: 'field', planMode: 'template' }, await nurseHeaders(app))).json();
+    expect(p.cohort).toBe('field');
+    const q = (await invokeApp(app, 'POST', '/api/patients', { name: 'Other', cohort: 'jury' }, await nurseHeaders(app))).json();
+    expect(q.cohort).toBeUndefined();
+  });
 });

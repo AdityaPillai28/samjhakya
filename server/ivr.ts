@@ -18,7 +18,7 @@ const TWILIO_VOICE: Record<Lang, string> = {
 };
 import { combineGrades } from '../src/shared/grade';
 import { detectRedFlag, gradeRule, isOutOfPlanQuestion } from '../src/shared/ruleGrader';
-import type { Instruction, Lang } from '../src/shared/types';
+import type { Instruction, Lang, LiveCallView, SessionKind, Verdict } from '../src/shared/types';
 import { BCP47 } from '../src/speech/SpeechProvider';
 
 const TWILIO_SID = (process.env.TWILIO_ACCOUNT_SID || '').trim();
@@ -26,6 +26,27 @@ const TWILIO_TOKEN = (process.env.TWILIO_AUTH_TOKEN || '').trim();
 const TWILIO_FROM = (process.env.TWILIO_PHONE_NUMBER || '').trim();
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
 const VALIDATE_SIG = process.env.TWILIO_VALIDATE_SIGNATURE === 'true';
+
+/** The URL Twilio reaches us on. Behind ngrok/Render the request's own host can differ, so PUBLIC_BASE_URL wins. */
+export function ivrBaseUrl(requestBaseUrl: string): string {
+  return PUBLIC_BASE_URL || requestBaseUrl.replace(/\/+$/, '');
+}
+
+/** Phone numbers are shown on a projector: keep only the country code and the last two digits. */
+export function maskPhone(n: string): string {
+  const d = n.replace(/[^\d+]/g, '');
+  if (d.length < 6) return '••••';
+  const cc = d.startsWith('+91') ? '+91 ' : d.startsWith('+') ? `${d.slice(0, 3)} ` : '';
+  return `${cc}${'•'.repeat(Math.max(4, d.length - cc.trim().length - 2))}${d.slice(-2)}`;
+}
+
+/** E.164 only (+ and 8–15 digits): what Twilio accepts as a destination. */
+export function normalizeE164(raw: string): string | null {
+  const s = raw.replace(/[\s\-()]/g, '');
+  if (/^\+\d{8,15}$/.test(s)) return s;
+  if (/^[6-9]\d{9}$/.test(s)) return `+91${s}`; // a bare Indian mobile number
+  return null;
+}
 
 export const ivrEnabled =
   !!TWILIO_SID &&
@@ -40,14 +61,18 @@ export interface IvrCallSession {
   lang: Lang;
   to: string;
   twilioSid?: string;
-  status: 'queued' | 'in_progress' | 'completed' | 'red_flag' | 'failed';
+  status: LiveCallView['status'];
+  kind: SessionKind;
   items: Instruction[];
   idx: number;
   attemptNo: number;
   freeRelistens: number;
   oopUsed: boolean;
   lastTranscript?: string;
+  question?: string;
+  log: LiveCallView['log'];
   createdAt: string;
+  updatedAt: string;
 }
 
 export function escapeXml(s: string): string {
@@ -72,7 +97,42 @@ export class IvrManager {
   private sessions = new Map<string, IvrCallSession>();
   private audioCache = new Map<string, { buf: Buffer; mimeType: string; expiresAt: number }>();
 
+  private listeners = new Set<(calls: LiveCallView[]) => void>();
+
   constructor(private store: Store) {}
+
+  /** Calls from the last hour, newest first, safe to put on a projector. */
+  liveView(): LiveCallView[] {
+    const cutoff = Date.now() - 60 * 60_000;
+    return [...this.sessions.values()]
+      .filter((c) => Date.parse(c.updatedAt) > cutoff)
+      .sort((a, b) => b.createdAt.localeCompare(a.createdAt))
+      .slice(0, 10)
+      .map((c) => ({
+        id: c.id,
+        patientId: c.patientId,
+        kind: c.kind,
+        to: maskPhone(c.to),
+        status: c.status,
+        question: c.status === 'in_progress' ? c.question : undefined,
+        log: c.log.slice(-30),
+        createdAt: c.createdAt,
+        updatedAt: c.updatedAt,
+      }));
+  }
+
+  onChange(fn: (calls: LiveCallView[]) => void) {
+    this.listeners.add(fn);
+    return () => this.listeners.delete(fn);
+  }
+
+  private touch(session: IvrCallSession, entry?: { who: 'app' | 'family' | 'system'; text: string; verdict?: Verdict }) {
+    session.updatedAt = new Date().toISOString();
+    if (entry) session.log.push({ at: session.updatedAt, ...entry });
+    if (session.log.length > 60) session.log.splice(0, session.log.length - 60);
+    const view = this.liveView();
+    for (const fn of this.listeners) fn(view);
+  }
 
   listCalls(patientId?: string): IvrCallSession[] {
     const all = [...this.sessions.values()].sort((a, b) => b.createdAt.localeCompare(a.createdAt));
@@ -93,44 +153,49 @@ export class IvrManager {
     return { buf: hit.buf, mimeType: hit.mimeType };
   }
 
-  createSession(patientId: string): IvrCallSession {
+  createSession(patientId: string, kind: SessionKind = 'day3', to?: string): IvrCallSession {
     const snap = this.store.snapshot;
     const patient = snap.patients.find((p) => p.id === patientId);
     if (!patient) throw new Error('unknown patient');
     const attempts = snap.attempts.filter((a) => a.patient_id === patientId);
-    const items = itemsForSession(snap.instructions.filter((i) => i.patient_id === patientId), 'day3', {
+    const items = itemsForSession(snap.instructions.filter((i) => i.patient_id === patientId), kind, {
       attempts,
       atMs: followUpCallMs(attempts, patient.discharge_date),
     });
-    if (items.length === 0) throw new Error('patient has no instructions for day-3 call');
+    if (items.length === 0) throw new Error(`patient has no instructions for a ${kind === 'day3' ? 'follow-up' : 'teach-back'} call`);
+    const now = new Date().toISOString();
 
     const session: IvrCallSession = {
       id: randomUUID(),
       patientId,
       lang: patient.language,
-      to: patient.phone,
+      to: to || patient.phone,
       status: 'queued',
+      kind,
       items,
       idx: 0,
       attemptNo: 1,
       freeRelistens: 1,
       oopUsed: false,
-      createdAt: new Date().toISOString(),
+      log: [],
+      createdAt: now,
+      updatedAt: now,
     };
     this.sessions.set(session.id, session);
     return session;
   }
 
-  async placeOutboundCall(patientId: string, requestBaseUrl: string) {
-    const baseUrl = PUBLIC_BASE_URL || requestBaseUrl.replace(/\/+$/, '');
-    const session = this.createSession(patientId);
+  async placeOutboundCall(patientId: string, requestBaseUrl: string, opts: { kind?: SessionKind; to?: string } = {}) {
+    const baseUrl = ivrBaseUrl(requestBaseUrl);
+    const kind = opts.kind ?? 'day3';
+    const session = this.createSession(patientId, kind, opts.to);
 
     if (!ivrEnabled) {
       this.sessions.delete(session.id);
       return {
         mode: 'simulated' as const,
-        callUrl: `/call/${patientId}`,
-        message: 'Twilio credentials not set — open the simulated day-3 call screen instead.',
+        callUrl: kind === 'day3' ? `/call/${patientId}` : `/session/${patientId}`,
+        message: 'Twilio credentials not set: use the in-browser call instead.',
       };
     }
 
@@ -139,8 +204,10 @@ export class IvrManager {
       To: session.to.replace(/\s+/g, ''),
       Url: `${baseUrl}/api/ivr/twiml?callId=${encodeURIComponent(session.id)}`,
       StatusCallback: `${baseUrl}/api/ivr/status?callId=${encodeURIComponent(session.id)}`,
-      StatusCallbackEvent: 'completed',
     });
+    // Ringing / answered / completed all come back, so the dashboard can show the phone ringing live.
+    for (const ev of ['initiated', 'ringing', 'answered', 'completed']) params.append('StatusCallbackEvent', ev);
+    this.touch(session, { who: 'system', text: `Dialling ${maskPhone(session.to)}` });
 
     const auth = Buffer.from(`${TWILIO_SID}:${TWILIO_TOKEN}`).toString('base64');
     const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(TWILIO_SID)}/Calls.json`, {
@@ -155,12 +222,13 @@ export class IvrManager {
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
       session.status = 'failed';
-      throw new Error(`Twilio API HTTP ${res.status}: ${errText.slice(0, 180)}`);
+      this.touch(session, { who: 'system', text: `Twilio refused the call (HTTP ${res.status})` });
+      throw new Error(`Twilio API HTTP ${res.status}: ${errText.slice(0, 180)}${twilioHint(errText)}`);
     }
 
     const data = (await res.json()) as { sid?: string };
     session.twilioSid = data.sid;
-    this.store.setSession(patientId, 'day3');
+    this.store.setSession(patientId, kind);
     return { mode: 'twilio' as const, callId: session.id, sid: data.sid, status: session.status };
   }
 
@@ -186,6 +254,9 @@ export class IvrManager {
   private async askXml(session: IvrCallSession, prefixLines: string[], baseUrl: string): Promise<string> {
     const item = session.items[session.idx];
     const question = pickQuestion(item, session.lang, session.attemptNo);
+    session.question = question;
+    for (const line of prefixLines) this.touch(session, { who: 'app', text: line });
+    this.touch(session, { who: 'app', text: question });
     const spokenParts = [...prefixLines, question];
     const prompts = await Promise.all(spokenParts.map((t) => this.renderPrompt(t, session.lang, baseUrl)));
     const action = escapeXml(`${baseUrl}/api/ivr/gather?callId=${encodeURIComponent(session.id)}`);
@@ -193,7 +264,7 @@ export class IvrManager {
     return [
       '<?xml version="1.0" encoding="UTF-8"?>',
       '<Response>',
-      `  <Gather input="speech" speechTimeout="2" timeout="9" language="${BCP47[session.lang]}" action="${action}" method="POST">`,
+      `  <Gather input="speech" speechTimeout="2" timeout="9" language="${BCP47[session.lang]}"${hintsAttr(item)} action="${action}" method="POST">`,
       ...prompts.map((p) => `    ${p}`),
       '  </Gather>',
       `  <Redirect method="POST">${retryAction}</Redirect>`,
@@ -212,8 +283,9 @@ export class IvrManager {
     const session = this.sessions.get(callId);
     if (!session) return this.hangupXml(['Call session expired.'], 'en', baseUrl);
     session.status = 'in_progress';
-    this.store.setSession(session.patientId, 'day3');
-    return this.askXml(session, [PHRASES.introDay3[session.lang]], baseUrl);
+    this.store.setSession(session.patientId, session.kind);
+    this.touch(session, { who: 'system', text: 'Answered' });
+    return this.askXml(session, [session.kind === 'day3' ? PHRASES.introDay3[session.lang] : PHRASES.intro[session.lang]], baseUrl);
   }
 
   async handleGather(callId: string, speechResult: string, baseUrl: string): Promise<string> {
@@ -228,6 +300,7 @@ export class IvrManager {
 
     const transcript = speechResult.trim();
     session.lastTranscript = transcript;
+    this.touch(session, { who: 'family', text: transcript || '(silence)' });
 
     // 1) First silent answer gets one free re-listen
     if (!transcript && session.freeRelistens > 0) {
@@ -235,14 +308,16 @@ export class IvrManager {
       return this.askXml(session, [PHRASES.noAnswer[session.lang]], baseUrl);
     }
 
-    // 2) Day-3 red-flag check BEFORE grading (uses negation-aware detectRedFlag)
-    const flag = detectRedFlag(transcript);
+    // 2) Day-3 red-flag check BEFORE grading (uses negation-aware detectRedFlag). Only on follow-up calls,
+    //    as in the browser engine: at the bedside "jab tak chest pain hai" is a misunderstanding to correct, not an emergency.
+    const flag = session.kind === 'day3' ? detectRedFlag(transcript) : null;
     if (flag) {
       session.status = 'red_flag';
+      this.touch(session, { who: 'system', text: `RED FLAG "${flag}": told to call 108, nurse alerted` });
       this.store.addAttempt({
         patient_id: session.patientId,
         instruction_id: item.id,
-        session_kind: 'day3',
+        session_kind: session.kind,
         attempt_no: session.attemptNo,
         transcript,
         verdict: 'wrong',
@@ -254,7 +329,7 @@ export class IvrManager {
         patient_id: session.patientId,
         instruction_id: item.id,
         kind: 'red_flag',
-        reason: `Day-3 IVR red flag: "${flag}" — family told to call 108`,
+        reason: `Phone call red flag: "${flag}" — family told to call 108`,
         transcript,
       });
       this.store.setSession(session.patientId, null);
@@ -269,7 +344,7 @@ export class IvrManager {
         patientId: session.patientId,
         transcript,
         lang: session.lang,
-        sessionKind: 'day3',
+        sessionKind: session.kind,
         instructionId: item.id,
       });
       const reply = result.kind === 'approved' || result.kind === 'plan' ? result.reply : PHRASES.outOfPlan[session.lang];
@@ -282,10 +357,11 @@ export class IvrManager {
     const aiStatus = !aiEnabled ? 'off' : !transcript ? 'on' : ai ? 'on' : 'unavailable';
     const g = combineGrades(rule, ai, aiStatus);
 
+    this.touch(session, { who: 'system', text: g.missing.length ? `Graded ${g.verdict}; missing: ${g.missing.join(', ')}` : `Graded ${g.verdict}`, verdict: g.verdict });
     this.store.addAttempt({
       patient_id: session.patientId,
       instruction_id: item.id,
-      session_kind: 'day3',
+      session_kind: session.kind,
       attempt_no: session.attemptNo,
       transcript,
       verdict: g.verdict,
@@ -309,10 +385,11 @@ export class IvrManager {
         patient_id: session.patientId,
         instruction_id: item.id,
         kind: 'not_understood',
-        reason: `Day-3 IVR critical instruction still "${g.verdict}" after ${MAX_RETRIES} retries`,
+        reason: `Phone call: critical instruction still "${g.verdict}" after ${MAX_RETRIES} retries`,
         transcript,
       });
       prefix.push(PHRASES.alert[session.lang]);
+      this.touch(session, { who: 'system', text: 'Not understood after re-explaining: nurse alerted' });
     } else {
       prefix.push(PHRASES.alert[session.lang]);
     }
@@ -325,6 +402,8 @@ export class IvrManager {
     if (session.idx >= session.items.length) {
       session.status = 'completed';
       this.store.setSession(session.patientId, null);
+      this.touch(session, { who: 'system', text: 'Call finished' });
+      for (const line of [...prefix, PHRASES.bye[session.lang]]) this.touch(session, { who: 'app', text: line });
       return this.hangupXml([...prefix, PHRASES.bye[session.lang]], session.lang, baseUrl);
     }
 
@@ -335,11 +414,33 @@ export class IvrManager {
     const session = this.sessions.get(callId);
     if (!session) return;
     const s = twilioStatus.toLowerCase();
-    if (['completed', 'busy', 'no-answer', 'failed', 'canceled'].includes(s)) {
+    if (s === 'ringing' && session.status === 'queued') {
+      session.status = 'ringing';
+      this.touch(session, { who: 'system', text: 'Ringing…' });
+    } else if (['completed', 'busy', 'no-answer', 'failed', 'canceled'].includes(s)) {
       if (session.status !== 'red_flag') {
         session.status = s === 'completed' ? 'completed' : 'failed';
       }
+      this.touch(session, { who: 'system', text: s === 'completed' ? 'Hung up' : `Call ${s}` });
       this.store.setSession(session.patientId, null);
     }
   }
+}
+
+/** Speech hints help Twilio's recogniser with medicine names and Roman-Hindi plan words. */
+function hintsAttr(item: Instruction): string {
+  const words = new Set<string>();
+  if (item.medication) [item.medication.generic, ...item.medication.brand_aliases].forEach((w) => words.add(w));
+  for (const el of item.key_elements) for (const ph of el.phrases) if (/^[a-z0-9 ]{3,40}$/i.test(ph)) words.add(ph);
+  const list = [...words].slice(0, 40);
+  return list.length ? ` hints="${escapeXml(list.join(', '))}"` : '';
+}
+
+/** The Twilio errors teams hit the night before a demo, in plain words. */
+function twilioHint(body: string): string {
+  if (/21219|not.*verified|unverified/i.test(body)) return ' — trial accounts can only call verified numbers: verify this number in the Twilio console, or upgrade the account.';
+  if (/21215|geo.?permission|international permissions/i.test(body)) return ' — enable India (or the destination country) under Voice → Settings → Geo permissions.';
+  if (/21212|21210|from/i.test(body)) return ' — TWILIO_PHONE_NUMBER must be a voice-capable number on this account, in E.164 (+1…).';
+  if (/20003|authenticate/i.test(body)) return ' — check TWILIO_ACCOUNT_SID and TWILIO_AUTH_TOKEN.';
+  return '';
 }

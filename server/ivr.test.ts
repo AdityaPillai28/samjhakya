@@ -2,7 +2,8 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
-import { escapeXml, IvrManager } from './ivr';
+import { escapeXml, IvrManager, maskPhone, normalizeE164 } from './ivr';
+import type { LiveCallView } from '../src/shared/types';
 import { Store } from './store';
 
 const tmpDirs: string[] = [];
@@ -108,5 +109,52 @@ describe('Twilio IVR Day-3 call state machine', () => {
     const res = await ivr.placeOutboundCall('ramesh', 'http://localhost:3000');
     expect(res.mode).toBe('simulated');
     expect(res.callUrl).toBe('/call/ramesh');
+  });
+});
+
+describe('Stage calls: any number, teach-back over the phone, live view', () => {
+  it('normalises and masks phone numbers', () => {
+    expect(normalizeE164('+91 98765-43210')).toBe('+919876543210');
+    expect(normalizeE164('9876543210')).toBe('+919876543210');
+    expect(normalizeE164('12345')).toBeNull();
+    expect(normalizeE164('+91 98765 4321x')).toBeNull();
+    const m = maskPhone('+919876543210');
+    expect(m.startsWith('+91 ')).toBe(true);
+    expect(m.endsWith('10')).toBe(true);
+    expect(m).not.toContain('98765');
+  });
+
+  it('a teach-back call to another number streams every step, masked', async () => {
+    const store = makeStore();
+    const ivr = new IvrManager(store);
+    const seen: LiveCallView[][] = [];
+    ivr.onChange((v) => seen.push(v));
+    const session = ivr.createSession('ramesh', 'discharge', '+919876543210');
+    expect(session.to).toBe('+919876543210');
+    expect(session.items[0].id).toBe('ramesh-i1');
+
+    const start = await ivr.handleStart(session.id, 'https://example.test');
+    expect(start).toContain('नमस्ते'); // bedside intro, not the day-3 one
+    expect(start).toContain('hints="'); // medicine names help the recogniser
+    expect(store.snapshot.patients.find((p) => p.id === 'ramesh')?.active_session).toBe('discharge');
+
+    await ivr.handleGather(session.id, 'Jab tak chest pain hai, tab tak', 'https://example.test');
+    const attempt = store.snapshot.attempts.filter((a) => a.patient_id === 'ramesh').pop()!;
+    expect(attempt.session_kind).toBe('discharge');
+    expect(attempt.verdict).toBe('wrong');
+
+    const view = ivr.liveView()[0];
+    expect(view.status).toBe('in_progress');
+    expect(view.to).not.toContain('98765');
+    expect(view.log.some((e) => e.who === 'family' && e.text.includes('chest pain'))).toBe(true);
+    expect(view.log.some((e) => e.verdict === 'wrong')).toBe(true);
+    expect(view.question).toBeTruthy();
+    expect(seen.length).toBeGreaterThan(2);
+
+    ivr.handleStatus(session.id, 'ringing'); // late ringing callback must not rewind a live call
+    expect(ivr.liveView()[0].status).toBe('in_progress');
+    ivr.handleStatus(session.id, 'completed');
+    expect(ivr.liveView()[0].status).toBe('completed');
+    expect(store.snapshot.patients.find((p) => p.id === 'ramesh')?.active_session).toBeNull();
   });
 });

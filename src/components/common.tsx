@@ -1,5 +1,5 @@
 import { Link, useLocation } from 'react-router-dom';
-import { AlertIcon, GridIcon, MicSmallIcon, PhoneIcon, PulseIcon } from './Icons';
+import { AlertIcon, CheckIcon, GridIcon, MicSmallIcon, PhoneIcon, PulseIcon } from './Icons';
 import type { ReactNode } from 'react';
 import type { PatientStatus, Verdict } from '../shared/types';
 import { api, useNurseSignedIn, useStore } from '../api';
@@ -127,7 +127,7 @@ function Sidebar() {
   const { pathname, search } = useLocation();
   const params = new URLSearchParams(search);
   const openAlerts = state?.alerts.filter((a) => !a.resolved).length ?? 0;
-  const patients = state ? [...state.patients].sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.name.localeCompare(b.name)) : [];
+  const patients = state ? state.patients.filter((p) => p.cohort !== 'jury').sort((a, b) => STATUS_ORDER[a.status] - STATUS_ORDER[b.status] || a.name.localeCompare(b.name)) : [];
   const onWorklist = pathname === '/nurse';
   const speechLabel = speechProvider === 'sarvam' ? 'Sarvam AI' : speechProvider === 'bhashini' ? 'Bhashini' : 'Web Speech';
 
@@ -162,6 +162,8 @@ function Sidebar() {
             <SideLink to="/call/ramesh" icon={<PhoneIcon width={16} height={16} />} label="Day-3 call demo" active={false} />
             <SideLink to="/line/ramesh" icon={<MicSmallIcon width={16} height={16} />} label="Family voice line" active={false} />
             <SideLink to="/outcomes" icon={<PulseIcon width={16} height={16} />} label="Outcomes" active={pathname === '/outcomes'} />
+            <SideLink to="/field" icon={<CheckIcon width={16} height={16} />} label="Field study" active={pathname === '/field'} />
+            <SideLink to="/jury" icon={<GridIcon width={16} height={16} />} label="Jury mode" active={pathname === '/jury'} />
           </div>
         </div>
 
