@@ -55,6 +55,7 @@ describe('the dentist story over HTTP', () => {
     const answered = (await call('POST', `/api/cases/${c.id}/answer`, { text: KEEP, say_back: ['the tablet continues', 'only the heart doctor can stop it'] }, true)).body;
     expect(answered.status).toBe('answered');
     expect(store.snapshot.alerts.find((a) => a.id === c.alert_id)!.resolved).toBe(true);
+    expect(store.snapshot.questions.filter((q) => q.patient_id === 'ramesh' && q.status === 'open')).toHaveLength(0);
 
     const wrong = (await call('POST', `/api/cases/${c.id}/confirm`, { transcript: 'Theek hai, kal se goli band' })).body;
     expect(wrong).toMatchObject({ result: 'try_again', verdict: 'wrong' });
