@@ -118,7 +118,7 @@ npm run build && npm start   # production build on :3000; hospital dashboard at 
 These free tiers provide automatic HTTPS, which Chrome needs for microphone access, and need **no API keys** to start.
 
 - **Render** (free Web Service via [render.yaml](render.yaml)):
-  - Connect the GitHub repo as a Blueprint, or as a Web Service with build `npm ci --include=dev && npm ci --prefix aether-health --include=dev && npm run build`, start `npm start`, health check `/api/health`.
+  - Connect the GitHub repo as a Blueprint, or as a Web Service with build `npm ci --include=dev && npm run build` (the build installs the hospital dashboard's packages itself), start `npm start`, health check `/api/health`.
   - It uses `DATA_DIR=/tmp/samjhakya-data`. When the free tier sleeps or redeploys, the store re-seeds the 8 sample patients.
 - **Koyeb / Railway / Fly.io / Hugging Face Spaces** (Docker):
   - Deploy straight from the `Dockerfile`. The server binds `0.0.0.0:$PORT`, and the Docker `HEALTHCHECK` probes `http://127.0.0.1:${PORT:-3000}/api/health`.
