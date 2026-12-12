@@ -2,20 +2,23 @@
   "name": "samjhakya",
   "version": "1.0.0",
   "private": true,
-  "description": "SamjhaKya \u2014 voice-first discharge teach-back for cardiac patients' caregivers",
+  "description": "SamjhaKya — voice-first discharge teach-back for cardiac patients' caregivers",
   "type": "module",
   "engines": {
     "node": ">=20"
   },
   "scripts": {
-    "dev": "concurrently -k \"npm:dev:server\" \"npm:dev:web\"",
+    "setup": "npm install && npm --prefix aether-health install",
+    "dev": "concurrently -k -n server,web,hospital \"npm:dev:server\" \"npm:dev:web\" \"npm:dev:hospital\"",
     "dev:web": "vite",
     "dev:server": "tsx watch server/index.ts",
-    "build": "tsc --noEmit && vite build && npm run build:server",
+    "dev:hospital": "npm --prefix aether-health run dev",
+    "build": "tsc --noEmit && vite build && npm run build:hospital && npm run build:server",
+    "build:hospital": "npm --prefix aether-health run build",
     "build:server": "esbuild server/index.ts --bundle --platform=node --format=esm --target=node20 --packages=external --outfile=dist-server/index.mjs",
     "start": "node dist-server/index.mjs",
     "test": "vitest run",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && npm --prefix aether-health run typecheck",
     "eval": "tsx scripts/eval.ts",
     "eval:ai": "tsx scripts/eval-ai.ts",
     "ivr:check": "tsx scripts/ivr-check.ts"

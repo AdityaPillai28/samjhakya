@@ -122,6 +122,9 @@ function SideLink({
   );
 }
 
+/** Aether Health, the hospital dashboard: same server at /hospital/, its own dev server in development. */
+const HOSPITAL_URL = import.meta.env.DEV ? 'http://localhost:5180/' : '/hospital/';
+
 function Sidebar() {
   const { state, connected, aiGrader, speechProvider } = useStore();
   const { pathname, search } = useLocation();
@@ -164,6 +167,16 @@ function Sidebar() {
             <SideLink to="/outcomes" icon={<PulseIcon width={16} height={16} />} label="Outcomes" active={pathname === '/outcomes'} />
             <SideLink to="/field" icon={<CheckIcon width={16} height={16} />} label="Field study" active={pathname === '/field'} />
             <SideLink to="/jury" icon={<GridIcon width={16} height={16} />} label="Jury mode" active={pathname === '/jury'} />
+            <a
+              href={HOSPITAL_URL}
+              className="group flex items-center gap-3 rounded-2xl px-2 py-1.5 text-[14px] font-medium text-ink-500 transition-colors hover:bg-paper-100 hover:text-ink"
+            >
+              <span className="grid place-items-center h-9 w-9 rounded-full shrink-0 transition-colors bg-paper-100 text-ink-500 group-hover:bg-white group-hover:text-ink">
+                <GridIcon width={16} height={16} />
+              </span>
+              <span className="flex-1">Hospital dashboard</span>
+              <span aria-hidden className="text-ink-400">↗</span>
+            </a>
           </div>
         </div>
 

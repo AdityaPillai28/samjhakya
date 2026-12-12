@@ -1,8 +1,10 @@
-# ---- Stage 1: build the React app and bundle the server ----
+# ---- Stage 1: build the React apps (SamjhaKya + Aether Health at /hospital) and bundle the server ----
 FROM node:20-alpine AS build
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm ci --no-audit --no-fund
+COPY aether-health/package.json aether-health/package-lock.json ./aether-health/
+RUN npm ci --prefix aether-health --no-audit --no-fund
 COPY . .
 RUN npm run build
 
