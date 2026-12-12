@@ -27,14 +27,6 @@ export const SAID = {
 export const SAMPLE_DOCTOR_ANSWER =
   'Goli band mat kijiye. Stent ke baad yeh goli zaroori hai. Dentist se kahiye ki daant nikalne se pehle mujhse baat karein.';
 
-/** Plain English under the Hindi, for anyone in the room who does not read it. Display only: never spoken. */
-export const ENGLISH: Record<string, string> = {
-  [SAID.problem]: 'The dentist says to stop the blood-thinning tablet before he pulls a tooth.',
-  [SAID.wrong]: 'Okay, no more tablet from tomorrow.',
-  [SAID.right]: 'Give the tablet every day. Never stop it unless the doctor says so.',
-  [SAMPLE_DOCTOR_ANSWER]: 'Do not stop it. After a stent this tablet is essential. Ask the dentist to call me before any extraction.',
-};
-
 export const CLOSING = 'Solved isn’t when we answer. It’s when the family understands.';
 
 export interface Step {

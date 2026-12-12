@@ -5,7 +5,7 @@ function InfoShell({ title, children, back }: { title: string; children: React.R
   return (
     <div className="min-h-screen flex flex-col">
       <main className="flex-1 flex flex-col items-center justify-center gap-8 p-5">
-        <Link to="/nurse" aria-label="SamjhaKya, nurse dashboard">
+        <Link to="/nurse" aria-label="SamjhaKya — nurse dashboard">
           <Wordmark size="lg" />
         </Link>
         <div className="card max-w-lg w-full p-8 animate-rise">
@@ -47,7 +47,7 @@ export function MicDeniedPage() {
         <li>Reload the page and press Start again.</li>
       </ol>
       <p className="text-sm text-slate-500">
-        Android Chrome: ⋮ menu → Settings → Site settings → Microphone. The mic only works on <code>localhost</code> or HTTPS. Opening the app via a
+        Android Chrome: ⋮ menu → Settings → Site settings → Microphone. The mic only works on <code>localhost</code> or HTTPS — opening the app via a
         LAN IP over plain http blocks it.
       </p>
       <p className="text-sm text-slate-500">No mic? A nurse can run a scripted Demo scenario from the Nurse menu on the family screen.</p>

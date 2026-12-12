@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { api, useStore } from '../api';
-import { Wordmark } from '../components/common';
 import { EmergencyCardQr } from '../features/care/EmergencyCardQr';
 import { MedicineCabinet, RunsOutSoon } from '../features/care/MedicineCabinet';
 import '../features/care/family.css';
@@ -170,7 +169,7 @@ function Home({ state, patient }: { state: DbState; patient: Patient }) {
       <div className="fam-col">
         <header className="fam-top">
           <button type="button" className="fam-brand" {...holdProps} aria-label="SamjhaKya">
-            <Wordmark size="sm" onMarigold={!focus && !direct} />
+            Samjha<b>Kya</b>
           </button>
           {lang === 'hi' && (
             <button type="button" className="fam-chip" onClick={toggleScript} aria-label={script === 'dev' ? 'Roman letters' : 'देवनागरी में पढ़ें'}>
@@ -226,7 +225,6 @@ function Home({ state, patient }: { state: DbState; patient: Patient }) {
             </button>
           )}
 
-          <div className="fam-sheet">
           {open.length > 0 && (
             <section className="fam-sec">
               <h2>{w.t('open')}</h2>
@@ -258,7 +256,6 @@ function Home({ state, patient }: { state: DbState; patient: Patient }) {
             </details>
           </section>
           <p className="fam-note" style={{ marginTop: '2rem' }}>Sample data for demonstration, not medical advice.</p>
-          </div>
         </main>
       </div>
       {simBar}
@@ -322,7 +319,7 @@ function CaseView({ c, w, now, voice, notHeard, onPlay, onSpeak, onSay }: { c: C
         {!(last && last.verdict !== 'understood') ? (
           <>
             <p className="fam-quiet">{w.t('your_words')}</p>
-            <p className="fam-said" style={{ fontSize: '1.35rem' }}>“{c.said}”</p>
+            <p className="fam-said" style={{ fontSize: '1.3rem' }}>“{c.said}”</p>
           </>
         ) : (
           <div className="fam-again" role="status">

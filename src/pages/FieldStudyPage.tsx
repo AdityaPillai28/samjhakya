@@ -43,7 +43,8 @@ export default function FieldStudyPage() {
     <NurseShell>
       <section className="flex flex-wrap items-end gap-4 mb-6">
         <div className="mr-auto">
-          <h1 className="font-display text-[34px] leading-[1.04] sm:text-[52px]">Field study</h1>
+          <p className="eyebrow">Evidence</p>
+          <h1 className="text-[30px] sm:text-[38px] font-semibold tracking-tight text-ink mt-1.5 leading-tight">Field study</h1>
           <p className="text-sm text-ink-500 mt-1.5 max-w-2xl">
             Real people, real microphones or real phone calls. Label each answer yourself before you see the app's grade, then quote the numbers.
             Sample discharge plan only, not medical advice; get spoken consent first.
@@ -197,7 +198,7 @@ function LabelCard({ attempt }: { attempt: Attempt }) {
   return (
     <div className="mt-4 space-y-3 animate-panel">
       <div className="rounded-xl bg-paper-50 border border-paper-300 p-3">
-        <p className="text-[14px] font-bold uppercase tracking-wider text-ink-400">
+        <p className="text-[11px] font-bold uppercase tracking-wider text-ink-400">
           Instruction {ins?.critical && <span className="text-ember-700">· critical</span>}
         </p>
         <p className="text-sm text-ink-700 mt-0.5">{ins?.text ?? 'Unknown instruction'}</p>
@@ -208,7 +209,7 @@ function LabelCard({ attempt }: { attempt: Attempt }) {
         )}
       </div>
       <div className="rounded-xl bg-ink text-white p-4">
-        <p className="text-[14px] font-bold uppercase tracking-wider opacity-60">
+        <p className="text-[11px] font-bold uppercase tracking-wider opacity-60">
           {who?.caregiver ?? 'Participant'} said ({attempt.session_kind === 'day3' ? 'follow-up' : 'teach-back'}, attempt {attempt.attempt_no})
         </p>
         <p className="text-lg mt-1 leading-snug">“{attempt.transcript || '(silence)'}”</p>
@@ -229,7 +230,7 @@ function LabelCard({ attempt }: { attempt: Attempt }) {
       </div>
       {picked && (
         <p className={`text-sm font-semibold flex items-center gap-2 ${picked === attempt.verdict ? 'text-sage' : 'text-ember-700'}`}>
-          App said <VerdictPill verdict={attempt.verdict} /> {picked === attempt.verdict ? 'and agrees with you' : 'and disagrees with you'}
+          App said <VerdictPill verdict={attempt.verdict} /> {picked === attempt.verdict ? '— agrees with you' : '— disagrees with you'}
         </p>
       )}
     </div>
@@ -242,7 +243,7 @@ function ResultsTiles({ stats: s }: { stats: FieldStudyStats }) {
     { label: 'Answers labelled', value: `${s.labelled}/${s.answers}`, sub: `${s.phoneAnswers} over a real phone call` },
     {
       label: 'App agrees with human',
-      value: s.agreementPct === null ? '\u2013' : `${s.agreementPct}%`,
+      value: s.agreementPct === null ? '—' : `${s.agreementPct}%`,
       sub: s.kappa === null ? 'κ after 5 labels' : `Cohen's κ ${s.kappa.toFixed(2)}`,
     },
     {
@@ -253,12 +254,14 @@ function ResultsTiles({ stats: s }: { stats: FieldStudyStats }) {
     },
   ];
   return (
-    <section className="grid overflow-hidden rounded-[28px] bg-white lg:grid-cols-[1.5fr_1fr_1fr_1fr]">
-      {[tiles[3], tiles[0], tiles[1], tiles[2]].map((t, i) => (
-        <div key={t.label} className={`flex flex-col p-6 sm:p-7 ${i === 0 ? (t.tone === 'bad' ? 'bg-ember-600 text-white' : t.tone === 'good' ? 'bg-sage text-white' : 'bg-marigold') : ''}`}>
-          <p className={`font-display leading-[0.85] tabular-nums ${i === 0 ? 'text-[80px]' : 'text-[46px] lg:mt-[34px]'}`}>{t.value}</p>
-          <p className="mt-4 text-[19px] font-semibold leading-tight">{t.label}</p>
-          <p className={`mt-1 text-[16px] leading-snug ${i === 0 ? 'opacity-85' : 'text-ink-500'}`}>{t.sub}</p>
+    <section className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
+      {tiles.map((t) => (
+        <div key={t.label} className="card p-5">
+          <p className="kpi-label">{t.label}</p>
+          <p className={`text-[40px] font-semibold tracking-tight tabular-nums mt-2 leading-none ${t.tone === 'bad' ? 'text-ember-700' : t.tone === 'good' ? 'text-sage' : 'text-ink'}`}>
+            {t.value}
+          </p>
+          <p className="text-xs text-ink-500 mt-2">{t.sub}</p>
         </div>
       ))}
     </section>
@@ -269,22 +272,22 @@ function ResultsTiles({ stats: s }: { stats: FieldStudyStats }) {
 function ResultsSlide({ stats: s, onClose }: { stats: FieldStudyStats; onClose: () => void }) {
   const big = (v: string, label: string, tone = 'text-white') => (
     <div>
-      <p className={`text-[clamp(48px,9vw,120px)] font-display leading-none tabular-nums ${tone}`}>{v}</p>
+      <p className={`text-[clamp(48px,9vw,120px)] font-semibold leading-none tabular-nums ${tone}`}>{v}</p>
       <p className="mt-3 text-[clamp(14px,1.6vw,22px)] text-white/70 max-w-[18ch]">{label}</p>
     </div>
   );
   return (
-    <div className="fixed inset-0 z-50 bg-med-600 text-white p-[6vw] flex flex-col" onClick={onClose} role="dialog" aria-label="Field study results">
-      <p className="text-[22px] font-semibold text-marigold">SamjhaKya field test, {new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</p>
-      <h1 className="mt-3 font-display text-[clamp(40px,7vw,120px)] leading-[0.95]">Tested with real families</h1>
+    <div className="fixed inset-0 z-50 bg-[#071226] text-white p-[6vw] flex flex-col" onClick={onClose} role="dialog" aria-label="Field study results">
+      <p className="text-sm font-bold uppercase tracking-[0.25em] text-med-300">SamjhaKya · field test · {new Date().toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}</p>
+      <h1 className="mt-3 text-[clamp(32px,5vw,72px)] font-semibold leading-tight">Tested with real families</h1>
       <p className="mt-2 text-[clamp(14px,1.6vw,22px)] text-white/70">
-        {s.active} people · {s.languages.map((l) => LANG_NAME[l]).join(' · ') || '\u2013'} · real microphones{s.phoneAnswers ? ' and real phone calls' : ''}
+        {s.active} people · {s.languages.map((l) => LANG_NAME[l]).join(' · ') || '—'} · real microphones{s.phoneAnswers ? ' and real phone calls' : ''}
       </p>
       <div className="mt-auto grid grid-cols-2 lg:grid-cols-4 gap-[4vw]">
-        {big(s.agreementPct === null ? '\u2013' : `${s.agreementPct}%`, `of answers graded the same as a human${s.kappa !== null ? ` (κ ${s.kappa.toFixed(2)})` : ''}`)}
-        {big(`${s.criticalCaught}`, `dangerous misunderstandings caught${s.criticalMisunderstandings ? ` of ${s.criticalMisunderstandings}` : ''}`, 'text-marigold')}
-        {big(`${s.criticalFalsePasses}`, 'dangerous answers wrongly passed', s.criticalFalsePasses ? 'text-marigold' : 'text-white')}
-        {big(s.medianSessionMin === null ? '\u2013' : `${s.medianSessionMin}m`, 'median check length')}
+        {big(s.agreementPct === null ? '—' : `${s.agreementPct}%`, `of answers graded the same as a human${s.kappa !== null ? ` (κ ${s.kappa.toFixed(2)})` : ''}`)}
+        {big(`${s.criticalCaught}`, `dangerous misunderstandings caught${s.criticalMisunderstandings ? ` of ${s.criticalMisunderstandings}` : ''}`, 'text-[#FDA29B]')}
+        {big(`${s.criticalFalsePasses}`, 'dangerous answers wrongly passed', s.criticalFalsePasses ? 'text-[#FDA29B]' : 'text-[#6CE9A6]')}
+        {big(s.medianSessionMin === null ? '—' : `${s.medianSessionMin}m`, 'median check length')}
       </div>
       <p className="mt-8 text-xs text-white/40">
         {s.labelled} answers labelled blind by the team before seeing the app's grade. A prototype with a sample plan, not a clinical trial. Click to close.

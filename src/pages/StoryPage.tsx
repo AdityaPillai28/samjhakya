@@ -1,5 +1,5 @@
-// /story: the dentist story, on stage at 1920×1080. The screen is two colours: marigold is Savitri, indigo is the
-// hospital, and her sentence crosses the seam between them. When she explains it back, both turn green. Every step calls the real API and speaks with the real voice.
+// /story — the dentist story, on stage at 1920×1080. Savitri's phone on the left, the doctor's desk on the
+// right, and the case moving between them. Every step calls the real API and speaks with the real voice.
 // Space (or →) goes forward, R restarts this story only (clears Ramesh's history), Esc stops speech.
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { api, useNurseSignedIn, useStore } from '../api';
@@ -8,25 +8,27 @@ import { CheckIcon, CloseIcon } from '../components/Icons';
 import { PinPad } from '../components/PinPad';
 import { checkPoints } from '../shared/cases/engine';
 import { answerCase, nursePost, OWNER_LABEL, timeLeft, useNow } from '../components/desk/cases';
-import { toSpokenHindi } from '../shared/hindiSpeech';
-import { CLOSING, ENGLISH, SAID, SAMPLE_DOCTOR_ANSWER, STEPS, STORY_LANG, STORY_PATIENT_ID, STORY_PEOPLE } from '../components/story/script';
+import { CLOSING, SAID, SAMPLE_DOCTOR_ANSWER, STEPS, STORY_LANG, STORY_PATIENT_ID, STORY_PEOPLE } from '../components/story/script';
 import type { CareCase, ConfirmResult } from '../shared/cases/types';
 import type { DbState } from '../shared/types';
 import type { SpeechProvider } from '../speech/SpeechProvider';
 import { RemoteSpeechProvider } from '../speech/remoteSpeech';
 import { WebSpeechProvider } from '../speech/webSpeech';
 
+type Bubble = { who: 'family' | 'app'; text: string; tone?: 'wrong' | 'right' };
 const LAST = STEPS.length + 1; // closing frame
 
 export default function StoryPage() {
   const signedIn = useNurseSignedIn();
   if (!signedIn) {
     return (
-      <div className="min-h-[100dvh] grid place-items-center bg-marigold p-6">
+      <div className="min-h-full grid place-items-center p-6">
         <div className="w-full max-w-sm">
-          <Wordmark onMarigold size="lg" />
-          <p className="mt-4 mb-6 text-[18px] text-ink">The story runs on the real desk. Enter the ward PIN once.</p>
-          <div className="rounded-[24px] bg-white p-5">
+          <div className="mb-6 text-center">
+            <Wordmark size="lg" />
+            <p className="mt-3 text-sm text-ink-500">The story runs on the real desk. Enter the ward PIN once.</p>
+          </div>
+          <div className="liquid-modal p-5">
             <PinPad hint="Ward PIN" onSuccess={() => {}} />
           </div>
         </div>
@@ -40,6 +42,7 @@ function Stage() {
   const { state, connected, speechProvider } = useStore();
   const [step, setStep] = useState(0);
   const [caseId, setCaseId] = useState<string | null>(null);
+  const [log, setLog] = useState<Bubble[]>([]);
   const [reply, setReply] = useState('');
   const [answer, setAnswer] = useState('');
   const [wrong, setWrong] = useState<ConfirmResult | null>(null);
@@ -79,6 +82,8 @@ function Stage() {
   );
   useEffect(() => () => providerRef.current?.cancelSpeech(), []);
 
+  const push = (b: Bubble) => setLog((l) => [...l, b]);
+
   // ---------- the seven steps ----------
   const advance = useCallback(async () => {
     if (busy) {
@@ -93,6 +98,7 @@ function Stage() {
       if (step === 0) {
         // 1. Savitri says it
         setStep(1);
+        push({ who: 'family', text: SAID.problem });
         const [res] = await Promise.all([
           api.ask({ patient_id: STORY_PATIENT_ID, transcript: SAID.problem, lang: STORY_LANG }) as Promise<{ reply: string; case?: CareCase }>,
           say(SAID.problem),
@@ -104,6 +110,7 @@ function Stage() {
         // 2. The app answers at once; the case lands on the desk
         setStep(2);
         if (reply) {
+          push({ who: 'app', text: reply });
           await say(reply);
         }
       } else if (step === 2) {
@@ -117,26 +124,32 @@ function Stage() {
         const sent = await answerCase(c.id, text, checkPoints(c));
         if (!sent.check) throw new Error('This answer stops the medicine, so the app hands it to a person. Press R and dictate an answer that keeps it going.');
         setStep(4);
+        push({ who: 'app', text: sent.answer ?? text });
         await say(sent.answer ?? text);
         const q = sent.check?.question;
         if (q) {
+          push({ who: 'app', text: q });
           await say(q);
         }
       } else if (step === 4) {
         // 5. the wrong answer, caught
         if (!c) throw new Error('The case is missing.');
         setStep(5);
+        push({ who: 'family', text: SAID.wrong, tone: 'wrong' });
         await say(SAID.wrong);
         const r = await nursePost<ConfirmResult>(`/api/cases/${encodeURIComponent(c.id)}/confirm`, { transcript: SAID.wrong });
         setWrong(r);
+        push({ who: 'app', text: r.reply });
         await say(r.reply);
       } else if (step === 5) {
         // 6. the right answer: solved
         if (!c) throw new Error('The case is missing.');
         setStep(6);
+        push({ who: 'family', text: SAID.right, tone: 'right' });
         await say(SAID.right);
         const r = await nursePost<ConfirmResult>(`/api/cases/${encodeURIComponent(c.id)}/confirm`, { transcript: SAID.right });
         setRight(r);
+        push({ who: 'app', text: r.reply });
         await say(r.reply);
       } else {
         setStep(step + 1);
@@ -160,6 +173,7 @@ function Stage() {
     }
     setStep(0);
     setCaseId(null);
+    setLog([]);
     setReply('');
     setAnswer('');
     setWrong(null);
@@ -194,26 +208,27 @@ function Stage() {
 
   return (
     <Scaled>
-      <div className="relative h-[1080px] w-[1920px] overflow-hidden bg-white text-ink">
-        {(!connected || error) && (
-          <p role="alert" className="absolute left-1/2 top-[110px] z-30 -translate-x-1/2 rounded-xl bg-ink px-7 py-4 text-[24px] font-semibold text-white shadow-lg">
-            {!connected ? 'The SamjhaKya server is not reachable.' : error}
-          </p>
-        )}
+      <div className="relative h-[1080px] w-[1920px] overflow-hidden bg-paper text-ink">
         {step >= LAST ? (
           <Closing />
-        ) : step === 0 ? (
-          <Intro />
         ) : (
           <>
             <TopBar step={step} busy={busy} />
-            <div className="absolute inset-x-0 bottom-[172px] top-[92px] grid grid-cols-2 grid-rows-[minmax(0,1fr)] overflow-hidden">
-              <FamilySide step={step} reply={reply} answer={c?.answer || answer} question={c?.check?.question ?? ''} />
-              <HospitalSide step={step} c={c} answer={answer} setAnswer={setAnswer} box={box} wrong={wrong} />
-              <Crossing step={step} answer={c?.answer || answer} />
-              {step >= 6 && right?.result === 'solved' && <Agreed step={step} c={right.case} />}
-            </div>
-            <Caption step={step} />
+            {(!connected || error) && (
+              <p role="alert" className="absolute left-1/2 top-[84px] z-20 -translate-x-1/2 rounded-xl bg-ember-600 px-6 py-3 text-[22px] font-semibold text-white shadow-lg">
+                {!connected ? 'The SamjhaKya server is not reachable.' : error}
+              </p>
+            )}
+            {step === 0 ? (
+              <Intro />
+            ) : (
+              <div className="absolute inset-x-16 top-[112px] bottom-[176px] grid grid-cols-[500px_minmax(0,1fr)_720px] grid-rows-[minmax(0,1fr)] gap-12">
+                <Phone log={log} />
+                <Lane step={step} c={c} answer={answer || c?.answer || ''} wrong={wrong} right={right} />
+                <DeskSide step={step} c={c} answer={answer} setAnswer={setAnswer} box={box} />
+              </div>
+            )}
+            {step > 0 && <Caption step={step} />}
           </>
         )}
       </div>
@@ -237,7 +252,7 @@ function Scaled({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener('resize', fit);
   }, []);
   return (
-    <div className="fixed inset-0 overflow-hidden bg-ink">
+    <div className="fixed inset-0 overflow-hidden bg-paper">
       <div className="absolute left-1/2 top-1/2" style={{ width: 1920, height: 1080, transform: `translate(-50%, -50%) scale(${scale})` }}>
         {children}
       </div>
@@ -247,16 +262,16 @@ function Scaled({ children }: { children: React.ReactNode }) {
 
 function TopBar({ step, busy }: { step: number; busy: boolean }) {
   return (
-    <div className="absolute inset-x-0 top-0 flex h-[92px] items-center justify-between bg-white px-14">
+    <div className="absolute inset-x-16 top-8 flex items-center justify-between">
       <Wordmark size="lg" />
-      <div className="flex items-center gap-8 text-[20px] text-ink-500">
-        {busy && <span className="font-semibold text-med-700">Speaking… Space to skip</span>}
-        <span>Space: next, R: restart</span>
-        <ol className="flex gap-1.5" aria-label={`Step ${step} of ${STEPS.length}`}>
+      <div className="flex items-center gap-6 text-[18px] text-ink-500">
+        {busy && <span className="inline-flex items-center gap-2 text-med-700">Speaking… Space to skip</span>}
+        <ol className="flex gap-2" aria-label={`Step ${step} of ${STEPS.length}`}>
           {STEPS.map((s) => (
-            <li key={s.n} className={`h-4 w-9 rounded-[3px] transition-colors duration-500 ${s.n <= step ? (s.n === 5 ? 'bg-ember-600' : s.n >= 6 ? 'bg-sage' : s.n === 2 || s.n === 3 ? 'bg-med-600' : 'bg-marigold') : 'bg-paper-300'}`} />
+            <li key={s.n} className={`h-2.5 w-10 rounded-full ${s.n <= step ? 'bg-med-600' : 'bg-paper-300'}`} />
           ))}
         </ol>
+        <span>Space: next · R: restart</span>
       </div>
     </div>
   );
@@ -266,8 +281,9 @@ function Caption({ step }: { step: number }) {
   const s = STEPS[step - 1];
   if (!s) return null;
   return (
-    <div className="absolute inset-x-0 bottom-0 flex h-[172px] items-center bg-white px-14">
-      <p key={s.n} className="font-display text-[60px] leading-none text-ink animate-rise">
+    <div className="absolute inset-x-16 bottom-14 flex items-baseline gap-6">
+      <span className="font-display text-[40px] text-med-600 tabular-nums">{s.n}</span>
+      <p key={s.n} className="font-display text-[48px] leading-tight text-ink animate-rise">
         {s.caption}
       </p>
     </div>
@@ -276,231 +292,284 @@ function Caption({ step }: { step: number }) {
 
 function Intro() {
   return (
-    <div className="grid h-full grid-cols-[1.45fr_1fr]">
-      <div className="flex flex-col justify-between bg-marigold p-[72px]">
-        <Wordmark onMarigold size="lg" />
-        <div>
-          <p className="text-[44px] font-semibold">Day 5 at home</p>
-          <h1 className="mt-2 font-display text-[220px] leading-[0.86]">The dentist</h1>
-        </div>
-        <p className="text-[28px]">Press Space to start</p>
-      </div>
-      <dl className="flex flex-col justify-end gap-14 bg-med-600 p-[72px] text-white">
-        {[
-          [STORY_PEOPLE.patient.split(',')[0], STORY_PEOPLE.patient.split(',').slice(1).join(',').trim()],
-          [STORY_PEOPLE.family, STORY_PEOPLE.familyRole],
-          [STORY_PEOPLE.son, STORY_PEOPLE.sonRole],
-        ].map(([name, role]) => (
-          <div key={name}>
-            <dt className="font-display text-[72px] leading-none">{name}</dt>
-            <dd className="mt-3 text-[32px] text-white/80">{role}</dd>
-          </div>
-        ))}
-      </dl>
+    <div className="absolute inset-x-16 top-[200px]">
+      <p className="text-[28px] text-ink-500">Day 5 at home</p>
+      <h1 className="mt-4 font-display text-[88px] leading-[1.05] tracking-[-0.03em] max-w-[1400px]">The dentist.</h1>
+      <ul className="mt-14 grid grid-cols-3 gap-10 max-w-[1500px] text-[28px] leading-snug">
+        <li>
+          <b className="font-semibold">{STORY_PEOPLE.patient.split(',')[0]}</b>
+          <span className="block text-ink-500">{STORY_PEOPLE.patient.split(',').slice(1).join(',').trim()}</span>
+        </li>
+        <li>
+          <b className="font-semibold">{STORY_PEOPLE.family}</b>
+          <span className="block text-ink-500">{STORY_PEOPLE.familyRole}</span>
+        </li>
+        <li>
+          <b className="font-semibold">{STORY_PEOPLE.son}</b>
+          <span className="block text-ink-500">{STORY_PEOPLE.sonRole}</span>
+        </li>
+      </ul>
+      <p className="mt-20 text-[24px] text-ink-500">Press Space to start.</p>
     </div>
   );
 }
 
-/** Her language large, plain English under it for the rest of the room. */
-function Words({ text, size, gloss = true, className = '' }: { text: string; size: number; gloss?: boolean; className?: string }) {
-  const en = ENGLISH[text];
+// ---------- Savitri's phone ----------
+function Phone({ log }: { log: Bubble[] }) {
+  const list = useRef<HTMLDivElement>(null);
+  // scroll only the phone, never the stage around it
+  useEffect(() => {
+    const el = list.current;
+    if (el) el.scrollTo({ top: el.scrollHeight, behavior: window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+  }, [log.length]);
   return (
-    <div className={className}>
-      <p lang={STORY_LANG} className="font-display text-balance" style={{ fontSize: size, lineHeight: 1.18 }}>
-        {toSpokenHindi(text)}
-      </p>
-      {gloss && en && <p className="mt-[0.55em] text-[30px] leading-snug opacity-85">{en}</p>}
-    </div>
-  );
-}
-
-// ---------- her side: marigold, red only when she has it wrong ----------
-function FamilySide({ step, reply, answer, question }: { step: number; reply: string; answer: string; question: string }) {
-  const wrong = step === 5;
-  return (
-    <section
-      aria-label={`${STORY_PEOPLE.family}, at home`}
-      className={`relative flex h-full min-h-0 flex-col px-14 pb-12 pt-10 transition-colors duration-500 ${wrong ? 'bg-ember-600 text-white' : 'bg-marigold text-ink'}`}
-    >
-      <p className="text-[28px] font-semibold">{STORY_PEOPLE.family}, at home</p>
-      <div className="flex min-h-0 flex-1 flex-col justify-center" key={step >= 4 ? step : 'ask'}>
-        {step <= 3 && <Words text={SAID.problem} size={step === 1 ? 84 : 52} className="transition-all duration-700" />}
-        {(step === 2 || step === 3) && reply && (
-          <div className="mt-10 animate-arrive rounded-[28px] rounded-tr-[4px] bg-white p-8">
-            <p className="text-[22px] text-ink-500">Her phone says at once</p>
-            <p lang={STORY_LANG} className="mt-2 text-[32px] font-semibold leading-snug">
-              {toSpokenHindi(reply)}
-            </p>
-          </div>
-        )}
-        {step === 4 && (
-          <>
-            <div className="animate-arrive rounded-[28px] rounded-tr-[4px] bg-med-600 p-9 text-white">
-              <p className="text-[22px] text-white/80">The doctor’s answer, spoken to her</p>
-              <Words text={answer} size={40} className="mt-2" />
+    <section aria-label={`${STORY_PEOPLE.family}'s phone`} className="h-full min-h-0 rounded-[56px] bg-ink p-3 shadow-lift">
+      <div className="night flex h-full flex-col overflow-hidden rounded-[46px]">
+        <header className="px-8 pt-8 pb-4 text-[20px] text-paper/70">
+          <span className="font-semibold text-paper">{STORY_PEOPLE.family}</span> · family line
+        </header>
+        <div ref={list} className="flex-1 overflow-y-auto px-6 pb-6 space-y-4">
+          {log.map((b, i) => (
+            <div key={i} className={`flex ${b.who === 'family' ? 'justify-end' : 'justify-start'} animate-rise`}>
+              <p
+                lang={STORY_LANG}
+                className={`max-w-[88%] rounded-[22px] px-5 py-3 text-[21px] leading-snug ${
+                  b.who === 'family'
+                    ? b.tone === 'wrong'
+                      ? 'rounded-br-md bg-ember-600 text-white'
+                      : b.tone === 'right'
+                        ? 'rounded-br-md bg-sage text-white'
+                        : 'rounded-br-md bg-white text-ink'
+                    : 'rounded-bl-md bg-white/10 text-paper'
+                }`}
+              >
+                {b.text}
+              </p>
             </div>
-            {question && (
-              <div className="mt-10 animate-arrive">
-                <p lang={STORY_LANG} className="font-display text-[68px] leading-[1.1]">
-                  {toSpokenHindi(question)}
-                </p>
-                <p className="mt-3 text-[30px] opacity-85">So, what will you do now?</p>
-              </div>
-            )}
-          </>
-        )}
-        {wrong && <Words text={SAID.wrong} size={112} className="animate-rise" />}
+          ))}
+        </div>
       </div>
     </section>
   );
 }
 
-// ---------- the hospital's side: indigo ----------
-function HospitalSide({
+// ---------- the lane between them: the signature ----------
+function Lane({ step, c, answer, wrong, right }: { step: number; c?: CareCase; answer: string; wrong: ConfirmResult | null; right: ConfirmResult | null }) {
+  if (step === 5 && wrong) return <Caught wrong={wrong} c={c} />;
+  if (step >= 6 && right?.result === 'solved') {
+    return (
+      <div className="grid h-full place-items-center">
+        {step === 7 ? (
+          <SonsPhone c={right.case} />
+        ) : (
+          <div className="text-center animate-rise">
+            <span className="mx-auto grid h-36 w-36 place-items-center rounded-full bg-sage text-white" aria-hidden>
+              <CheckIcon width={72} height={72} />
+            </span>
+            <p className="mt-8 font-display text-[56px] text-sage">Solved</p>
+            <p className="mt-2 text-[26px] text-ink-500">because she explained it back</p>
+          </div>
+        )}
+      </div>
+    );
+  }
+  // the sentence travelling: family words go right, the answer comes back left
+  const goingRight = step <= 2;
+  const words = goingRight ? SAID.problem : answer.trim();
+  const at = step === 1 ? 'left' : step === 2 ? 'right' : step === 3 ? 'right' : 'left';
+  if (!words) return <div />;
+  return (
+    <div className="relative h-full" aria-hidden>
+      <div className="absolute inset-x-0 top-1/2 h-px border-t-2 border-dashed border-paper-300" />
+      <div
+        className="absolute top-1/2 w-[86%] -translate-y-1/2 rounded-2xl border border-paper-300 bg-white p-6 shadow-lift transition-[left] duration-[1100ms] ease-[cubic-bezier(0.22,1,0.36,1)] motion-reduce:transition-none"
+        style={{ left: at === 'left' ? '0%' : '14%' }}
+      >
+        <p className="text-[18px] font-medium text-ink-500">{goingRight ? `${STORY_PEOPLE.family}’s words` : 'The doctor’s answer'}</p>
+        <p lang={STORY_LANG} className="mt-2 text-[28px] leading-snug text-ink">
+          “{words}”
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function Caught({ wrong, c }: { wrong: ConfirmResult; c?: CareCase }) {
+  const points = c?.check?.key_elements.map((k) => k.name) ?? [];
+  const missing = new Set(wrong.missing ?? []);
+  return (
+    <div className="flex h-full flex-col justify-center gap-6 animate-rise">
+      <div className="rounded-3xl border-[3px] border-ember-600 bg-white p-8">
+        <p className="flex items-center gap-3 text-[22px] font-semibold text-ember-700">
+          <span className="grid h-9 w-9 place-items-center rounded-full bg-ember-600 text-white" aria-hidden>
+            <CloseIcon width={20} height={20} />
+          </span>
+          She said
+        </p>
+        <p lang={STORY_LANG} className="mt-3 font-display text-[48px] leading-tight text-ink">
+          “{SAID.wrong}”
+        </p>
+      </div>
+      <div className="rounded-3xl border border-paper-300 bg-white p-8">
+        <p className="text-[22px] font-semibold text-ink">She needed to say</p>
+        {points.length ? (
+          <ul className="mt-4 space-y-3">
+            {points.map((name) => {
+              const miss = missing.has(name) || (missing.size === 0 && wrong.verdict === 'wrong');
+              return (
+                <li key={name} className="flex items-center gap-4 text-[30px] leading-snug">
+                  <span className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${miss ? 'bg-ember-50 text-ember-700' : 'bg-paper-200 text-ink-500'}`} aria-label={miss ? 'missed' : 'said'}>
+                    {miss ? <CloseIcon width={20} height={20} /> : <CheckIcon width={20} height={20} />}
+                  </span>
+                  <span className={miss ? 'text-ink' : 'text-ink-500'}>{name}</span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p lang={STORY_LANG} className="mt-3 text-[30px] text-ink">
+            “{SAID.right}”
+          </p>
+        )}
+        <p className="mt-6 text-[22px] text-ink-500">
+          {wrong.result === 'human' ? 'Wrong twice: a nurse will call her.' : 'Explained again. She will be asked once more.'}
+        </p>
+      </div>
+    </div>
+  );
+}
+
+function SonsPhone({ c }: { c: CareCase }) {
+  return (
+    <div className="w-[440px] rounded-[48px] bg-ink p-3 shadow-lift animate-rise">
+      <div className="rounded-[38px] bg-paper px-6 pb-10 pt-8">
+        <p className="text-center text-[18px] text-ink-500">{STORY_PEOPLE.son}’s phone</p>
+        <div className="mt-6 rounded-2xl bg-white border border-paper-300 p-5">
+          <p className="flex items-center gap-2 text-[16px] font-semibold text-ink-500">
+            <span className="grid h-6 w-6 place-items-center rounded-md bg-med-600 text-white" aria-hidden>
+              <CheckIcon width={14} height={14} />
+            </span>
+            SamjhaKya
+          </p>
+          <p className="mt-2 text-[22px] font-semibold text-ink">{c.title}</p>
+          <p className="mt-1 text-[20px] leading-snug text-sage font-semibold">Solved: {STORY_PEOPLE.family} explained the doctor’s answer back correctly.</p>
+          {c.solved_at && <p className="mt-2 text-[16px] text-ink-500">{new Date(c.solved_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- the doctor's desk ----------
+function DeskSide({
   step,
   c,
   answer,
   setAnswer,
   box,
-  wrong,
 }: {
   step: number;
   c?: CareCase;
   answer: string;
   setAnswer: (v: string) => void;
   box: React.RefObject<HTMLTextAreaElement>;
-  wrong: ConfirmResult | null;
 }) {
   const now = useNow(10_000);
-  const points = c?.check?.key_elements.map((k) => k.name) ?? [];
-  const missing = new Set(wrong?.missing ?? []);
+  const show = step >= 2 && c;
   return (
-    <section aria-label="The hospital desk" className="flex h-full min-h-0 flex-col bg-med-600 px-14 pb-12 pt-10 text-white">
-      <p className="text-[28px] font-semibold">Hospital desk, Cardiology</p>
-      <div className="flex min-h-0 flex-1 flex-col justify-center">
-        {step === 1 && <p className="text-[36px] text-white/60">Nothing waiting</p>}
+    <section aria-label="The hospital desk" className="h-full min-h-0 overflow-y-auto rounded-[32px] border border-paper-300 bg-white shadow-soft">
+      <header className="flex items-center justify-between border-b border-paper-300 px-8 py-5 text-[20px]">
+        <span className="font-semibold text-ink">Hospital desk</span>
+        <span className="text-ink-500">Cardiology</span>
+      </header>
+      {!show ? (
+        <p className="px-8 py-10 text-[24px] text-ink-400">Nothing waiting.</p>
+      ) : (
+        <div className="px-8 py-6 animate-rise">
+          <p className="flex flex-wrap items-center gap-x-4 text-[20px]">
+            {c.urgency === 'now' && c.status !== 'solved' && c.status !== 'answered' && <span className="font-semibold text-ember-700">Urgent</span>}
+            <span className="text-ink-500">For: {OWNER_LABEL[c.owner]}</span>
+            {c.status !== 'solved' && c.status !== 'answered' && <span className="font-semibold tabular-nums text-ink">{timeLeft(c.due_at, now).text}</span>}
+            <StatusTag c={c} />
+          </p>
+          <p lang={STORY_LANG} className="mt-4 font-display text-[34px] leading-tight text-ink">
+            “{c.said}”
+          </p>
+          <p className="mt-2 text-[20px] text-ink-500">{c.title}</p>
 
-        {(step === 2 || step === 3) && c && (
-          <div className={step === 2 ? 'animate-arrive' : ''}>
-            <div className="flex items-end justify-between gap-8">
-              <div>
-                <p className="text-[24px] text-white/75">Owner</p>
-                <p className="font-display text-[56px] leading-none">{OWNER_LABEL[c.owner]}</p>
-              </div>
-              <div className="text-right">
-                <p className="text-[24px] text-white/75">{c.urgency === 'now' ? 'Urgent' : 'Deadline'}</p>
-                <p className="font-display text-[56px] leading-none tabular-nums">{c.status === 'answered' || c.status === 'solved' ? 'Answered' : timeLeft(c.due_at, now).text}</p>
-              </div>
+          {step === 3 && c.status !== 'answered' && c.status !== 'solved' && (
+            <div className="mt-6">
+              <label htmlFor="story-reply" className="text-[20px] font-semibold text-ink">
+                Doctor’s answer
+              </label>
+              <textarea
+                id="story-reply"
+                ref={box}
+                value={answer}
+                onChange={(e) => setAnswer(e.target.value)}
+                rows={3}
+                lang={STORY_LANG}
+                placeholder="Click here and dictate with Wispr Flow, then press Enter."
+                className="mt-2 block w-full rounded-2xl border-2 border-med-600 px-5 py-4 text-[24px] leading-snug text-ink placeholder:text-ink-400 focus:outline-none focus:ring-4 focus:ring-med-100"
+              />
+              {checkPoints(c).length > 0 && (
+                <p className="mt-3 text-[18px] text-ink-700">
+                  She must be able to say back: <b className="font-semibold">{checkPoints(c).join(' · ')}</b>
+                </p>
+              )}
             </div>
-            <div className="mt-8 rounded-[28px] rounded-bl-[4px] bg-marigold p-8 text-ink">
-              <Words text={c.said} size={step === 2 ? 46 : 34} gloss={step === 2} />
+          )}
+
+          {(c.status === 'answered' || c.status === 'solved') && c.answer && (
+            <div className="mt-6 border-t border-paper-300 pt-5">
+              <p className="text-[18px] font-semibold text-ink-500">Answered</p>
+              <p lang={STORY_LANG} className="mt-1 text-[22px] leading-snug text-ink">
+                “{c.answer}”
+              </p>
             </div>
-            {step === 3 && c.status !== 'answered' && c.status !== 'solved' && (
-              <div className="mt-8 animate-rise">
-                <label htmlFor="story-reply" className="text-[26px] font-semibold">
-                  The doctor’s answer
-                </label>
-                <textarea
-                  id="story-reply"
-                  ref={box}
-                  value={answer}
-                  onChange={(e) => setAnswer(e.target.value)}
-                  rows={3}
-                  lang={STORY_LANG}
-                  placeholder="Click here, dictate with Wispr Flow, press Enter."
-                  className="mt-3 block w-full resize-none rounded-[20px] border-0 bg-white px-7 py-6 text-[32px] leading-snug text-ink placeholder:text-ink-400 focus:outline-none focus:ring-8 focus:ring-marigold"
-                />
-                {checkPoints(c).length > 0 && (
-                  <p className="mt-5 text-balance text-[26px] leading-snug">
-                    She must be able to say back: <b className="font-semibold">{checkPoints(c).join(', ')}</b>
-                  </p>
-                )}
-              </div>
-            )}
-          </div>
-        )}
+          )}
 
-        {step === 4 && (
-          <div className="animate-arrive">
-            <p className="font-display text-[72px] leading-[1.04]">Answered is not solved.</p>
-            <p className="mt-6 max-w-[22ch] text-[36px] leading-snug text-white/85">The case stays open until she says it back.</p>
-          </div>
-        )}
-
-        {step === 5 && wrong && (
-          <div className="animate-rise">
-            <p className="font-display text-[60px] leading-none">She had to say</p>
-            <ul className="mt-9 space-y-5">
-              {points.map((name) => {
-                const miss = missing.has(name) || (missing.size === 0 && wrong.verdict === 'wrong');
-                return (
-                  <li key={name} className="flex items-center gap-6 text-[40px] font-medium leading-tight">
-                    <span className={`grid h-16 w-16 shrink-0 place-items-center rounded-full ${miss ? 'bg-ember-600' : 'bg-sage'}`} aria-label={miss ? 'missed' : 'said'}>
-                      {miss ? <CloseIcon width={32} height={32} /> : <CheckIcon width={32} height={32} />}
+          {c.events.filter((e) => e.verdict).length > 0 && (
+            <ol className="mt-5 space-y-2">
+              {c.events
+                .filter((e) => e.verdict)
+                .map((e, i) => (
+                  <li key={i} className="flex items-start gap-3 text-[20px]">
+                    <span
+                      className={`mt-1 shrink-0 rounded-md px-2 py-0.5 text-[16px] font-semibold ${
+                        e.verdict === 'understood' ? 'bg-sage-50 text-sage' : e.verdict === 'partly' ? 'bg-amber-50 text-amber-900' : 'bg-ember-50 text-ember-700'
+                      }`}
+                    >
+                      {e.verdict === 'understood' ? 'Explained back' : e.verdict === 'partly' ? 'Partly' : 'Wrong'}
                     </span>
-                    <span className="first-letter:uppercase">{name}</span>
+                    <span lang={STORY_LANG} className="text-ink">
+                      “{e.text}”
+                    </span>
                   </li>
-                );
-              })}
-            </ul>
-            <p className="mt-10 text-[32px] leading-snug text-white/85">
-              {wrong.result === 'human' ? 'Wrong twice. A nurse will phone her.' : 'Still open. Her phone explains again, then asks once more.'}
-            </p>
-          </div>
-        )}
-      </div>
+                ))}
+            </ol>
+          )}
+        </div>
+      )}
     </section>
   );
 }
 
-/** The sentence itself crossing the seam: hers to the hospital, the doctor's back to her. */
-function Crossing({ step, answer }: { step: number; answer: string }) {
-  if (step !== 2 && step !== 4) return null;
-  const out = step === 2;
-  return (
-    <div key={step} aria-hidden className={`pointer-events-none absolute left-14 top-[250px] z-10 w-[848px] ${out ? 'animate-cross-right' : 'animate-cross-left'}`}>
-      <div className={`rounded-[28px] p-9 shadow-lift ${out ? 'rounded-bl-[4px] bg-white text-ink' : 'rounded-tr-[4px] bg-white text-med-700'}`}>
-        <p lang={STORY_LANG} className="font-display text-[44px] leading-[1.2]">
-          {toSpokenHindi(out ? SAID.problem : answer)}
-        </p>
-      </div>
-    </div>
-  );
-}
-
-/** Both sides turn the same colour, because both sides now mean the same thing. */
-function Agreed({ step, c }: { step: number; c: CareCase }) {
-  return (
-    <div className="animate-seam absolute inset-0 z-20 flex items-center gap-20 bg-sage px-14 text-white">
-      <div className="min-w-0 flex-1">
-        <p className="flex items-center gap-8 font-display text-[150px] leading-none">
-          <CheckIcon width={130} height={130} strokeWidth={3} /> Solved
-        </p>
-        <Words text={SAID.right} size={step === 7 ? 50 : 72} className="mt-12 max-w-[1500px]" />
-      </div>
-      {step === 7 && (
-        <div className="w-[520px] shrink-0 animate-rise rounded-[56px] bg-ink p-4">
-          <div className="rounded-[42px] bg-white px-8 pb-14 pt-9 text-ink">
-            <p className="text-[22px] text-ink-500">{STORY_PEOPLE.son}’s phone</p>
-            <div className="mt-7 rounded-[24px] rounded-tr-[4px] bg-sage-50 p-7">
-              <Wordmark size="sm" />
-              <p className="mt-5 text-[30px] font-semibold leading-tight text-sage">
-                {STORY_PEOPLE.family} explained the doctor’s answer back correctly.
-              </p>
-              {c.solved_at && <p className="mt-4 text-[22px] text-ink-500">{new Date(c.solved_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>}
-            </div>
-          </div>
-        </div>
-      )}
-    </div>
-  );
+function StatusTag({ c }: { c: CareCase }) {
+  if (c.status === 'solved') return <span className="rounded-lg bg-sage px-3 py-1 text-[18px] font-semibold text-white">Solved</span>;
+  if (c.status === 'answered') return <span className="rounded-lg bg-med-50 px-3 py-1 text-[18px] font-semibold text-med-800">Answered, waiting for her</span>;
+  return <span className="rounded-lg bg-paper-200 px-3 py-1 text-[18px] font-semibold text-ink-700">Open</span>;
 }
 
 function Closing() {
   return (
-    <div className="flex h-full flex-col justify-between bg-marigold p-[72px]">
-      <Wordmark onMarigold size="lg" />
-      <p className="font-display text-[148px] leading-[0.96] text-ink animate-rise">{CLOSING}</p>
+    <div className="grid h-full place-items-center bg-white">
+      <div className="text-center animate-rise">
+        <p className="font-display text-[80px] leading-[1.1] tracking-[-0.03em] text-ink max-w-[1500px]">{CLOSING}</p>
+        <div className="mt-16 flex justify-center">
+          <Wordmark size="lg" />
+        </div>
+      </div>
     </div>
   );
 }

@@ -9,7 +9,7 @@ export function useApplyTheme() {
     const apply = () => {
       const dark = theme === 'dark' || (theme === 'system' && mq.matches);
       document.documentElement.classList.toggle('dark', dark);
-      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0B102A' : '#F4F5F9');
+      document.querySelector('meta[name="theme-color"]')?.setAttribute('content', dark ? '#0A0F14' : '#F5F7FA');
       window.dispatchEvent(new Event('aether-theme'));
     };
     apply();

@@ -389,7 +389,7 @@ export function InstructionEditorModal({
       setQuestionsPrimary(draft.questions[lang].join('\n'));
       setKeyRows(draft.key_elements.map((k) => ({ name: k.name, phrases: k.phrases.join(', ') })));
       setDanger(draft.danger_phrases.join(', '));
-      setDraftNote(source === 'ai' ? 'Drafted with AI + rule defaults. Please review before saving.' : 'Auto-filled from clinical pattern rules. Please review.');
+      setDraftNote(source === 'ai' ? 'Drafted with AI + rule defaults — please review before saving.' : 'Auto-filled from clinical pattern rules — please review.');
     } finally {
       setSuggesting(false);
     }
@@ -505,7 +505,7 @@ export function InstructionEditorModal({
 
         <div className="space-y-2">
           <label className="block text-sm font-semibold text-slate-700">
-            Spoken re-explanation ({lang.toUpperCase()}, only nurse-approved text spoken to family)
+            Spoken re-explanation ({lang.toUpperCase()} — ONLY nurse-approved text spoken to family)
             <textarea
               rows={2}
               className="mt-1 w-full glass-input p-2.5 text-sm"
@@ -540,7 +540,7 @@ export function InstructionEditorModal({
         </div>
 
         <label className="block text-sm font-semibold text-slate-700">
-          Open-ended question wordings ({lang.toUpperCase()}, 1 per line, never yes/no)
+          Open-ended question wordings ({lang.toUpperCase()}, 1 per line — never yes/no)
           <textarea
             rows={3}
             className="mt-1 w-full glass-input p-2.5 text-sm"
@@ -580,7 +580,7 @@ export function InstructionEditorModal({
         </div>
 
         <label className="block text-sm font-semibold text-slate-700">
-          Danger phrases (comma-separated, immediately forces “Wrong”)
+          Danger phrases (comma-separated — immediately forces “Wrong”)
           <input className="mt-1 w-full glass-input px-3 py-2 text-xs" value={danger} onChange={(e) => setDanger(e.target.value)} placeholder="e.g. empty stomach, stop when pain ends" />
         </label>
 

@@ -14,7 +14,7 @@ import {
 import type { Alert, Attempt, Instruction, Patient } from '../shared/types';
 
 function recallCell(p: number, critical: boolean, tested: boolean) {
-  if (!tested) return { text: '-', cls: 'bg-paper-100 text-ink-400' };
+  if (!tested) return { text: '—', cls: 'bg-paper-100 text-ink-400' };
   const bar = critical ? RECALL_BAR.critical : RECALL_BAR.normal;
   const pct = Math.round(p * 100);
   if (p >= bar) return { text: `${pct}%`, cls: 'bg-emerald-50 text-emerald-800' };

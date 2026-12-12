@@ -98,7 +98,7 @@ function DayThreeCall({ id, demo, auto }: { id: string; demo: ScenarioId | null;
           </div>
         )}
 
-        {s.status === 'ended' && <p className="font-display text-3xl font-light text-paper">Dhanyavaad. Call complete.</p>}
+        {s.status === 'ended' && <p className="font-display text-3xl font-light text-paper">Dhanyavaad — call complete.</p>}
         {s.status === 'error' && <p className="max-w-md text-rose-300">{s.error}</p>}
 
         <div className="flex items-center gap-14">

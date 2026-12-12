@@ -99,23 +99,23 @@ export default function PatientPage() {
       </nav>
 
       {/* 1. Who they are, and the one main action */}
-      <section className="rounded-[28px] bg-med-600 p-6 text-white sm:p-8 flex flex-wrap items-end gap-x-6 gap-y-6">
+      <section className="card p-5 sm:p-6 flex flex-wrap items-start gap-x-6 gap-y-4">
         <div className="mr-auto min-w-0">
           <div className="flex flex-wrap items-center gap-2.5">
-            <h1 className="font-display text-[40px] leading-none sm:text-[56px]">{p.name}</h1>
+            <h1 className="font-display text-[28px] leading-tight text-ink">{p.name}</h1>
             <StatusPill status={p.status} />
           </div>
-          <p className="mt-3 text-[20px]">
-            {p.age} years, {p.condition}
+          <p className="mt-1 text-[15px] text-ink-700">
+            {p.age} years · {p.condition}
           </p>
-          <p className="mt-1.5 text-white/80">
-            Family: <span className="font-semibold text-white">{p.caregiver}</span> ({p.caregiver_relation}) · {patientLangLabel(p.language)} · {p.phone} · Discharged{' '}
+          <p className="mt-2 text-sm text-ink-500">
+            Family: <span className="text-ink-700 font-medium">{p.caregiver}</span> ({p.caregiver_relation}) · {patientLangLabel(p.language)} · {p.phone} · Discharged{' '}
             {p.discharge_date}
             {p.ehr_mrn ? ` · ${/^mrn/i.test(p.ehr_mrn) ? p.ehr_mrn : `MRN ${p.ehr_mrn}`}` : ''}
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Link to={`/session/${p.id}`} className="btn bg-marigold text-ink hover:bg-marigold-400 !min-h-[52px] !px-6 text-[18px]">
+          <Link to={`/session/${p.id}`} className="btn-primary">
             <MicSmallIcon width={15} height={15} />
             <span>Start family check</span>
           </Link>
@@ -156,7 +156,7 @@ export default function PatientPage() {
       {/* 2. Open cases, then open alerts */}
       {(openCases.length > 0 || openAlerts.length > 0) && (
         <section className="mt-5" aria-labelledby="open-h">
-          <h2 id="open-h" className="font-display text-[24px] leading-tight text-ink">
+          <h2 id="open-h" className="font-display text-lg text-ink">
             Open now
           </h2>
           {openCases.length > 0 && (
@@ -165,10 +165,10 @@ export default function PatientPage() {
                 <li key={c.id}>
                   <Link to={`/nurse?case=${encodeURIComponent(c.id)}`} className="group flex items-start gap-3 px-5 py-3.5 hover:bg-paper-50">
                     <div className="min-w-0 flex-1">
-                      <p lang={c.lang} className="text-[17px] font-medium text-ink">
+                      <p lang={c.lang} className="text-[15px] font-medium text-ink">
                         “{c.said}”
                       </p>
-                      <p className="mt-0.5 text-[15px] text-ink-500">
+                      <p className="mt-0.5 text-[13px] text-ink-500">
                         {c.status === 'answered' ? 'Answered, waiting for the family to explain it back' : `${OWNER_LABEL[c.owner]} · ${timeLeft(c.due_at, Date.now()).text}`}
                       </p>
                     </div>
@@ -198,7 +198,7 @@ export default function PatientPage() {
       <details className="mt-5 card group/why">
         <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 [&::-webkit-details-marker]:hidden">
           <ChevronDownIcon width={16} height={16} className="-rotate-90 transition-transform group-open/why:rotate-0 text-ink-500" />
-          <span className="font-display text-[24px] leading-tight text-ink">Why we think so</span>
+          <span className="font-display text-lg text-ink">Why we think so</span>
           <span className="text-sm text-ink-500">Risk score, memory curve, call schedule, medicines at home, questions</span>
         </summary>
         <div className="px-4 sm:px-5 pb-5">
@@ -216,14 +216,14 @@ export default function PatientPage() {
       <details className="mt-4 card group/plan">
         <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 [&::-webkit-details-marker]:hidden">
           <ChevronDownIcon width={16} height={16} className="-rotate-90 transition-transform group-open/plan:rotate-0 text-ink-500" />
-          <span className="font-display text-[24px] leading-tight text-ink">Discharge plan and every answer</span>
+          <span className="font-display text-lg text-ink">Discharge plan and every answer</span>
           <span className="text-sm text-ink-500">Edit instructions, review the grader</span>
         </summary>
         <div className="px-4 sm:px-5 pb-5">
           <div className="border-b border-paper-300 flex gap-6" role="tablist">
             <button role="tab" aria-selected={tab === 'plan'} onClick={() => setTab('plan')} className={tab === 'plan' ? 'tab-active' : 'tab-idle'}>
               Discharge plan
-              <span className="rounded bg-paper-200 text-ink-500 px-1.5 py-px text-[14px] font-bold tabular-nums">{items.length}</span>
+              <span className="rounded bg-paper-200 text-ink-500 px-1.5 py-px text-[11px] font-bold tabular-nums">{items.length}</span>
             </button>
             <button role="tab" aria-selected={tab === 'report'} onClick={() => setTab('report')} className={tab === 'report' ? 'tab-active' : 'tab-idle'}>
               Teach-back report
@@ -251,7 +251,7 @@ function ExplainBack({ state, items }: { state: DbState; items: Instruction[] })
   return (
     <section className="mt-5 card overflow-hidden" aria-labelledby="explain-h">
       <header className="flex flex-wrap items-baseline gap-x-3 px-5 pt-4 pb-2">
-        <h2 id="explain-h" className="font-display text-[24px] leading-tight text-ink">
+        <h2 id="explain-h" className="font-display text-lg text-ink">
           Can they explain the plan?
         </h2>
         <span className="text-sm text-ink-500">
@@ -265,7 +265,7 @@ function ExplainBack({ state, items }: { state: DbState; items: Instruction[] })
           {rows.map(({ ins, last, n }) => (
             <li key={ins.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 px-5 py-3">
               <div className="min-w-0 flex-1">
-                <p className="text-[17px] text-ink">
+                <p className="text-[15px] text-ink">
                   {ins.critical && <span className="tag bg-ember-50 text-ember-700 mr-2">Critical</span>}
                   {ins.text}
                 </p>
@@ -294,7 +294,7 @@ function Timeline({ state, patientId }: { state: DbState; patientId: string }) {
   for (const a of state.attempts.filter((x) => x.patient_id === patientId))
     out.push({
       at: a.created_at,
-      text: `${a.session_kind === 'day3' ? 'Day-3 call' : 'Bedside check'}: ${a.verdict === 'understood' ? 'explained back' : a.verdict === 'partly' ? 'partly explained' : 'not understood'}: ${short(ins(a.instruction_id))}`,
+      text: `${a.session_kind === 'day3' ? 'Day-3 call' : 'Bedside check'}: ${a.verdict === 'understood' ? 'explained back' : a.verdict === 'partly' ? 'partly explained' : 'not understood'} — ${short(ins(a.instruction_id))}`,
       tone: a.verdict === 'understood' ? 'good' : a.verdict === 'wrong' ? 'danger' : 'plain',
       quote: a.transcript || undefined,
     });
@@ -312,7 +312,7 @@ function Timeline({ state, patientId }: { state: DbState; patientId: string }) {
   return (
     <section className="mt-5 card" aria-labelledby="tl-h">
       <header className="px-5 pt-4 pb-1">
-        <h2 id="tl-h" className="font-display text-[24px] leading-tight text-ink">
+        <h2 id="tl-h" className="font-display text-lg text-ink">
           What happened
         </h2>
       </header>
@@ -377,8 +377,8 @@ function PatientSummary({ state, patient, items, openAlerts }: { state: DbState;
             size={56}
             thickness={8}
             slices={[
-              { label: 'Understood', value: critOk, color: '#25337F' },
-              { label: 'Remaining', value: Math.max(critical.length - critOk, 0), color: '#E2E6F5' },
+              { label: 'Understood', value: critOk, color: '#0B5CC9' },
+              { label: 'Remaining', value: Math.max(critical.length - critOk, 0), color: '#D3E3FB' },
             ]}
           />
         </div>
@@ -389,12 +389,12 @@ function PatientSummary({ state, patient, items, openAlerts }: { state: DbState;
         <SegmentBar
           className="mt-3"
           slices={[
-            { label: 'Understood', value: mix.understood, color: '#0E7A52' },
-            { label: 'Partly', value: mix.partly, color: '#FFB31A' },
-            { label: 'Wrong', value: mix.wrong, color: '#C42436' },
+            { label: 'Understood', value: mix.understood, color: '#12A26B' },
+            { label: 'Partly', value: mix.partly, color: '#F5A524' },
+            { label: 'Wrong', value: mix.wrong, color: '#E0482E' },
           ]}
         />
-        <p className="text-[14px] text-ink-500 mt-2">
+        <p className="text-[11px] text-ink-500 mt-2">
           {mix.understood} understood · {mix.partly} partly · {mix.wrong} wrong
         </p>
       </div>
@@ -726,7 +726,7 @@ function ReportTab({ state, patient, items }: { state: DbState; patient: Patient
         </header>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 p-4">
           <Metric tile="tile-lav" label="Answers reviewed" value={`${stats.reviewedCount}/${stats.totalAttempts}`} />
-          <Metric tile="tile-sky" label="Nurse agreement" value={stats.agreementRate !== null ? `${stats.agreementRate}%` : '-'} />
+          <Metric tile="tile-sky" label="Nurse agreement" value={stats.agreementRate !== null ? `${stats.agreementRate}%` : '—'} />
           <Metric
             tile={stats.criticalFalsePasses > 0 ? 'tile-rose' : 'tile-mint'}
             label="Critical false passes"
@@ -748,7 +748,7 @@ function ReportTab({ state, patient, items }: { state: DbState; patient: Patient
         <header className="px-5 py-3.5 border-b border-paper-300">
           <h2 className="text-sm font-bold text-ink">Results by instruction</h2>
         </header>
-        <div className="hidden md:grid grid-cols-[minmax(0,1fr)_110px_110px_90px_20px] gap-4 px-5 py-2 bg-paper-50 border-b border-paper-300 text-[14px] font-semibold uppercase tracking-[0.06em] text-ink-400">
+        <div className="hidden md:grid grid-cols-[minmax(0,1fr)_110px_110px_90px_20px] gap-4 px-5 py-2 bg-paper-50 border-b border-paper-300 text-[11px] font-semibold uppercase tracking-[0.06em] text-ink-400">
           <span>Instruction</span>
           <span>Discharge</span>
           <span>Day 3</span>
@@ -863,11 +863,11 @@ function InstructionReport({ ins, label, attempts }: { ins: Instruction; label: 
         </div>
         <span className="flex items-center gap-2 text-xs text-ink-400">
           <span className="md:hidden w-16">Discharge</span>
-          {ins.stage === 'discharge' ? <VerdictPill verdict={d?.verdict ?? null} /> : <span className="text-ink-300">-</span>}
+          {ins.stage === 'discharge' ? <VerdictPill verdict={d?.verdict ?? null} /> : <span className="text-ink-300">—</span>}
         </span>
         <span className="flex items-center gap-2 text-xs text-ink-400">
           <span className="md:hidden w-16">Day 3</span>
-          {ins.stage === 'day3' || h ? <VerdictPill verdict={h?.verdict ?? null} /> : <span className="text-ink-300">-</span>}
+          {ins.stage === 'day3' || h ? <VerdictPill verdict={h?.verdict ?? null} /> : <span className="text-ink-300">—</span>}
         </span>
         <span className="text-sm text-ink-500 tabular-nums">
           <span className="md:hidden text-xs text-ink-400 mr-2">Attempts</span>
@@ -924,7 +924,7 @@ function AttemptRow({ attempt: a, last }: { attempt: Attempt; last: boolean }) {
         </p>
       )}
       <AttemptReviewBar attempt={a} onToggleDetail={a.grader_detail ? () => setDetail((x) => !x) : undefined} detailOpen={detail} />
-      {detail && <p className="mt-1.5 text-[14px] leading-relaxed text-ink-400 font-mono break-words">{a.grader_detail}</p>}
+      {detail && <p className="mt-1.5 text-[11px] leading-relaxed text-ink-400 font-mono break-words">{a.grader_detail}</p>}
     </li>
   );
 }

@@ -97,7 +97,7 @@ export function PatientsPage() {
     <NurseShell right={<ResetButton />}>
       <section className="flex flex-wrap items-end gap-4 mb-6">
         <div className="mr-auto">
-          <h1 className="font-display text-[34px] leading-[1.04] sm:text-[52px]">Patients</h1>
+          <h1 className="font-display text-[30px] sm:text-[34px] text-ink leading-tight">Patients</h1>
           <p className="text-sm text-ink-500 mt-1.5 max-w-2xl">Everyone discharged from the ward, and whether their family can explain the plan back.</p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -138,7 +138,7 @@ export function PatientsPage() {
                 >
                   <span>{item.label}</span>
                   <span
-                    className={`tabular-nums rounded px-1.5 py-px text-[14px] font-bold ${
+                    className={`tabular-nums rounded px-1.5 py-px text-[11px] font-bold ${
                       item.id === 'alert' && item.count > 0
                         ? 'bg-ember-600 text-white'
                         : filter === item.id

@@ -4,14 +4,14 @@ import { TIER_CUTOFF, patientRisk, type RiskResult } from '../shared/risk';
 import type { Alert, Attempt, DoseLog, Instruction, OutOfPlanQuestion, Patient } from '../shared/types';
 
 export const TIER_STYLE: Record<RiskResult['tier'], { label: string; pill: string; ring: string }> = {
-  high: { label: 'High risk', pill: 'bg-ember-600 text-white', ring: '#C42436' },
-  medium: { label: 'Medium risk', pill: 'bg-amber-100 text-amber-900', ring: '#E89A00' },
-  low: { label: 'Low risk', pill: 'bg-paper-200 text-ink-700', ring: '#A6ADC4' },
+  high: { label: 'High risk', pill: 'bg-ember-600 text-white', ring: '#DC3545' },
+  medium: { label: 'Medium risk', pill: 'bg-amber-100 text-amber-900', ring: '#B7791F' },
+  low: { label: 'Low risk', pill: 'bg-paper-200 text-ink-700', ring: '#A3AFBD' },
 };
 
 export function RiskPill({ risk }: { risk: RiskResult }) {
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[14px] font-bold tabular-nums ${TIER_STYLE[risk.tier].pill}`} title={risk.factors.map((f) => `+${f.points} ${f.label}`).join('\n')}>
+    <span className={`inline-flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] font-bold tabular-nums ${TIER_STYLE[risk.tier].pill}`} title={risk.factors.map((f) => `+${f.points} ${f.label}`).join('\n')}>
       {risk.score}
       <span className="font-semibold opacity-80">{risk.tier}</span>
     </span>
@@ -89,7 +89,7 @@ export function CareJourneyCard({
             </li>
           ))}
         </ul>
-        <p className="text-[14px] text-ink-400 mt-4 leading-snug">
+        <p className="text-[11px] text-ink-400 mt-4 leading-snug">
           LACE (van Walraven, CMAJ 2010) plus what the voice system hears at home. High ≥ {TIER_CUTOFF.high}, medium ≥ {TIER_CUTOFF.medium}. Live
           weights are clinician heuristics until re-fitted on day-30 outcomes.
         </p>

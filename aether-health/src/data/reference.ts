@@ -7,12 +7,12 @@ export const HOSPITAL = {
 };
 
 export const DEPARTMENTS: Department[] = [
-  { id: 'general', name: 'General Ward', short: 'GEN', building: 'North Block', floor: 2, totalBeds: 120, head: 'Dr. Rohan Mehta', avgWaitMin: 24, hue: '37 51 127' },
-  { id: 'icu', name: 'ICU', short: 'ICU', building: 'Central Block', floor: 4, totalBeds: 40, head: 'Dr. Kavya Iyer', avgWaitMin: 6, hue: '255 179 26' },
-  { id: 'emergency', name: 'Emergency', short: 'ER', building: 'Central Block', floor: 0, totalBeds: 40, head: 'Dr. Arjun Nair', avgWaitMin: 14, hue: '108 124 196' },
-  { id: 'pediatrics', name: 'Pediatrics', short: 'PED', building: 'South Block', floor: 1, totalBeds: 60, head: 'Dr. Meera Pillai', avgWaitMin: 19, hue: '18 26 58' },
-  { id: 'cardiology', name: 'Cardiology', short: 'CAR', building: 'Central Block', floor: 3, totalBeds: 80, head: 'Dr. Vikram Rao', avgWaitMin: 31, hue: '232 154 0' },
-  { id: 'neurology', name: 'Neurology', short: 'NEU', building: 'South Block', floor: 2, totalBeds: 60, head: 'Dr. Sana Qureshi', avgWaitMin: 27, hue: '159 171 221' },
+  { id: 'general', name: 'General Ward', short: 'GEN', building: 'North Block', floor: 2, totalBeds: 120, head: 'Dr. Rohan Mehta', avgWaitMin: 24, hue: '8 111 104' },
+  { id: 'icu', name: 'ICU', short: 'ICU', building: 'Central Block', floor: 4, totalBeds: 40, head: 'Dr. Kavya Iyer', avgWaitMin: 6, hue: '220 53 69' },
+  { id: 'emergency', name: 'Emergency', short: 'ER', building: 'Central Block', floor: 0, totalBeds: 40, head: 'Dr. Arjun Nair', avgWaitMin: 14, hue: '183 121 31' },
+  { id: 'pediatrics', name: 'Pediatrics', short: 'PED', building: 'South Block', floor: 1, totalBeds: 60, head: 'Dr. Meera Pillai', avgWaitMin: 19, hue: '57 120 214' },
+  { id: 'cardiology', name: 'Cardiology', short: 'CAR', building: 'Central Block', floor: 3, totalBeds: 80, head: 'Dr. Vikram Rao', avgWaitMin: 31, hue: '13 148 136' },
+  { id: 'neurology', name: 'Neurology', short: 'NEU', building: 'South Block', floor: 2, totalBeds: 60, head: 'Dr. Sana Qureshi', avgWaitMin: 27, hue: '113 128 150' },
 ];
 
 export const DEPT: Record<DepartmentId, Department> = Object.fromEntries(DEPARTMENTS.map((d) => [d.id, d])) as Record<DepartmentId, Department>;

@@ -25,22 +25,22 @@ export function AlertCard({ alert: a }: { alert: Alert }) {
   const waitingMin = Math.floor((Date.now() - Date.parse(a.created_at)) / 60_000);
   return (
     <div
-      className={`rounded-[20px] rounded-bl-[4px] border-2 px-4 py-3 ${
+      className={`rounded-[22px] border border-l-4 px-4 py-3 ${
         urgent ? 'border-ember-600/30 !border-l-ember-600 bg-ember-50' : 'border-amber-300/60 !border-l-amber-500 bg-amber-50/70'
       }`}
     >
       <div className="flex flex-wrap items-start gap-3">
         <AlertIcon width={18} height={18} className={`${urgent ? 'text-ember-600' : 'text-amber-600'} mt-0.5 shrink-0`} />
-        <div className="mr-auto min-w-0 basis-[calc(100%-30px)] flex-1 sm:basis-0">
+        <div className="mr-auto min-w-0 flex-1">
           <p className={`text-sm font-bold ${urgent ? 'text-ember-700' : 'text-amber-900'}`}>
-            <span className={`tag mr-2 ${urgent ? 'bg-ember-600 text-white' : 'bg-amber-200 text-amber-900'}`}>{urgent ? "Urgent" : "Call back"}</span>
+            <span className={`tag mr-2 ${urgent ? 'bg-ember-600 text-white' : 'bg-amber-200 text-amber-900'}`}>{urgent ? 'URGENT' : 'CALL BACK'}</span>
             {ALERT_TITLE[a.kind]}
             <span className="font-normal opacity-70"> · {fmt(a.created_at)}</span>
           </p>
           <p className="text-sm text-ink mt-1">{a.reason}</p>
           {a.transcript && <p className="text-sm text-ink-500 mt-0.5">Family said: “{a.transcript}”</p>}
         </div>
-        <div className="flex gap-2 pl-[30px] sm:pl-0">
+        <div className="flex gap-2">
           {!a.acknowledged_at && (
             <button className="btn-secondary !min-h-[34px] text-xs" onClick={() => void api.ackAlert(a.id)}>
               I'm on it
@@ -130,7 +130,7 @@ export function AdherenceCard({ patient, items, doses }: { patient: Patient; ite
                 <td className="py-1.5 pr-3 whitespace-nowrap">
                   <span className="font-medium text-ink">{d.name}</span>
                   <span className="text-ink-400"> · {SLOT_LABEL[d.slot].toLowerCase()}</span>
-                  {d.critical && <span className="ml-1.5 text-[13px] font-bold text-ember-700">CRITICAL</span>}
+                  {d.critical && <span className="ml-1.5 text-[10px] font-bold text-ember-700">CRITICAL</span>}
                 </td>
                 {days.map((day) => {
                   const log = latestDose(doses, day, d.instruction_id, d.slot);
@@ -145,7 +145,7 @@ export function AdherenceCard({ patient, items, doses }: { patient: Patient; ite
           </tbody>
         </table>
       </div>
-      <p className="text-[14px] text-ink-400 mt-2">
+      <p className="text-[11px] text-ink-400 mt-2">
         Green given · red missed · amber unclear · grey no answer. Missed critical medicines go to the call-back queue at once.{' '}
         <a href={`/line/${patient.id}`} className="text-med-700 font-semibold">Open the family line →</a>
       </p>
