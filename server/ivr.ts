@@ -199,40 +199,41 @@ export class IvrManager {
       };
     }
 
-    const params = new URLSearchParams({
-      From: TWILIO_FROM,
-      To: session.to.replace(/\s+/g, ''),
-      Url: `${baseUrl}/api/ivr/twiml?callId=${encodeURIComponent(session.id)}`,
-      StatusCallback: `${baseUrl}/api/ivr/status?callId=${encodeURIComponent(session.id)}`,
-    });
-    // Ringing / answered / completed all come back, so the dashboard can show the phone ringing live.
-    for (const ev of ['initiated', 'ringing', 'answered', 'completed']) params.append('StatusCallbackEvent', ev);
     this.touch(session, { who: 'system', text: `Dialling ${maskPhone(session.to)}` });
+    const id = encodeURIComponent(session.id);
+    try {
+      session.twilioSid = await this.dial(session.to, `${baseUrl}/api/ivr/twiml?callId=${id}`, [
+        ['StatusCallback', `${baseUrl}/api/ivr/status?callId=${id}`],
+        // Ringing / answered / completed all come back, so the dashboard can show the phone ringing live.
+        ...['initiated', 'ringing', 'answered', 'completed'].map((ev): [string, string] => ['StatusCallbackEvent', ev]),
+      ]);
+    } catch (e) {
+      session.status = 'failed';
+      this.touch(session, { who: 'system', text: 'Twilio refused the call' });
+      throw e;
+    }
+    this.store.setSession(patientId, kind);
+    return { mode: 'twilio' as const, callId: session.id, sid: session.twilioSid, status: session.status };
+  }
 
+  /** Places one call that fetches its TwiML from `url`. Throws with a plain-language reason when Twilio refuses. */
+  async dial(to: string, url: string, extra: [string, string][] = []): Promise<string | undefined> {
+    const params = new URLSearchParams({ From: TWILIO_FROM, To: to.replace(/\s+/g, ''), Url: url });
+    for (const [k, v] of extra) params.append(k, v);
     const auth = Buffer.from(`${TWILIO_SID}:${TWILIO_TOKEN}`).toString('base64');
     const res = await fetch(`https://api.twilio.com/2010-04-01/Accounts/${encodeURIComponent(TWILIO_SID)}/Calls.json`, {
       method: 'POST',
-      headers: {
-        authorization: `Basic ${auth}`,
-        'content-type': 'application/x-www-form-urlencoded',
-      },
+      headers: { authorization: `Basic ${auth}`, 'content-type': 'application/x-www-form-urlencoded' },
       body: params.toString(),
     });
-
     if (!res.ok) {
       const errText = await res.text().catch(() => '');
-      session.status = 'failed';
-      this.touch(session, { who: 'system', text: `Twilio refused the call (HTTP ${res.status})` });
       throw new Error(`Twilio API HTTP ${res.status}: ${errText.slice(0, 180)}${twilioHint(errText)}`);
     }
-
-    const data = (await res.json()) as { sid?: string };
-    session.twilioSid = data.sid;
-    this.store.setSession(patientId, kind);
-    return { mode: 'twilio' as const, callId: session.id, sid: data.sid, status: session.status };
+    return ((await res.json()) as { sid?: string }).sid;
   }
 
-  private async renderPrompt(text: string, lang: Lang, baseUrl: string): Promise<string> {
+  async renderPrompt(text: string, lang: Lang, baseUrl: string): Promise<string> {
     if (activeSpeechProvider() !== 'webspeech' && baseUrl.startsWith('http')) {
       const tts = await synthesizeSpeech(text, lang);
       if (tts) {
@@ -340,14 +341,15 @@ export class IvrManager {
     if (!session.oopUsed && isOutOfPlanQuestion(item, transcript)) {
       session.oopUsed = true;
       // Answered by voice if a clinician already approved an answer; otherwise it goes to the nurse.
-      const { result } = this.store.askLine({
+      const { result, case: opened } = this.store.askLine({
         patientId: session.patientId,
         transcript,
         lang: session.lang,
         sessionKind: session.kind,
         instructionId: item.id,
       });
-      const reply = result.kind === 'approved' || result.kind === 'plan' ? result.reply : PHRASES.outOfPlan[session.lang];
+      // A real problem (a dentist says stop, a dose given twice) gets its own sentence; a plain question gets "I'll tell the nurse".
+      const reply = result.kind === 'nurse' && (!opened || opened.kind === 'question') ? PHRASES.outOfPlan[session.lang] : result.reply;
       return this.askXml(session, [reply], baseUrl);
     }
 

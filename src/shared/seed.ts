@@ -2,6 +2,8 @@
 // Ramesh Kumar's plan matches the submitted idea exactly; the other two
 // patients reuse the same post-MI template so the dashboard looks real.
 
+import { openCase } from './cases/engine';
+import type { CareCase } from './cases/types';
 import { CONSENT_VERSION } from './consent';
 import type { AdmissionInfo, ConsentRecord, Alert, Attempt, DbState, DoseLog, Instruction, Lang, Localized, OutOfPlanQuestion, Patient } from './types';
 import { buildInstructionFromDraft } from './planBuilder';
@@ -612,6 +614,27 @@ function seedDoses(now: Date): DoseLog[] {
   return out;
 }
 
+/** Three everyday problems from other families, opened by the real engine so the desk is not empty. Fictional. */
+function seedCases(now: Date, instructions: Instruction[]): CareCase[] {
+  const samples: { patient_id: string; said: string; lang: Lang; agoMin: number }[] = [
+    { patient_id: 'arvind', said: 'Dawai bahut mehngi hai, koi sasti mil sakti hai kya?', lang: 'hi', agoMin: 35 },
+    { patient_id: 'lakshmi', said: 'ಡಿಸ್ಚಾರ್ಜ್ ಕಾಗದ ಕಳೆದು ಹೋಗಿದೆ', lang: 'kn', agoMin: 80 },
+    { patient_id: 'fatima', said: 'How do we come to the OPD, nobody can come along with ammi', lang: 'en', agoMin: 50 },
+  ];
+  const cases: CareCase[] = [];
+  for (const { agoMin, ...input } of samples) {
+    cases.push(
+      openCase(input, {
+        id: `seed-case-${input.patient_id}`,
+        nowMs: now.getTime() - agoMin * 60_000,
+        instructions: instructions.filter((i) => i.patient_id === input.patient_id),
+        cases,
+      }).case,
+    );
+  }
+  return cases;
+}
+
 export function seedState(now = new Date()): DbState {
   const today = now.toISOString().slice(0, 10);
   const patients: Patient[] = PATIENTS.map(({ patient }) => ({
@@ -802,7 +825,7 @@ export function seedState(now = new Date()): DbState {
     created_at: new Date(t0 + 1_470_000).toISOString(),
   });
 
-  return { patients, instructions, attempts, alerts, questions, variants: [], history: [], answers: [], doses: seedDoses(now) };
+  return { patients, instructions, attempts, alerts, questions, variants: [], history: [], answers: [], doses: seedDoses(now), cases: seedCases(now, instructions) };
 }
 
 export function patientLangLabel(l: Lang): string {

@@ -41,6 +41,8 @@ What the projector shows during a call: *Dialling → Ringing → Answered*, eve
 
 > At the bedside (teach-back), *"chest pain"* in an answer is a misunderstanding to correct. Only the follow-up call treats symptoms as an emergency. Pick **Follow-up** for the 108 moment.
 
+8. **Let a judge call *us*.** In the Twilio console, open your number → Voice → "A call comes in" → Webhook, `POST`, `https://<your tunnel>/api/ivr/inbound`. An unknown caller reaches the sample patient Ramesh (change with `LINE_DEMO_PATIENT`). Say the dentist sentence and watch the case appear. Calling a US number from India is charged as an international call, so test from your own phone first.
+
 ## 2. Field study: real families tonight (≈ 2–3 hours, the biggest lever)
 
 1. Sidebar → **Field study** → add each person (name or initials, phone, language). 8–12 people; include 2–3 over 50; mix Hindi, Kannada, English and code-mixed.

@@ -109,7 +109,7 @@ export function useFamilySession(patientId: string, kind: SessionKind, demo: Sce
         // Same brain as the family line: approved answers are spoken back, the rest goes to the nurse.
         const r = await api.ask({ patient_id: p.id, transcript: q.transcript, lang, session_kind: kind, instruction_id: q.instruction_id }).catch(() => null);
         if (!r) await api.question({ ...q, patient_id: p.id, session_kind: kind }).catch(() => {});
-        return r && (r.kind === 'approved' || r.kind === 'plan') ? r.reply : undefined;
+        return r && (r.kind !== 'nurse' || (r.case && r.case.kind !== 'question')) ? r.reply : undefined;
       },
     };
     const engine = new SessionEngine({ kind, lang, items, maxItems: scenario?.maxItems }, io, setView);

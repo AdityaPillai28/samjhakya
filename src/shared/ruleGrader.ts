@@ -62,7 +62,7 @@ export const SELF_STOP_PHRASES = [
   'ನಾವೇ ನಿಲ್ಲಿಸ', 'ನಮ್ಮಷ್ಟಕ್ಕೆ ನಿಲ್ಲಿಸ',
 ];
 
-function clausesOf(raw: string): string[] {
+export function clausesOf(raw: string): string[] {
   return (raw ?? '')
     .split(/[.!?;,\n।|]+/)
     .flatMap((c) => normalize(c).split(/\s+(?:par|lekin|magar|but|however|पर|लेकिन|मगर|ಆದರೆ)\s+/u))
@@ -234,6 +234,8 @@ const UNCERTAINTY_WORDS = [
 const PERSISTENT_SYMPTOM_PHRASES = [
   'band nahi', 'band nahin', 'kam nahi', 'kam nahin', 'ruk nahi', 'ruk nahin',
   'theek nahi', 'thik nahi', 'sahi nahi', 'theek nahin', 'thik nahin',
+  // "saans nahi le pa rahe" = cannot breathe; the "nahi" is the symptom, not a denial
+  'nahi le pa', 'nahin le pa', 'le nahi pa', 'saans nahi aa', 'saas nahi aa rahi', 'saans hi nahi', 'नहीं ले पा', 'ले नहीं पा', 'सांस नहीं आ', 'ಉಸಿರಾಡಲು ಆಗುತ್ತಿಲ್ಲ', 'ಉಸಿರಾಡಕ್ಕೆ ಆಗ್ತಿಲ್ಲ',
   'not stopping', 'not reducing', 'not better', 'not fine', 'not gone', 'wont stop', 'will not stop', 'doesnt stop', 'did not stop',
   'नहीं रुक', 'कम नहीं', 'बंद नहीं', 'ठीक नहीं', 'सही नहीं',
   'ಕಡಿಮೆ ಆಗಿಲ್ಲ', 'ನಿಲ್ಲುತ್ತಿಲ್ಲ', 'ಸರಿ ಇಲ್ಲ',
@@ -249,6 +251,7 @@ const PRE_NEGATORS = [
 ];
 
 const POST_NEGATORS = [
+  'na ho', 'na hota', 'न हो', 'ना हो',
   'nahi', 'nahin', 'nai', 'kuch nahi', 'bilkul nahi', 'koi dikkat nahi', 'koi takleef nahi', 'koi pareshani nahi',
   'theek', 'thik', 'sahi', 'normal', 'accha', 'achha', 'fine', 'gone', 'absent', 'resolved', 'better', 'no more', 'stopped',
   'नहीं', 'नही', 'कुछ नहीं', 'बिल्कुल नहीं', 'कोई दिक्कत नहीं', 'कोई तकलीफ नहीं', 'कोई परेशानी नहीं',
@@ -256,6 +259,175 @@ const POST_NEGATORS = [
   'ಇಲ್ಲ', 'ಏನೂ ಇಲ್ಲ', 'ತೊಂದರೆ ಇಲ್ಲ', 'ಚೆನ್ನಾಗಿ', 'ಸರಿ', 'ನಾರ್ಮಲ್', 'ಕಡಿಮೆ',
   'illa', 'enu illa', 'tondare illa', 'chennagide', 'sari ide',
 ];
+
+// ---------- Danger signs with words in between ("seene mein BAHUT dard") ----------
+// A fixed phrase list breaks as soon as a family adds one ordinary word. These patterns look for two
+// ideas close together instead. Terms match from the start of a word; a trailing "$" means the whole word.
+interface GapPattern {
+  label: string;
+  a: string[];
+  b: string[];
+  /** most words allowed between a and b */
+  gap: number;
+  /** also match b … a */
+  either?: boolean;
+  /** the pattern itself says something is NOT happening ("haath nahi uth"), so a "nahi" inside it is not a denial */
+  negIsPart?: boolean;
+}
+
+const CHEST = ['seene', 'seena', 'sine$', 'chhaati', 'chhati', 'chaati', 'chest', 'सीने', 'सीना', 'छाती', 'चेस्ट', 'ಎದೆ', 'ede$', 'edeyalli'];
+const PAIN = ['dard', 'pain', 'hurt', 'dabav', 'dabaav', 'jakdan', 'bhaaripan', 'bharipan', 'jakad', 'जकड', 'दर्द', 'दबाव', 'जकड़न', 'भारीपन', 'पेन', 'ನೋವು', 'novu'];
+const FACE = ['muh$', 'munh', 'mooh', 'chehra', 'chehre', 'face', 'मुंह', 'मुह$', 'चेहरा', 'चेहरे', 'ಬಾಯಿ', 'ಮುಖ'];
+const DROOP = ['tedha', 'tedhi', 'teda$', 'tircha', 'latak', 'sunn', 'droop', 'twisted', 'numb', 'टेढ', 'तिरछ', 'लटक', 'सुन्न', 'ಸೊಟ್ಟ', 'ಜೋತು'];
+const LIMB = ['haath', 'hath$', 'baazu', 'bazu', 'pair$', 'paanv', 'arm$', 'arms$', 'leg$', 'hand$', 'हाथ', 'बाजू', 'पैर', 'पांव', 'ಕೈ', 'ಕಾಲು'];
+const LIMB_WEAK = [
+  'nahi uth', 'nahin uth', 'uth nahi', 'uth nahin', 'nahi hil', 'hil nahi', 'jaan nahi', 'kaam nahi', 'taakat nahi', 'takat nahi', 'sunn', 'lakwa', 'numb', 'not working', 'not moving', 'weak$', 'weakness',
+  'नहीं उठ', 'उठ नहीं', 'नहीं हिल', 'हिल नहीं', 'जान नहीं', 'काम नहीं', 'ताकत नहीं', 'सुन्न', 'ಕೆಲಸ ಮಾಡ್ತಿಲ್ಲ', 'ಎತ್ತಲು ಆಗುತ್ತಿಲ್ಲ', 'ಎತ್ತಕ್ಕೆ ಆಗ್ತಿಲ್ಲ',
+];
+
+const EMERGENCY_PATTERNS: GapPattern[] = [
+  { label: 'chest pain', a: CHEST, b: PAIN, gap: 5 },
+  { label: 'chest pain', a: PAIN, b: CHEST, gap: 4 },
+  { label: 'face drooping (stroke sign)', a: FACE, b: DROOP, gap: 3 },
+  { label: 'arm or leg not moving (stroke sign)', a: LIMB, b: LIMB_WEAK, gap: 3, negIsPart: true },
+  { label: 'arm or leg not moving (stroke sign)', a: ['cannot lift', 'can t lift', 'cannot move', 'can t move', 'unable to lift', 'unable to move'], b: LIMB, gap: 2, negIsPart: true },
+  { label: 'speech trouble (stroke sign)', a: ['zubaan', 'zuban', 'zabaan', 'awaaz', 'aawaz', 'speech', 'जुबान', 'जबान', 'आवाज', 'ಮಾತು'], b: ['ladkhad', 'larkhad', 'slur', 'लड़खड़', 'लडखड', 'ತೊದಲ'], gap: 2 },
+  { label: 'speech trouble (stroke sign)', a: ['bol$', 'speak', 'बोल$'], b: ['nahi pa', 'nahin pa', 'नहीं पा'], gap: 1, negIsPart: true },
+  { label: 'stroke', a: ['lakwa', 'paralysis', 'paralysed', 'slurred', 'लकवा', 'ಪಾರ್ಶ್ವವಾಯು'], b: [], gap: 0 },
+  // "saas" alone means mother-in-law, so it needs a breathing word next to it
+  { label: 'breathlessness', a: ['saas', 'sas$', 'sans$', 'sansein', 'dum$', 'dam$', 'दम'], b: ['lene', 'le nahi', 'nahi le', 'phool', 'ghut', 'chadh', 'atak', 'nahi aa raha', 'nahi aa rahi', 'tez chal', 'लेने', 'फूल', 'घुट', 'चढ़'], gap: 2, negIsPart: true },
+  { label: 'breathlessness', a: ['breath', 'ಉಸಿರ'], b: ['trouble', 'difficult', 'hard', 'problem', 'not able', 'ಕಷ್ಟ', 'ತೊಂದರೆ', 'ಆಗ್ತಿಲ್ಲ', 'ಆಗುತ್ತಿಲ್ಲ'], gap: 3, negIsPart: true },
+  { label: 'breathlessness', a: ['trouble', 'difficulty', 'hard to', 'cannot', 'can t', 'struggling to', 'struggling for', 'unable to', 'short of'], b: ['breath'], gap: 2, negIsPart: true },
+  { label: 'not waking up', a: ['hosh', 'होश', 'ಎಚ್ಚರ'], b: ['nahi', 'nahin', 'नहीं', 'ಇಲ್ಲ'], gap: 2, negIsPart: true },
+  { label: 'not waking up', a: ['papa uth nahi', 'mummy uth nahi', 'jaag nahi', 'not waking', 'not responding', 'जाग नहीं'], b: [], gap: 0, negIsPart: true },
+];
+
+/** "khoon" as actual blood, never the "khoon patla" (blood thinner) medicine, a blood test or blood pressure. */
+const BLOOD_RE =
+  /(?:^| )(?:khoon|khun|blood|खून|ರಕ್ತ)(?! (?:patl|pat la|thin|test|pressure|sugar|report|group|ki ja+nch|ki report|ki goli|ki dawa|ki kami|jaanch|पतल|की जांच|की जाच|की रिपोर्ट|की गोली|की दवा|जांच|ತೆಳು|ಪರೀಕ್ಷೆ|ಒತ್ತಡ))(?=[ಾ-್]* |$|[a-z]* )/g;
+const BLEED_FLOW = [
+  'aa raha', 'aa rahi', 'aa rha', 'aaya', 'aata', 'aati', 'nikal', 'beh$', 'behna', 'beh ', 'bah$', 'bah ', 'gir raha', 'tapak', 'ris$', 'ris raha', 'रिस',
+  'coming', 'flowing', 'oozing', 'आ रहा', 'आया', 'आता', 'निकल', 'बह', 'टपक', 'ಬರುತ್ತಿದೆ', 'ಬರ್ತಿದೆ', 'ಸೋರು', 'ಬಂತು',
+];
+const BLEED_WONT_STOP = ['nahi ruk', 'nahin ruk', 'ruk nahi', 'rukta nahi', 'ruk hi nahi', 'band nahi', 'नहीं रुक', 'रुक नहीं', 'बंद नहीं', 'ನಿಲ್ಲುತ್ತಿಲ್ಲ', 'ನಿಲ್ತಿಲ್ಲ', 'not stop', 'won t stop', 'doesn t stop'];
+const SITE_WORDS = [
+  'pipe', 'nali', 'tube', 'catheter', 'kalai', 'jaangh', 'jangh', 'groin', 'wrist', 'taanke', 'tanke', 'taanka', 'operation', 'ghaav', 'ghav$', 'zakhm',
+  'wound', 'puncture', 'angiography', 'angioplasty', 'stent', 'jahan se', 'पाइप', 'नली', 'कलाई', 'जांघ', 'टांके', 'ऑपरेशन', 'घाव', 'जख्म', 'ಪೈಪ್', 'ಮಣಿಕಟ್ಟು', 'ಗಾಯ',
+];
+const HEAVY_WORDS = ['bahut khoon', 'bohot khoon', 'zyada khoon', 'bahut zyada khoon', 'khoon bahut', 'lot of blood', 'heavy bleeding', 'बहुत खून', 'ज्यादा खून', 'ತುಂಬಾ ರಕ್ತ'];
+const VOMIT = ['ulti', 'vomit', 'qai$', 'उल्टी', 'ವಾಂತಿ'];
+const DENY = ['nahi', 'nahin', 'nai', 'na', 'no', 'not', 'never', 'without', 'koi bhi nahi', 'नहीं', 'नही', 'ना', 'न', 'ಇಲ್ಲ', 'ಇಲ್ಲಾ'];
+const ENDED = ['band ho gaya', 'band ho gayi', 'band hua', 'ruk gaya', 'ruk gayi', 'stopped', 'बंद हो गया', 'रुक गया', 'ನಿಂತಿದೆ', 'ನಿಂತು ಹೋಯ್ತು'];
+
+/** Word-start positions of a term in a normalised clause ("$" at the end = whole word). */
+function termHits(clause: string, term: string): { start: number; end: number }[] {
+  const whole = term.endsWith('$');
+  const t = normalize(whole ? term.slice(0, -1) : term);
+  if (!t) return [];
+  const padded = ` ${clause} `;
+  const out: { start: number; end: number }[] = [];
+  let i = padded.indexOf(` ${t}${whole ? ' ' : ''}`);
+  while (i !== -1) {
+    // extend to the end of the last word, so "after" text starts cleanly
+    const wordEnd = padded.indexOf(' ', i + 1 + t.length);
+    out.push({ start: i, end: (wordEnd === -1 ? padded.length : wordEnd) - 1 });
+    i = padded.indexOf(` ${t}${whole ? ' ' : ''}`, i + 1);
+  }
+  return out;
+}
+
+const anyTerm = (clause: string, terms: string[]) => terms.some((t) => termHits(clause, t).length > 0);
+const wordsIn = (s: string) => s.split(' ').filter(Boolean);
+
+interface PatternHit {
+  phrase: string;
+  start: number;
+  end: number;
+  /** a denial sits between the two ideas ("seene mein koi dard nahi" has it after; "khoon nahi aa raha" inside) */
+  denied: boolean;
+}
+
+function gapHits(clause: string, patterns: GapPattern[]): PatternHit[] {
+  const out: PatternHit[] = [];
+  for (const p of patterns) {
+    const as = p.a.flatMap((t) => termHits(clause, t));
+    if (p.b.length === 0) {
+      out.push(...as.map((h) => ({ phrase: p.label, ...h, denied: false })));
+      continue;
+    }
+    const bs = p.b.flatMap((t) => termHits(clause, t));
+    for (const a of as) {
+      for (const b of bs) {
+        if (b.start < a.end) continue;
+        const between = wordsIn(clause.slice(a.end, b.start));
+        if (between.length > p.gap) continue;
+        out.push({ phrase: p.label, start: a.start, end: b.end, denied: !p.negIsPart && between.some((w) => DENY.includes(w)) });
+      }
+    }
+  }
+  return out;
+}
+
+/** Active bleeding in this clause: where it starts/ends, and whether it is an emergency by itself. */
+function bleedingIn(clause: string, whole: string): { start: number; end: number; emergency: boolean } | null {
+  if (anyTerm(clause, ENDED)) return null;
+  const english = termHits(clause, 'bleed');
+  const bloods = [...` ${clause} `.matchAll(BLOOD_RE)].map((m) => m.index ?? 0);
+  if (!english.length && !bloods.length) return null;
+  const start = bloods[0] ?? english[0].start;
+  const rest = clause.slice(start);
+  const site = anyTerm(whole, SITE_WORDS);
+  const heavy = anyTerm(whole, HEAVY_WORDS);
+  const wontStop = anyTerm(rest, BLEED_WONT_STOP) || anyTerm(whole, ['ruk nahi', 'nahi ruk', 'नहीं रुक', 'रुक नहीं', 'not stopping', 'ನಿಲ್ಲುತ್ತಿಲ್ಲ']);
+  const vomit = bloods.length > 0 && anyTerm(clause, VOMIT);
+  if (wontStop || vomit) return { start, end: clause.length, emergency: true };
+  // "khoon nahi aa raha" / "no bleeding"
+  if (wordsIn(clause).some((w) => DENY.includes(w))) return null;
+  const flowing = english.length > 0 || anyTerm(rest, BLEED_FLOW);
+  if (!flowing) return null;
+  return { start, end: clause.length, emergency: site || heavy };
+}
+
+export function isSiteBleeding(transcript: string): boolean {
+  const whole = normalize(transcript);
+  return splitRedFlagClauses(transcript).some((c) => bleedingIn(c, whole)) && anyTerm(whole, SITE_WORDS);
+}
+
+const STOOL = ['potty', 'poti$', 'latrine', 'tatti', 'stool', 'motion', 'पॉटी', 'पोटी', 'लैट्रिन', 'टट्टी', 'मल$', 'ಮಲ$', 'ಕಕ್ಕ'];
+const BLACK = ['kaala$', 'kaali', 'kaale$', 'kala$', 'kali$', 'kale$', 'black', 'tarry', 'काला', 'काली', 'काले', 'ಕಪ್ಪು'];
+const DIZZY = ['chakkar', 'चक्कर'];
+
+const URGENT_PATTERNS: GapPattern[] = [
+  { label: 'black stool', a: STOOL, b: BLACK, gap: 3 },
+  { label: 'black stool', a: BLACK, b: STOOL, gap: 3 },
+  // "hospital ke chakkar lagana" = running around, not dizziness: the dizzy kind "comes"
+  { label: 'dizziness', a: DIZZY, b: ['aa$', 'aa raha', 'aa rahe', 'aata', 'aate', 'aaya', 'aaye', 'aane', 'आ$', 'आ रहा', 'आ रहे', 'आता', 'आते', 'आया', 'आए', 'kha kar', 'khakar', 'sa$', 'jaisa'], gap: 2 },
+  { label: 'dizziness', a: ['dizz', 'giddy', 'sar ghoom', 'sir ghoom', 'सिर घूम', 'सर घूम', 'ತಲೆ ಸುತ್ತ', 'ತಲೆಸುತ್ತ', 'tale sutt'], b: [], gap: 0 },
+  { label: 'dizziness', a: ['aankhon ke aage andhera', 'aankho ke aage andhera', 'aankhon ke saamne andhera', 'आंखों के आगे अंधेरा', 'आंखों के सामने अंधेरा', 'blacking out', 'lightheaded', 'light headed'], b: [], gap: 0 },
+  { label: 'burning or heaviness in the chest', a: CHEST, b: ['jalan', 'jal raha', 'bhaari', 'bhari$', 'ghabrahat', 'bechaini', 'burn', 'heavy', 'tight', 'जलन', 'भारी', 'बेचैनी', 'ಉರಿ', 'ಭಾರ'], gap: 4 },
+  { label: 'vomiting', a: ['ulti$', 'ultiyan', 'vomit', 'उल्टी', 'उल्टियां', 'ವಾಂತಿ'], b: [], gap: 0 },
+  { label: 'fever', a: ['bukhar', 'bukhaar', 'fever', 'बुखार', 'ಜ್ವರ'], b: [], gap: 0 },
+  { label: 'racing or irregular heartbeat', a: ['dhadkan', 'धड़कन', 'heartbeat', 'heart beat'], b: ['tez', 'bahut', 'badh', 'तेज', 'बढ', 'fast', 'irregular', 'racing'], gap: 2 },
+  { label: 'low blood pressure', a: ['bp$', 'बीपी'], b: ['gir', 'low$', 'kam ho', 'गिर', 'लो$', 'कम हो'], gap: 2 },
+  { label: 'rash or itching', a: ['khujli', 'daane nikal', 'rash$', 'खुजली', 'दाने निकल'], b: [], gap: 0 },
+];
+
+/**
+ * A symptom that needs a doctor today but is not a 108 call by itself: black stool, dizziness,
+ * minor bleeding, vomiting, fever, palpitations. Check detectRedFlag first.
+ */
+export function detectUrgentSymptom(transcript: string): string | null {
+  const whole = normalize(transcript);
+  for (const clause of splitRedFlagClauses(transcript)) {
+    if (bleedingIn(clause, whole)) return 'bleeding';
+    for (const h of gapHits(clause, URGENT_PATTERNS)) {
+      const persistent = hasAnyPhrase(clause, PERSISTENT_SYMPTOM_PHRASES);
+      if (h.denied && !persistent) continue;
+      if (!isClauseMatchNegated(clause, h, 0, clause.length)) return h.phrase;
+    }
+  }
+  return null;
+}
 
 function splitRedFlagClauses(raw: string): string[] {
   const punctSplit = (raw ?? '')
@@ -384,8 +556,18 @@ export function analyzeRedFlag(transcript: string): RedFlagAnalysis {
   if (clauses.length === 0) return { flag: null, negated: [] };
 
   const negated: string[] = [];
+  const whole = normalize(transcript);
   for (const clause of clauses) {
+    const bleed = bleedingIn(clause, whole);
+    if (bleed?.emergency) return { flag: 'bleeding', negated };
     const matches = findRedFlagMatches(clause);
+    for (const h of gapHits(clause, EMERGENCY_PATTERNS)) {
+      if (matches.some((m) => !(h.end <= m.start || h.start >= m.end))) continue; // already covered by a fixed phrase
+      const persistent = hasAnyPhrase(clause, PERSISTENT_SYMPTOM_PHRASES);
+      if (h.denied && !persistent) negated.push(h.phrase);
+      else matches.push({ phrase: h.phrase, start: h.start, end: h.end });
+    }
+    matches.sort((a, b) => a.start - b.start);
     for (let i = 0; i < matches.length; i++) {
       const m = matches[i];
       const prevEnd = i > 0 ? matches[i - 1].end : 0;

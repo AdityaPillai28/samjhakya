@@ -22,7 +22,8 @@
     "typecheck": "tsc --noEmit && npm --prefix aether-health run typecheck",
     "eval": "tsx scripts/eval.ts",
     "eval:ai": "tsx scripts/eval-ai.ts",
-    "ivr:check": "tsx scripts/ivr-check.ts"
+    "ivr:check": "tsx scripts/ivr-check.ts",
+    "simulate": "tsx scripts/simulate-week.ts"
   },
   "dependencies": {
     "express": "4.21.2"
