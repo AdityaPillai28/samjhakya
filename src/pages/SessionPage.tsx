@@ -73,7 +73,7 @@ function FamilySession({ id, kind, demo, auto }: { id: string; kind: SessionKind
 
       {s.voice?.fallback && (
         <p className="mx-auto max-w-xl mt-4 px-4 text-center text-sm text-paper/60">
-          No Kannada voice is installed on this device — questions are spoken in Hindi. Answers in Kannada are still understood.
+          No Kannada voice is installed on this device, so questions are spoken in Hindi. Answers in Kannada are still understood.
         </p>
       )}
 

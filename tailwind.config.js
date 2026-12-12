@@ -1,44 +1,48 @@
 import defaultColors from 'tailwindcss/colors';
 
 /** @type {import('tailwindcss').Config} */
-// Design language shared with Aether Health (aether-health/): white surfaces on #F5F7FA, ink text,
-// teal as the one action colour, red only for danger, green only for "solved".
+// Two voices, two colours. Marigold = the family speaking. Indigo = the hospital speaking.
+// Green = they now mean the same thing (solved). Red = danger. Nothing else is coloured.
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       fontFamily: {
-        sans: ['Inter', '"Noto Sans Devanagari"', '"Noto Sans Kannada"', 'system-ui', 'sans-serif'],
-        // headings, as in Aether Health
-        display: ['Manrope', 'Inter', '"Noto Sans Devanagari"', '"Noto Sans Kannada"', 'system-ui', 'sans-serif'],
-        mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
+        // Anek (Ek Type, Mumbai): one family drawn for Latin, Devanagari and Kannada together
+        sans: ['"Anek Latin Variable"', '"Anek Devanagari Variable"', '"Anek Kannada Variable"', 'system-ui', 'sans-serif'],
+        display: ['"Anek Latin Variable"', '"Anek Devanagari Variable"', '"Anek Kannada Variable"', 'system-ui', 'sans-serif'],
+        mono: ['ui-monospace', 'SFMono-Regular', 'Consolas', 'monospace'],
       },
-      // One look with Aether Health: teal for actions only, red only for real danger, green only for "solved".
+      // Anek is drawn small on its body, and nothing here should need squinting
+      fontSize: {
+        xs: ['14px', { lineHeight: '19px' }],
+        sm: ['16px', { lineHeight: '22px' }],
+        base: ['17px', { lineHeight: '25px' }],
+        lg: ['20px', { lineHeight: '27px' }],
+      },
       colors: {
         slate: defaultColors.slate,
         rose: defaultColors.red,
-        // neutrals: page #F5F7FA, hairline #E5EAF0
-        paper: { DEFAULT: '#F5F7FA', 50: '#F8FAFC', 100: '#F5F7FA', 200: '#EEF1F5', 300: '#E5EAF0' },
-        // ink #172B36; every step used for text keeps >= 4.5:1 on white
-        ink: { DEFAULT: '#172B36', 700: '#243B48', 500: '#55677A', 400: '#627285', 300: '#A3AFBD' },
-        // family stage: deep teal-ink
-        night: { DEFAULT: '#0A1B22', 800: '#0F242C', 700: '#15313B', 600: '#1E434F' },
-        // danger only
-        ember: { DEFAULT: '#DC3545', 50: '#FDECEE', 600: '#C42B3A', 700: '#A1222F' },
-        // solved / understood only
-        sage: { DEFAULT: '#16805C', 50: '#E6F5EE' },
-        // teal, the action colour (Aether brand #086F68)
+        // the family's voice
+        marigold: { DEFAULT: '#FFB31A', 50: '#FFF6E0', 100: '#FFE9B8', 200: '#FFD980', 400: '#FFC24A', 600: '#E89A00' },
+        // the hospital's voice, and every action
         med: {
-          DEFAULT: '#086F68', 50: '#EEF8F6', 100: '#E5F5F2', 200: '#BFE5DF', 300: '#8CCFC5', 400: '#46B1A3',
-          500: '#13897F', 600: '#086F68', 700: '#075B56', 800: '#05524D', 900: '#043F3B',
+          DEFAULT: '#25337F', 50: '#F0F2FA', 100: '#E2E6F5', 200: '#C5CDEB', 300: '#9FABDD', 400: '#6C7CC4',
+          500: '#3B4CA3', 600: '#25337F', 700: '#1C2868', 800: '#162054', 900: '#10183F',
         },
-        canvas: '#F5F7FA',
-        brand: { 50: '#EEF8F6', 100: '#E5F5F2', 200: '#BFE5DF', 500: '#13897F', 600: '#086F68', 700: '#075B56' },
+        brand: { 50: '#F0F2FA', 100: '#E2E6F5', 200: '#C5CDEB', 500: '#3B4CA3', 600: '#25337F', 700: '#1C2868' },
+        // cool neutrals tinted toward the indigo
+        paper: { DEFAULT: '#F4F5F9', 50: '#FAFBFD', 100: '#F4F5F9', 200: '#EAECF3', 300: '#DDE0EA' },
+        ink: { DEFAULT: '#121A3A', 700: '#2A3357', 500: '#525B7C', 400: '#626B8C', 300: '#A6ADC4' },
+        night: { DEFAULT: '#10183F', 800: '#162054', 700: '#1C2868', 600: '#25337F' },
+        ember: { DEFAULT: '#D12C3E', 50: '#FDECEE', 600: '#C42436', 700: '#A01B2B' },
+        sage: { DEFAULT: '#0E7A52', 50: '#E3F5EC' },
+        canvas: '#F4F5F9',
       },
       boxShadow: {
-        glass: '0 1px 0 rgba(23,43,54,0.04), 0 12px 32px -18px rgba(23,43,54,0.18)',
-        soft: '0 1px 0 rgba(23,43,54,0.04), 0 8px 24px -16px rgba(23,43,54,0.16)',
-        lift: '0 1px 0 rgba(23,43,54,0.04), 0 24px 48px -24px rgba(23,43,54,0.28)',
+        glass: '0 1px 0 rgba(18,26,58,0.04), 0 12px 32px -18px rgba(18,26,58,0.18)',
+        soft: '0 1px 0 rgba(18,26,58,0.04), 0 8px 24px -16px rgba(18,26,58,0.16)',
+        lift: '0 1px 0 rgba(18,26,58,0.04), 0 24px 48px -24px rgba(18,26,58,0.28)',
       },
       letterSpacing: { eyebrow: '0.18em' },
       keyframes: {

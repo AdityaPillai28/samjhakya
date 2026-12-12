@@ -1,5 +1,6 @@
-@import '@fontsource-variable/inter/opsz.css';
-@import '@fontsource-variable/manrope/index.css';
+@import '@fontsource-variable/anek-latin/wdth.css';
+@import '@fontsource-variable/anek-devanagari/index.css';
+@import '@fontsource-variable/anek-kannada/index.css';
 @import '@fontsource/geist-mono/400.css';
 @import '@fontsource/geist-mono/500.css';
 
@@ -14,59 +15,59 @@
    ------------------------------------------------------------------ */
 @layer base {
   :root {
-    --canvas: 245 247 250;
+    --canvas: 244 245 249;
     --surface: 255 255 255;
-    --subtle: 248 250 252;
-    --sunken: 240 243 247;
-    --line: 229 234 240;
-    --line-strong: 211 219 228;
+    --subtle: 250 251 253;
+    --sunken: 234 236 243;
+    --line: 221 224 234;
+    --line-strong: 197 205 235;
 
-    --ink: 23 43 54;
-    --ink-2: 100 116 139;
-    --ink-3: 135 149 167;
+    --ink: 18 26 58;
+    --ink-2: 82 91 124;
+    --ink-3: 98 107 140;
 
-    --brand: 8 111 104;
-    --brand-hover: 7 91 86;
-    --brand-soft: 229 245 242;
-    --brand-ink: 5 82 77;
+    --brand: 37 51 127;
+    --brand-hover: 28 40 104;
+    --brand-soft: 226 230 245;
+    --brand-ink: 28 40 104;
 
     --blue: 57 120 214;
     --blue-soft: 234 241 252;
-    --ok: 22 128 92;
+    --ok: 14 122 82;
     --ok-soft: 230 245 238;
     --warn: 183 121 31;
     --warn-soft: 252 243 226;
-    --crit: 220 53 69;
+    --crit: 196 36 54;
     --crit-soft: 253 236 238;
     --info: 52 120 212;
     --info-soft: 234 241 252;
     --neutral: 100 116 139;
     --neutral-soft: 241 244 247;
 
-    --chart-1: 8 111 104;
-    --chart-2: 57 120 214;
+    --chart-1: 37 51 127;
+    --chart-2: 255 179 26;
     --chart-3: 151 168 186;
-    --chart-grid: 229 234 240;
+    --chart-grid: 221 224 234;
 
     color-scheme: light;
   }
 
   .dark {
-    --canvas: 10 15 20;
-    --surface: 16 22 29;
-    --subtle: 20 27 35;
-    --sunken: 13 19 25;
-    --line: 32 42 53;
-    --line-strong: 46 58 72;
+    --canvas: 11 16 42;
+    --surface: 18 26 58;
+    --subtle: 24 33 70;
+    --sunken: 14 20 50;
+    --line: 42 53 100;
+    --line-strong: 60 74 130;
 
     --ink: 228 235 241;
     --ink-2: 150 164 181;
     --ink-3: 108 123 140;
 
-    --brand: 46 177 163;
-    --brand-hover: 70 196 182;
-    --brand-soft: 16 50 48;
-    --brand-ink: 125 220 206;
+    --brand: 92 110 205;
+    --brand-hover: 80 97 190;
+    --brand-soft: 40 50 100;
+    --brand-ink: 197 205 235;
 
     --blue: 102 158 240;
     --blue-soft: 22 37 60;
@@ -81,10 +82,10 @@
     --neutral: 140 154 170;
     --neutral-soft: 30 38 48;
 
-    --chart-1: 46 177 163;
+    --chart-1: 255 179 26;
     --chart-2: 102 158 240;
     --chart-3: 88 104 122;
-    --chart-grid: 32 42 53;
+    --chart-grid: 42 53 100;
 
     color-scheme: dark;
   }

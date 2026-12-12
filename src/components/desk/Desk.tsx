@@ -79,9 +79,9 @@ export function Desk() {
       <LiveCallSlot />
       <Headline counts={{ now: groups.now.length, waiting: groups.waiting.length, solved: groups.solved.length }} filter={filter} onFilter={(b) => set({ show: filter === b ? null : b })} />
 
-      <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(300px,2fr)_minmax(0,3fr)] items-start">
+      <div className="mt-7 grid gap-6 lg:grid-cols-[minmax(300px,400px)_minmax(0,1fr)] items-start">
         <CaseList groups={groups} filter={filter} selectedId={selected?.id} onPick={pick} state={state} now={now} onClearFilter={() => set({ show: null })} />
-        <div ref={caseRef} className="scroll-mt-20 lg:sticky lg:top-6">
+        <div ref={caseRef} className="scroll-mt-20">
           {selected ? <CasePanel key={selected.id} c={selected} state={state} now={now} /> : <NoCases />}
         </div>
       </div>
@@ -105,13 +105,13 @@ function Headline({
       onClick={() => onFilter(b)}
       aria-pressed={filter === b}
       title={filter === b ? 'Show all' : 'Show only these'}
-      className={`rounded-lg px-1.5 -mx-1.5 transition-colors hover:bg-paper-200 ${filter === b ? 'bg-med-50 ring-2 ring-med-200' : ''}`}
+      className={`text-left underline-offset-[0.16em] decoration-[3px] hover:underline ${filter === b ? 'underline' : ''}`}
     >
       <span className={`tabular-nums ${numTone}`}>{value}</span> {text}
     </button>
   );
   return (
-    <h1 className="font-display text-[26px] leading-[1.35] sm:text-[34px] sm:leading-[1.3] text-ink max-w-5xl">
+    <h1 className="font-display text-[34px] leading-[1.08] sm:text-[52px] sm:leading-[1.04] text-ink max-w-[24ch] sm:max-w-none">
       {part('now', counts.now, counts.now === 1 ? 'family needs you now.' : 'families need you now.', counts.now ? 'text-ember-600' : 'text-ink')}{' '}
       <span className="text-ink-500">
         {part('waiting', counts.waiting, counts.waiting === 1 ? 'is waiting.' : 'are waiting.', 'text-ink')}{' '}
@@ -141,23 +141,23 @@ function CaseList({
 }) {
   const shown = BUCKETS.filter((b) => (filter ? b.id === filter : groups[b.id].length > 0));
   return (
-    <nav aria-label="Cases" className="card overflow-hidden">
+    <nav aria-label="Cases" className="grid gap-5">
       {filter && (
-        <div className="flex items-center justify-between gap-3 px-4 py-2.5 border-b border-paper-300 text-sm text-ink-500">
+        <div className="flex items-center justify-between gap-3 text-[16px] text-ink-500">
           <span>Showing only: {BUCKETS.find((b) => b.id === filter)!.heading.toLowerCase()}</span>
           <button className="font-semibold text-med-700 hover:underline" onClick={onClearFilter}>
             Show all
           </button>
         </div>
       )}
-      {shown.every((b) => groups[b.id].length === 0) && <p className="px-5 py-8 text-sm text-ink-500">Nothing here.</p>}
+      {shown.every((b) => groups[b.id].length === 0) && <p className="px-5 py-8 text-[16px] text-ink-500">Nothing here.</p>}
       {shown.map((b) =>
         groups[b.id].length === 0 ? null : (
           <section key={b.id} aria-labelledby={`h-${b.id}`}>
-            <h2 id={`h-${b.id}`} className="px-4 pt-4 pb-1.5 text-sm font-semibold text-ink-500">
-              {b.heading} <span className="tabular-nums font-normal">· {groups[b.id].length}</span>
+            <h2 id={`h-${b.id}`} className="pb-2 text-[18px] font-semibold text-ink">
+              {b.heading} <span className="tabular-nums font-normal text-ink-500">{groups[b.id].length}</span>
             </h2>
-            <ul>
+            <ul className="grid gap-2">
               {groups[b.id].map((c) => (
                 <li key={c.id}>
                   <CaseRow c={c} p={state.patients.find((x) => x.id === c.patient_id)} selected={c.id === selectedId} onPick={onPick} now={now} />
@@ -189,32 +189,33 @@ function CaseRow({ c, p, selected, onPick, now }: { c: CareCase; p?: Patient; se
       type="button"
       onClick={() => onPick(c.id)}
       aria-current={selected ? 'true' : undefined}
-      className={`w-full text-left flex gap-3 px-4 py-3 border-l-[3px] transition-colors ${
-        selected ? 'bg-med-50 border-l-med-600' : urgent ? 'border-l-ember-600 hover:bg-paper-50' : 'border-l-transparent hover:bg-paper-50'
+      className={`w-full text-left flex gap-3 px-5 py-4 rounded-[20px] rounded-bl-[4px] transition-[background-color,transform] active:scale-[0.99] ${
+        selected
+          ? solved
+            ? 'bg-sage text-white'
+            : urgent
+              ? 'bg-ember-600 text-white'
+              : 'bg-marigold'
+          : solved
+            ? 'bg-paper-200 hover:bg-paper-300'
+            : 'bg-white hover:bg-marigold-50'
       }`}
     >
       {solved && (
-        <span className="mt-1 grid place-items-center h-5 w-5 rounded-full bg-sage text-white shrink-0" aria-label="Solved">
+        <span className={`mt-1 grid place-items-center h-5 w-5 rounded-full shrink-0 ${selected ? 'bg-white text-sage' : 'bg-sage text-white'}`} aria-label="Solved">
           <CheckIcon width={12} height={12} />
         </span>
       )}
       <span className="min-w-0 flex-1">
-        <span lang={c.lang} className={`block text-[15px] leading-snug line-clamp-2 ${solved ? 'text-ink-500' : 'text-ink font-medium'}`}>
+        <span lang={c.lang} className={`block text-[19px] leading-[1.3] pb-0.5 line-clamp-2 font-semibold`}>
           “{c.said}”
         </span>
-        <span className="mt-1 flex flex-wrap gap-x-1.5 text-[13px] text-ink-500">
+        <span className="mt-1.5 flex flex-wrap items-baseline justify-between gap-x-3 text-[17px] opacity-85">
           <span>{who}</span>
-          <span aria-hidden>·</span>
-          <span className={urgent || t.overdue ? 'font-semibold ' + (urgent ? 'text-ember-700' : 'text-ink-700') : ''}>
+          <span className={`font-semibold tabular-nums ${urgent && !selected ? 'text-ember-700' : ''}`}>
             {urgent && !solved ? 'Urgent, ' : ''}
             {when}
           </span>
-          {!solved && (
-            <>
-              <span aria-hidden>·</span>
-              <span>{OWNER_LABEL[c.owner]}</span>
-            </>
-          )}
         </span>
       </span>
     </button>
@@ -223,9 +224,9 @@ function CaseRow({ c, p, selected, onPick, now }: { c: CareCase; p?: Patient; se
 
 function NoCases() {
   return (
-    <div className="card px-6 py-10">
-      <p className="font-display text-xl text-ink">No family needs the hospital right now.</p>
-      <p className="mt-2 text-sm text-ink-500">When a family says a problem on the voice line, it lands here with an owner and a deadline.</p>
+    <div className="rounded-[28px] bg-white px-8 py-14">
+      <p className="font-display text-[34px] leading-tight text-ink">No family needs the hospital right now.</p>
+      <p className="mt-2 text-[16px] text-ink-500">When a family says a problem on the voice line, it lands here with an owner and a deadline.</p>
     </div>
   );
 }
@@ -242,84 +243,76 @@ function CasePanel({ c, state, now }: { c: CareCase; state: DbState; now: number
   const urgent = c.urgency === 'now' && active;
 
   return (
-    <article className="card" aria-labelledby="case-words">
-      <header className="flex flex-wrap items-center gap-x-3 gap-y-2 px-5 sm:px-7 pt-5 text-sm">
-        {urgent ? (
-          <span className="inline-flex items-center gap-1.5 font-semibold text-ember-700">
-            <AlertIcon width={15} height={15} /> Urgent
+    <article className="animate-panel overflow-hidden rounded-[28px] bg-white" aria-labelledby="case-words">
+      {/* The family's words, in the family's colour. Red when it is danger, green once it is solved. */}
+      <header className={`px-5 pb-7 pt-5 sm:px-8 sm:pb-9 sm:pt-7 ${solved ? 'bg-sage text-white' : urgent ? 'bg-ember-600 text-white' : 'bg-marigold text-ink'}`}>
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[17px]">
+          <span className="inline-flex items-center gap-2 font-semibold">
+            {urgent && <AlertIcon width={18} height={18} />}
+            {urgent ? 'Urgent' : KIND_LABEL[c.kind]}
           </span>
-        ) : null}
-        <span className="text-ink-500">{KIND_LABEL[c.kind]}</span>
-        <span className="text-ink-300" aria-hidden>
-          ·
-        </span>
-        <span className="text-ink-500">For: {OWNER_LABEL[c.owner]}</span>
-        {active && (
-          <>
-            <span className="text-ink-300" aria-hidden>
-              ·
-            </span>
-            <span className={`font-semibold tabular-nums ${urgent || t.overdue ? 'text-ember-700' : 'text-ink'}`}>{t.text}</span>
-          </>
-        )}
-        {c.status === 'reopened' && <span className="rounded-md bg-amber-50 border border-amber-300 px-2 py-0.5 text-xs font-semibold text-amber-900">Reopened</span>}
-        <span className="ml-auto">
-          <TakeButton c={c} />
-        </span>
+          <span>For: {OWNER_LABEL[c.owner]}</span>
+          {c.status === 'reopened' && <span className="font-semibold">Reopened</span>}
+          <span className="ml-auto flex items-center gap-4">
+            {active && <span className="font-display text-[26px] tabular-nums leading-none">{t.text}</span>}
+            <TakeButton c={c} />
+          </span>
+        </div>
+        <blockquote id="case-words" lang={c.lang} className="mt-5 max-w-[26ch] font-display text-[32px] leading-[1.12] sm:text-[50px] sm:leading-[1.06]">
+          “{c.said}”
+        </blockquote>
+        <p className="mt-4 text-[18px]">
+          {p ? (
+            <>
+              {p.caregiver}, {p.caregiver_relation}, speaking {LANG_NAME[c.lang]}
+              {day !== null && day > 0 ? `, day ${day} at home` : ''}.{' '}
+              <Link to={`/patient/${p.id}`} className="font-semibold underline underline-offset-4">
+                {p.name}’s record
+              </Link>
+            </>
+          ) : (
+            LANG_NAME[c.lang]
+          )}
+        </p>
       </header>
 
-      <blockquote id="case-words" lang={c.lang} className="px-5 sm:px-7 pt-4 font-display text-[26px] leading-[1.3] sm:text-[32px] sm:leading-[1.25] text-ink">
-        “{c.said}”
-      </blockquote>
-      <p className="px-5 sm:px-7 mt-3 text-[15px] text-ink-500">
-        {p ? (
-          <>
-            {p.caregiver}, {p.caregiver_relation} · {LANG_NAME[c.lang]}
-            {day !== null && day > 0 ? ` · day ${day} at home` : ''} ·{' '}
-            <Link to={`/patient/${p.id}`} className="font-medium text-med-700 hover:underline">
-              {p.name}’s record
-            </Link>
-          </>
-        ) : (
-          LANG_NAME[c.lang]
-        )}
-      </p>
-
-      <div className="mx-5 sm:mx-7 mt-5 grid gap-4 sm:grid-cols-2 border-t border-paper-300 pt-4">
+      <div className="grid xl:grid-cols-[minmax(0,1fr)_300px]">
+      <div className="min-w-0 pb-8">
+      {active && <ReplyBox c={c} p={p} />}
+      {(byPhone(c) || (c.status === 'reopened' && c.check_attempts > 0)) && <PhoneConfirm c={c} p={p} />}
+      {(answered || solved) && <AnsweredBlock c={c} p={p} />}
+      {c.events.length > 0 && <Timeline events={c.events} lang={c.lang} />}
+      </div>
+      <aside className="grid content-start gap-7 bg-paper-200 px-5 py-7 text-[17px] sm:px-8 xl:px-6" aria-label="About this case">
         {facts.length > 0 && (
-          <section className="sm:col-span-2">
-            <h3 className="text-sm font-semibold text-ink">What matters</h3>
-            <dl className="mt-1.5 grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm">
+          <section>
+            <h3 className="font-semibold">What matters</h3>
+            <dl className="mt-2 grid gap-2.5">
               {facts.map(([k, v]) => (
-                <div key={k} className="contents">
-                  <dt className="text-ink-500 first-letter:uppercase">{k}</dt>
-                  <dd className="text-ink">{v}</dd>
+                <div key={k}>
+                  <dt className="text-[17px] text-ink-500 first-letter:uppercase">{k}</dt>
+                  <dd className="leading-snug">{v}</dd>
                 </div>
               ))}
             </dl>
           </section>
         )}
+        {c.next_step && active && (
+          <section>
+            <h3 className="font-semibold">Next step</h3>
+            <p className="mt-1.5 leading-snug">{c.next_step}</p>
+          </section>
+        )}
         {c.promise && (
-          <section className={c.next_step && active ? '' : 'sm:col-span-2'}>
-            <h3 className="text-sm font-semibold text-ink">The family was told</h3>
-            <p lang={c.lang} className="mt-1 text-sm text-ink-700">
+          <section>
+            <h3 className="font-semibold">The family was told</h3>
+            <p lang={c.lang} className="mt-1.5 leading-snug">
               “{c.promise}”
             </p>
           </section>
         )}
-        {c.next_step && active && (
-          <section className={c.promise ? '' : 'sm:col-span-2'}>
-            <h3 className="text-sm font-semibold text-ink">Next step</h3>
-            <p className="mt-1 text-sm text-ink-700">{c.next_step}</p>
-          </section>
-        )}
+      </aside>
       </div>
-
-      {active && <ReplyBox c={c} p={p} />}
-      {(byPhone(c) || (c.status === 'reopened' && c.check_attempts > 0)) && <PhoneConfirm c={c} p={p} />}
-      {(answered || solved) && <AnsweredBlock c={c} p={p} />}
-      {c.events.length > 0 && <Timeline events={c.events} lang={c.lang} />}
-      <div className="h-5 sm:h-7" />
     </article>
   );
 }
@@ -327,7 +320,7 @@ function CasePanel({ c, state, now }: { c: CareCase; state: DbState; now: number
 function TakeButton({ c }: { c: CareCase }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  if (c.status !== 'open') return c.status === 'taken' ? <span className="text-sm text-ink-500">Taken</span> : null;
+  if (c.status !== 'open') return c.status === 'taken' ? <span className="text-[16px] font-semibold">Taken</span> : null;
   const run = async () => {
     setBusy(true);
     setErr('');
@@ -341,8 +334,8 @@ function TakeButton({ c }: { c: CareCase }) {
   };
   return (
     <span className="inline-flex items-center gap-2">
-      {err && <span className="text-xs text-ember-700">{err}</span>}
-      <button className="btn-secondary !min-h-[34px] text-xs" onClick={run} disabled={busy}>
+      {err && <span className="text-[17px] font-semibold">{err}</span>}
+      <button className="btn bg-ink text-white hover:bg-med-800 !min-h-[44px] !px-5 text-[17px]" onClick={run} disabled={busy}>
         {busy ? 'Taking…' : 'Take it'}
       </button>
     </span>
@@ -399,9 +392,10 @@ function ReplyBox({ c, p }: { c: CareCase; p?: Patient }) {
   };
 
   return (
-    <section className="mx-5 sm:mx-7 mt-6" aria-labelledby="reply-label">
-      <div className="flex flex-wrap items-end justify-between gap-2">
-        <label id="reply-label" htmlFor="reply" className="text-base font-semibold text-ink">
+    <section className="mx-5 sm:mx-8 mt-6" aria-labelledby="reply-label">
+      <div className="voice-hospital p-4 sm:p-6">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <label id="reply-label" htmlFor="reply" className="font-display text-[26px] leading-none">
           Your answer to {who}
         </label>
         <DictateButton
@@ -412,7 +406,7 @@ function ReplyBox({ c, p }: { c: CareCase; p?: Patient }) {
           onText={(line) => edit(text ? `${text.trimEnd()} ${line}` : line)}
         />
       </div>
-      <p className="mt-1 text-sm text-ink-500">
+      <p className="mt-2 text-[16px] text-white/85">
         Spoken to the family exactly as written, in the language you write it. Using Wispr Flow? Click in the box and dictate.
       </p>
       <textarea
@@ -426,31 +420,32 @@ function ReplyBox({ c, p }: { c: CareCase; p?: Patient }) {
         rows={4}
         lang={c.lang}
         placeholder={`Type or dictate your answer to ${who}…`}
-        className="mt-2.5 block w-full rounded-xl border-2 border-paper-300 bg-white px-4 py-3 text-[17px] leading-relaxed text-ink placeholder:text-ink-400 focus:border-med-600 focus:outline-none focus:ring-4 focus:ring-med-100 transition"
+        className="mt-4 block w-full rounded-xl border-0 bg-white px-5 py-4 text-[21px] leading-snug text-ink placeholder:text-ink-400 focus:outline-none focus:ring-4 focus:ring-marigold"
       />
+      </div>
 
       {stops ? (
-        <p role="status" className="mt-4 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3.5 text-[15px] text-ink">
+        <p role="status" className="mt-4 rounded-xl border-2 border-marigold bg-marigold-50 px-4 py-3.5 text-[17px] text-ink">
           <b className="font-semibold">This answer stops or pauses the medicine.</b> SamjhaKya will not deliver or check it. After sending, phone {who} yourself and hear
           them explain it back.
         </p>
       ) : needsCheck ? (
-        <fieldset className={`mt-4 rounded-xl border-2 px-4 py-3.5 ${checked ? 'border-med-200 bg-med-50/60' : 'border-amber-400 bg-amber-50'}`}>
-          <legend className="px-1 text-sm font-semibold text-ink">They must be able to say back</legend>
-          <p className="text-sm text-ink-700">
+        <fieldset className={`mt-4 rounded-xl border-2 px-4 py-3.5 ${checked ? 'border-med-200 bg-med-50/60' : 'border-marigold bg-marigold-50'}`}>
+          <legend className="px-1 text-[16px] font-semibold text-ink">They must be able to say back</legend>
+          <p className="text-[16px] text-ink-700">
             Read these against your answer. If your answer changes the advice (for example, “stop the tablet”), untick the points that no longer fit.
           </p>
           <ul className="mt-2.5 space-y-1.5">
             {points.map((name) => (
               <li key={name}>
-                <label className="inline-flex items-start gap-2.5 text-[15px] text-ink cursor-pointer">
+                <label className="inline-flex items-start gap-2.5 text-[17px] text-ink cursor-pointer">
                   <input type="checkbox" className="mt-1 h-4 w-4 accent-med-600" checked={ticked.has(name)} onChange={() => toggle(name)} />
                   {name}
                 </label>
               </li>
             ))}
           </ul>
-          <label className="mt-3 flex items-start gap-2.5 border-t border-amber-300/70 pt-3 text-[15px] font-semibold text-ink cursor-pointer">
+          <label className="mt-3 flex items-start gap-2.5 border-t border-marigold pt-3 text-[17px] font-semibold text-ink cursor-pointer">
             <input
               type="checkbox"
               className="mt-1 h-4 w-4 accent-med-600"
@@ -463,27 +458,27 @@ function ReplyBox({ c, p }: { c: CareCase; p?: Patient }) {
             <span>
               I checked these against my answer
               {ticked.size === 0 && (
-                <span className="block font-normal text-sm text-ink-500">
+                <span className="block font-normal text-[16px] text-ink-500">
                   {c.kind === 'stop_medicine' ? `No points ticked: you will need to phone ${who} and hear it back.` : 'No points ticked: a plain yes from the family will close it.'}
                 </span>
               )}
             </span>
           </label>
-          {changedAfterCheck && !checked && <p className="mt-2 text-sm font-semibold text-amber-900">Your answer changed. Check the points again.</p>}
+          {changedAfterCheck && !checked && <p className="mt-2 text-[16px] font-semibold text-amber-900">Your answer changed. Check the points again.</p>}
         </fieldset>
       ) : (
-        <p className="mt-4 text-sm text-ink-500">
+        <p className="mt-4 text-[16px] text-ink-500">
           No explain-back needed for this kind of case: it closes when the family confirms the fix.
         </p>
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
-        <button className="btn-primary !min-h-[44px] !px-5 text-[15px]" onClick={send} disabled={!canSend}>
+        <button className="btn-primary !min-h-[54px] !px-7 text-[19px]" onClick={send} disabled={!canSend}>
           {busy ? 'Saving…' : stops ? 'Record this answer' : `Send to ${who}`}
         </button>
-        <span className="text-xs text-ink-500">Ctrl or ⌘ + Enter</span>
+        <span className="text-[15px] text-ink-500">Ctrl or ⌘ + Enter</span>
         {err && (
-          <span role="alert" className="text-sm font-semibold text-ember-700">
+          <span role="alert" className="text-[16px] font-semibold text-ember-700">
             {err}
           </span>
         )}
@@ -509,20 +504,20 @@ function PhoneConfirm({ c, p }: { c: CareCase; p?: Patient }) {
     }
   };
   return (
-    <section className="mx-5 sm:mx-7 mt-6 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-4">
+    <section className="mx-5 sm:mx-8 mt-6 rounded-xl border-2 border-marigold bg-marigold-50 px-4 py-4">
       <h3 className="text-lg font-semibold text-ink">Phone {who} yourself</h3>
-      <p className="mt-1 text-sm text-ink-700">
+      <p className="mt-1 text-[16px] text-ink-700">
         {byPhone(c) ? 'This answer changes a medicine, so the app will not deliver it.' : 'They could not explain it back to the app.'} Ask what they will do now, and write their words.
         {p && <> Number: <b className="font-semibold tabular-nums">{p.phone}</b></>}
       </p>
-      <label htmlFor="phone-words" className="mt-3 block text-sm font-semibold text-ink">
+      <label htmlFor="phone-words" className="mt-3 block text-[16px] font-semibold text-ink">
         What {who} said
       </label>
       <textarea id="phone-words" rows={2} value={said} onChange={(e) => setSaid(e.target.value)} className="mt-1 block w-full rounded-xl border-2 border-paper-300 bg-white px-3 py-2 text-[16px]" />
       <button className="btn-primary mt-3" onClick={save} disabled={busy || !said.trim()}>
         They explained it correctly
       </button>
-      {err && <p role="alert" className="mt-2 text-sm font-semibold text-ember-700">{err}</p>}
+      {err && <p role="alert" className="mt-2 text-[16px] font-semibold text-ember-700">{err}</p>}
     </section>
   );
 }
@@ -544,7 +539,7 @@ function CallButton({ c, who }: { c: CareCase; who: string }) {
   return (
     <div className="mt-3 flex flex-wrap items-center gap-3">
       <button className="btn-secondary" onClick={call} disabled={busy}>Phone {who} with this answer</button>
-      {note && <span role="status" className="text-sm text-ink-700">{note}</span>}
+      {note && <span role="status" className="text-[16px]">{note}</span>}
     </div>
   );
 }
@@ -555,22 +550,22 @@ function AnsweredBlock({ c, p }: { c: CareCase; p?: Patient }) {
   const explained = c.events.some((e) => e.verdict === 'understood');
   const phoned = c.next_step.includes('by phone');
   return (
-    <section className="mx-5 sm:mx-7 mt-6" aria-live="polite">
+    <section className="mx-5 sm:mx-8 mt-6" aria-live="polite">
       {solved ? (
-        <div className="flex items-start gap-3 rounded-xl border-2 border-sage bg-sage-50 px-4 py-3.5">
+        <div className="flex items-start gap-3 rounded-xl bg-sage-50 px-5 py-5">
           <span className="mt-0.5 grid place-items-center h-6 w-6 rounded-full bg-sage text-white shrink-0" aria-hidden>
             <CheckIcon width={14} height={14} />
           </span>
           <div>
-            <p className="text-lg font-semibold text-sage">Solved. {phoned ? `${who} explained it back on the phone.` : explained ? `${who} explained it back correctly.` : `${who} confirmed it is done.`}</p>
-            {c.solved_at && <p className="text-sm text-ink-700">{new Date(c.solved_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>}
+            <p className="font-display text-[26px] leading-tight text-sage">Solved. {phoned ? `${who} explained it back on the phone.` : explained ? `${who} explained it back correctly.` : `${who} confirmed it is done.`}</p>
+            {c.solved_at && <p className="text-[16px] text-ink-700">{new Date(c.solved_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>}
           </div>
         </div>
       ) : byPhone(c) ? null : (
-        <div className="rounded-xl border border-med-200 bg-med-50 px-4 py-3.5">
-          <p className="text-lg font-semibold text-med-800">Answered. Waiting for {who === 'The family' ? 'the family' : who} to {c.check ? 'explain it back' : 'confirm it'}.</p>
+        <div className="voice-hospital px-5 py-5">
+          <p className="font-display text-[26px] leading-tight">Answered. Waiting for {who === 'The family' ? 'the family' : who} to {c.check ? 'explain it back' : 'confirm it'}.</p>
           {c.check_attempts > 0 && (
-            <p className="text-sm text-ink-700 mt-0.5">
+            <p className="text-[17px] mt-1.5 text-white/85">
               {c.check_attempts} {c.check_attempts === 1 ? 'try' : 'tries'} so far.
             </p>
           )}
@@ -579,18 +574,18 @@ function AnsweredBlock({ c, p }: { c: CareCase; p?: Patient }) {
       )}
       {c.answer && (
         <div className="mt-4">
-          <h3 className="text-sm font-semibold text-ink">The answer</h3>
-          <p lang={c.lang} className="mt-1 text-[15px] text-ink-700">
+          <h3 className="text-[16px] font-semibold text-ink">The answer</h3>
+          <p lang={c.lang} className="mt-1 text-[17px] text-ink-700">
             “{c.answer}”
           </p>
         </div>
       )}
       {c.check && c.check.key_elements.length > 0 && (
         <div className="mt-3">
-          <h3 className="text-sm font-semibold text-ink">They must say back</h3>
+          <h3 className="text-[16px] font-semibold text-ink">They must say back</h3>
           <ul className="mt-1 flex flex-wrap gap-2">
             {c.check.key_elements.map((k) => (
-              <li key={k.name} className="rounded-md border border-paper-300 bg-white px-2 py-0.5 text-sm text-ink-700">
+              <li key={k.name} className="rounded-md border border-paper-300 bg-white px-2 py-0.5 text-[16px] text-ink-700">
                 {k.name}
               </li>
             ))}
@@ -609,20 +604,20 @@ const VERDICT_CHIP = {
 
 function Timeline({ events, lang }: { events: CaseEvent[]; lang: string }) {
   return (
-    <section className="mx-5 sm:mx-7 mt-6 border-t border-paper-300 pt-4" aria-labelledby="tl">
-      <h3 id="tl" className="text-sm font-semibold text-ink">
+    <section className="mx-5 sm:mx-8 mt-6 border-t border-paper-300 pt-4" aria-labelledby="tl">
+      <h3 id="tl" className="text-[16px] font-semibold text-ink">
         What happened
       </h3>
       <ol className="mt-2 space-y-3">
         {events.map((e, i) => {
           const fromFamily = e.who === 'family';
           return (
-            <li key={i} className="grid grid-cols-[72px_1fr] gap-3 text-sm">
+            <li key={i} className="grid grid-cols-[72px_1fr] gap-3 text-[16px]">
               <span className="text-ink-500 tabular-nums whitespace-nowrap pt-px">{new Date(e.at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
               <div>
                 <span className="text-ink-500">{OWNER_LABEL[e.who]}</span>
-                {e.verdict && <span className={`ml-2 inline-flex rounded-md border px-1.5 py-px text-xs font-semibold ${VERDICT_CHIP[e.verdict].cls}`}>{VERDICT_CHIP[e.verdict].text}</span>}
-                <p lang={fromFamily ? lang : undefined} className={`mt-0.5 ${fromFamily ? 'text-[15px] text-ink' : 'text-ink-700'}`}>
+                {e.verdict && <span className={`ml-2 inline-flex rounded-md border px-2 py-0.5 text-[15px] font-semibold ${VERDICT_CHIP[e.verdict].cls}`}>{VERDICT_CHIP[e.verdict].text}</span>}
+                <p lang={fromFamily ? lang : undefined} className={`mt-0.5 ${fromFamily ? 'text-[17px] text-ink' : 'text-ink-700'}`}>
                   {fromFamily ? `“${e.text}”` : e.text}
                 </p>
               </div>

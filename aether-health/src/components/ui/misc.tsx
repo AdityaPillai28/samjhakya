@@ -7,7 +7,7 @@ export function Skeleton({ className }: { className?: string }) {
 }
 
 const AVATAR_TONES = [
-  'bg-[#E5F5F2] text-[#05524D]',
+  'bg-[#E2E6F5] text-[#1C2868]',
   'bg-[#EAF1FC] text-[#24539A]',
   'bg-[#F3EEE6] text-[#7A5418]',
   'bg-[#EEF0F4] text-[#3F4B5C]',

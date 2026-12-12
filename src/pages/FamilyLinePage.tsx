@@ -198,7 +198,7 @@ export default function FamilyLinePage() {
               </button>
               <div className="flex gap-3 justify-center">
                 {DEMO_CONSENT[lang].map((t) => (
-                  <button key={t} type="button" disabled={busy} onClick={() => void consent(t)} className="text-[11px] text-paper/60 hover:text-paper underline underline-offset-2">
+                  <button key={t} type="button" disabled={busy} onClick={() => void consent(t)} className="text-[14px] text-paper/60 hover:text-paper underline underline-offset-2">
                     demo: “{t}”
                   </button>
                 ))}
@@ -269,7 +269,7 @@ export default function FamilyLinePage() {
                     <span className="tabular-nums text-paper/60 text-sm w-12">{d.time}</span>
                     <span className="flex-1 min-w-0">
                       <span className="text-paper font-medium">{d.name}</span>
-                      {d.critical && <span className="ml-2 text-[10px] font-bold text-rose-300">CRITICAL</span>}
+                      {d.critical && <span className="ml-2 text-[13px] font-bold text-rose-300">CRITICAL</span>}
                       <span className="block text-xs text-paper/45">{SLOT_LABEL[d.slot]}</span>
                     </span>
                     {log ? (
@@ -289,7 +289,7 @@ export default function FamilyLinePage() {
                   {!log && (
                     <div className="flex gap-2 mt-2 pl-15 sm:pl-[3.75rem]">
                       {DEMO_DOSE[lang].map((t) => (
-                        <button key={t} type="button" disabled={busy || !patient.consent?.granted} onClick={() => void ring(d, t)} className="text-[11px] text-paper/50 hover:text-paper underline underline-offset-2 disabled:opacity-40">
+                        <button key={t} type="button" disabled={busy || !patient.consent?.granted} onClick={() => void ring(d, t)} className="text-[14px] text-paper/50 hover:text-paper underline underline-offset-2 disabled:opacity-40">
                           demo: “{t}”
                         </button>
                       ))}

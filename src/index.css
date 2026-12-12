@@ -3,30 +3,41 @@
 @tailwind utilities;
 
 /* ------------------------------------------------------------------
-   SamjhaKya design language, shared with Aether Health
-   Hospital side — white surfaces on #F5F7FA, ink text, one hairline (#E5EAF0),
-                   teal for actions only, red only for danger, green only for "solved".
-   Family side   — "night": a calm deep teal-ink stage for the voice orb.
+   SamjhaKya: two voices, two colours.
+   marigold = the family · indigo = the hospital · green = solved · red = danger
+   A voice tile has one square corner, pointing at who spoke. Everything else is 12px.
    ------------------------------------------------------------------ */
 
 html, body, #root { height: 100%; }
 
 body {
   @apply text-ink antialiased font-sans;
-  background-color: #F5F7FA;
-  font-feature-settings: 'cv11', 'ss01', 'ss03', 'tnum' 0;
+  background-color: #F4F5F9;
+  font-feature-settings: 'kern', 'liga';
   -webkit-tap-highlight-color: transparent;
 }
 
-::selection { background: rgba(8, 111, 104, 0.18); }
+::selection { background: rgba(255, 179, 26, 0.45); }
 
-:focus-visible { outline: 2px solid #086F68; outline-offset: 2px; border-radius: 6px; }
-.night :focus-visible { outline-color: #8CCFC5; }
+:focus-visible { outline: 3px solid #25337F; outline-offset: 2px; border-radius: 6px; }
+.night :focus-visible { outline-color: #FFB31A; }
 
-select option { color: #172B36; background-color: #ffffff; }
+select option { color: #121A3A; background-color: #ffffff; }
 
-/* Headings use Manrope (as in Aether): bold and tight, never light or italic. */
-.font-display { letter-spacing: -0.02em; font-weight: 700; font-style: normal; }
+/* Display is the same family, wider and heavier. */
+.font-display { font-stretch: 108%; letter-spacing: -0.015em; font-weight: 720; font-style: normal; text-wrap: balance; }
+
+@layer components {
+/* Indic scripts join letters: never tighten them */
+:lang(hi), :lang(kn) { letter-spacing: 0 !important; }
+
+/* ---------- the two voices ---------- */
+.voice { border-radius: 24px; }
+.voice-family { @apply voice bg-marigold text-ink; border-bottom-left-radius: 4px; }
+.voice-hospital { @apply voice bg-med-600 text-white; border-top-right-radius: 4px; }
+.voice-solved { @apply voice bg-sage text-white; }
+.voice-wrong { @apply voice bg-ember-600 text-white; border-bottom-left-radius: 4px; }
+}
 
 /* Small labels: sentence case, never uppercase mono. */
 .eyebrow {
@@ -61,9 +72,19 @@ select option { color: #172B36; background-color: #ffffff; }
   100% { opacity: 1; }
 }
 @keyframes riseIn {
-  0% { opacity: 0; transform: translateY(18px); filter: blur(6px); }
-  100% { opacity: 1; transform: translateY(0); filter: blur(0); }
+  0% { opacity: 0; transform: translateY(18px); }
+  100% { opacity: 1; transform: translateY(0); }
 }
+
+/* the stage: a sentence crosses from one side to the other */
+@keyframes crossRight { 0% { transform: translateX(0); opacity: 1; } 82% { transform: translateX(960px); opacity: 1; } 100% { transform: translateX(960px); opacity: 0; } }
+@keyframes crossLeft { 0% { transform: translateX(960px); opacity: 1; } 82% { transform: translateX(0); opacity: 1; } 100% { transform: translateX(0); opacity: 0; } }
+@keyframes seamOpen { 0% { clip-path: inset(0 50%); } 100% { clip-path: inset(0 0); } }
+@keyframes arrive { 0%, 60% { opacity: 0; } 100% { opacity: 1; } }
+.animate-cross-right { animation: crossRight 1300ms cubic-bezier(0.65, 0, 0.25, 1) both; }
+.animate-cross-left { animation: crossLeft 1300ms cubic-bezier(0.65, 0, 0.25, 1) both; }
+.animate-seam { animation: seamOpen 800ms cubic-bezier(0.65, 0, 0.25, 1) both; }
+.animate-arrive { animation: arrive 1500ms ease-out backwards; }
 
 /* Entrance animations use fill-mode "backwards": once finished they leave no
    transform/filter behind. A lingering one makes the element the containing block
@@ -82,7 +103,7 @@ select option { color: #172B36; background-color: #ffffff; }
 /* ---------- buttons ---------- */
 .btn {
   @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 min-h-[40px] text-sm font-semibold
-    transition-colors duration-150 disabled:opacity-40 disabled:pointer-events-none;
+    transition-[background-color,border-color,transform] duration-150 active:scale-[0.98] disabled:opacity-40 disabled:pointer-events-none;
 }
 .btn-primary {
   @apply btn bg-med-600 text-white hover:bg-med-700 shadow-sm;
@@ -100,26 +121,26 @@ select option { color: #172B36; background-color: #ffffff; }
 /* ---------- surfaces ---------- */
 .card {
   @apply rounded-xl bg-white text-ink transition-shadow duration-200;
-  border: 1px solid #E5EAF0;
-  box-shadow: 0 1px 2px rgba(23, 43, 54, 0.04);
+  border: 1px solid #DDE0EA;
+  box-shadow: 0 1px 2px rgba(18, 26, 58, 0.04);
 }
 
 /* Stat tiles: plain white, one hairline. (The old pastel variants all map here.) */
-.tile { @apply rounded-xl p-5 border bg-white transition-shadow duration-200 relative overflow-hidden; border-color: #E5EAF0; }
+.tile { @apply rounded-xl p-5 border bg-white transition-shadow duration-200 relative overflow-hidden; border-color: #DDE0EA; }
 .tile-mint, .tile-sky, .tile-lav, .tile-rose, .tile-plain { @apply tile; }
 a.card:hover, .card-hover:hover {
-  border-color: #D3DBE4;
-  box-shadow: 0 4px 14px -8px rgba(23, 43, 54, 0.16);
+  border-color: #C5CDEB;
+  box-shadow: 0 4px 14px -8px rgba(18, 26, 58, 0.16);
 }
 .liquid-bar {
   background: #FFFFFF;
-  border: 1px solid #E5EAF0;
+  border: 1px solid #DDE0EA;
 }
 .liquid-modal {
   @apply text-ink rounded-2xl;
   background: #FFFFFF;
-  border: 1px solid #E5EAF0;
-  box-shadow: 0 24px 60px -20px rgba(23, 43, 54, 0.35);
+  border: 1px solid #DDE0EA;
+  box-shadow: 0 24px 60px -20px rgba(18, 26, 58, 0.35);
 }
 .glass-input {
   @apply rounded-lg bg-white border border-paper-300 text-ink placeholder:text-ink-400
@@ -155,9 +176,7 @@ a.card:hover, .card-hover:hover {
 /* ---------- night: the family stage ---------- */
 .night {
   @apply text-paper;
-  background-color: #0A1B22;
-  /* one soft teal light behind the voice orb; nothing else */
-  background-image: radial-gradient(900px 600px at 50% 38%, rgba(19, 137, 127, 0.18), transparent 65%);
+  background-color: #1C2868;
 }
 .night .card {
   @apply text-paper;
@@ -165,6 +184,7 @@ a.card:hover, .card-hover:hover {
   border-color: rgba(255, 255, 255, 0.10);
   box-shadow: none;
 }
+.night .btn-primary { @apply bg-marigold text-ink hover:bg-marigold-400; }
 .night .btn-secondary {
   @apply bg-white/5 text-paper border-white/15 hover:bg-white/10 hover:border-white/30 shadow-none;
 }
@@ -180,5 +200,5 @@ a.card:hover, .card-hover:hover {
 .night .liquid-modal .card {
   @apply text-ink;
   background: #FFFFFF;
-  border-color: #E5EAF0;
+  border-color: #DDE0EA;
 }
