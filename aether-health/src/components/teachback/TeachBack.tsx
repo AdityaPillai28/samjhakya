@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useHospital } from '@/store/hospital';
 import { toast } from 'sonner';
-import { AlertOctagon, ArrowRight, CheckCircle2, HeartHandshake, CircleDot, Clock3, ExternalLink, Loader2, MessageSquareQuote, Phone, PlugZap, RefreshCw, ShieldAlert, ShieldCheck, UserPlus, WifiOff } from 'lucide-react';
+import { AlertOctagon, ArrowRight, CheckCircle2, HeartHandshake, CircleDot, Clock3, ExternalLink, Loader2, MessageSquareQuote, Phone, PlugZap, RefreshCw, ShieldAlert, Sparkles, ShieldCheck, UserPlus, WifiOff } from 'lucide-react';
 import type { Lang, LiveCallView } from '@sk/types';
 import type { Patient } from '@/types';
 import { Badge, type Tone } from '@/components/ui/badge';
@@ -16,6 +16,7 @@ import { cn } from '@/utils/cn';
 import {
   acknowledgeAlert,
   enrolPatient,
+  fetchHandover,
   findSkPatient,
   teachBackFor,
   LANG_LABEL,
@@ -28,6 +29,7 @@ import {
   useTeachBack,
   VERDICT_LABEL,
   withNurseSignIn,
+  type Handover,
   type SkConnection,
   type TeachBack,
 } from '@/services/samjhakya';
@@ -239,6 +241,97 @@ export function useTeachBackActions() {
   return { bedside, day3, ack, openRecord, busy };
 }
 
+// ---------- AI handover ----------
+const handoverCache = new Map<string, Handover>();
+
+function HandoverPanel({ skId, language }: { skId: string; language: Lang }) {
+  const [h, setH] = useState<Handover | undefined>(() => handoverCache.get(skId));
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => setH(handoverCache.get(skId)), [skId]);
+
+  const run = (refresh: boolean) =>
+    withNurseSignIn(async () => {
+      setBusy(true);
+      setError(null);
+      try {
+        const r = await fetchHandover(skId, refresh);
+        handoverCache.set(skId, r);
+        setH(r);
+      } catch (e) {
+        setError((e as Error).message);
+      } finally {
+        setBusy(false);
+      }
+    });
+
+  return (
+    <Panel aria-busy={busy}>
+      <PanelHeader
+        title={
+          <span className="inline-flex items-center gap-2">
+            <Sparkles className="size-4 text-brand" aria-hidden /> Handover summary
+          </span>
+        }
+        subtitle={h ? (h.source === 'ai' ? `Written by AI (${h.model ?? 'Gemini'}) from the teach-back results. Check before acting on it.` : 'Written from fixed rules: the AI is not configured or did not answer.') : 'What the family still needs, what to do before discharge, and a message for the family.'}
+        actions={
+          <Button variant={h ? 'ghost' : 'primary'} onClick={() => run(!!h)} disabled={busy}>
+            {busy ? <Loader2 className="animate-spin" /> : h ? <RefreshCw /> : <Sparkles />} {h ? 'Regenerate' : 'Write summary'}
+          </Button>
+        }
+      />
+      <div className="px-5 pb-4 pt-3" aria-live="polite">
+        {error && (
+          <p className="rounded-lg bg-crit-soft px-3 py-2 text-sm text-crit" role="alert">
+            {error}
+          </p>
+        )}
+        {busy && !h && (
+          <div className="space-y-2" aria-label="Writing summary">
+            <Skeleton className="h-4 w-3/4" />
+            <Skeleton className="h-4 w-1/2" />
+            <Skeleton className="h-4 w-2/3" />
+          </div>
+        )}
+        {h && (
+          <div className={cn('space-y-4', busy && 'opacity-60')}>
+            <p className={cn('rounded-lg px-3 py-2 text-sm font-medium', h.ready ? 'bg-ok-soft text-ok' : 'bg-warn-soft text-warn')}>{h.headline}</p>
+            <div className="grid gap-4 md:grid-cols-2">
+              <section>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-3">Gaps</h3>
+                {h.gaps.length ? (
+                  <ul className="mt-1.5 list-disc space-y-1 pl-4 text-sm text-ink">
+                    {h.gaps.map((g, i) => (
+                      <li key={i}>{g}</li>
+                    ))}
+                  </ul>
+                ) : (
+                  <p className="mt-1.5 text-sm text-ink-2">None found.</p>
+                )}
+              </section>
+              <section>
+                <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-3">Before discharge</h3>
+                <ol className="mt-1.5 list-decimal space-y-1 pl-4 text-sm text-ink">
+                  {h.actions.map((a, i) => (
+                    <li key={i}>{a}</li>
+                  ))}
+                </ol>
+              </section>
+            </div>
+            <section>
+              <h3 className="text-xs font-semibold uppercase tracking-wide text-ink-3">Message for the family ({LANG_LABEL[language]})</h3>
+              <blockquote lang={language} className="mt-1.5 border-l-2 border-brand pl-3 text-sm text-ink">
+                {h.family_message}
+              </blockquote>
+            </section>
+            <p className="text-xs text-ink-3">Written {fmtRelative(h.generated_at)}. Names and phone numbers are not sent to the AI.</p>
+          </div>
+        )}
+      </div>
+    </Panel>
+  );
+}
+
 // ---------- offline ----------
 export function SkOffline({ conn, className }: { conn: SkConnection; className?: string }) {
   if (conn === 'connecting')
@@ -377,6 +470,8 @@ export function DischargeReadiness({ patient }: { patient: Patient }) {
             </p>
           )}
         </Panel>
+
+        <HandoverPanel skId={sk.id} language={sk.language} />
 
         <Panel>
           <PanelHeader title="Instructions" subtitle="The latest answer from the family for each item of the discharge plan" />

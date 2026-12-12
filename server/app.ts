@@ -5,6 +5,7 @@ import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Store } from './store';
 import { aiEnabled, gradeWithAi, suggestInstructionPlan } from './aiGrader';
+import { handoverFacts, writeHandover, type Handover } from './handover';
 import { NurseAuth } from './auth';
 import { ivrBaseUrl, ivrEnabled, IvrManager, normalizeE164, verifyTwilioSignature } from './ivr';
 import { activeSpeechProvider, synthesizeSpeech, transcribeSpeech } from './speechProxy';
@@ -392,6 +393,19 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     if (!text) return res.status(400).json({ error: 'instruction text is required' });
     const stage = req.body?.stage === 'day3' ? 'day3' : 'discharge';
     res.json(await suggestInstructionPlan(text, stage));
+  });
+
+  // Handover summary for the hospital dashboard. Reused while the patient's teach-back facts are unchanged.
+  const handovers = new Map<string, { key: string; summary: Handover }>();
+  app.post('/api/patients/:id/handover', nurse, async (req, res) => {
+    const facts = handoverFacts(store.snapshot, req.params.id);
+    if (!facts) return res.status(404).json({ error: 'unknown patient' });
+    const key = JSON.stringify(facts);
+    const hit = handovers.get(req.params.id);
+    if (hit && hit.key === key && req.body?.refresh !== true) return res.json(hit.summary);
+    const summary = await writeHandover(facts);
+    if (summary.source === 'ai') handovers.set(req.params.id, { key, summary });
+    res.json(summary);
   });
 
   app.post('/api/ehr/preview', nurse, (req, res) => {
