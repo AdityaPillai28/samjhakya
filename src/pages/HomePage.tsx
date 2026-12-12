@@ -1,17 +1,20 @@
-// /home/:id — the family's phone. One question, one button.
+// /home/:id — the family's phone. One question, one button; below it, everything the plan knows about today.
 // A problem said here becomes a case. It ends when she can explain the answer back, not when we answer.
+import { CalendarDays, House, Phone, Pill, QrCode } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { api, useStore } from '../api';
+import { OrbSlot } from '../components/OrbSlot';
 import { EmergencyCardQr } from '../features/care/EmergencyCardQr';
+import { DaysPanel, DoseCard, MedicineDay, PeopleCard, VisitCard, useDay } from '../features/care/HomePanels';
 import { MedicineCabinet, RunsOutSoon } from '../features/care/MedicineCabinet';
 import '../features/care/family.css';
+import '../features/care/home.css';
 import { useScript, useVoice, type VoiceState } from '../features/care/hooks';
 import { words, type Words } from '../features/care/text';
 import { closingQuestion, needsHospital } from '../shared/cases/engine';
 import { SITE_BLEED } from '../shared/cases/playbooks';
 import type { CareCase, ConfirmResult } from '../shared/cases/types';
-import { doseSchedule, latestDose, localDay } from '../shared/doses';
 import type { DbState, Lang, Patient } from '../shared/types';
 
 /** Presenter only: what the family would say, when the hall is too loud for the microphone. */
@@ -140,6 +143,20 @@ function Home({ state, patient }: { state: DbState; patient: Patient }) {
     onContextMenu: (e: React.MouseEvent) => e.preventDefault(),
   };
 
+  const [tab, setTab] = useState<Tab>('home');
+  const go = (t: Tab) => {
+    setTab(t);
+    window.scrollTo({ top: 0 });
+  };
+  const showCase = (cid: string | null) => {
+    setFocus(cid);
+    setDirect(null);
+    setNotHeard(false);
+    go('home');
+  };
+  const day = useDay(state, patient, now);
+  const panel = { w, voice, day, patient };
+
   const simBar = sim && (
     <div className="fam-sim">
       <p>Presenter: simulated speech</p>
@@ -165,8 +182,8 @@ function Home({ state, patient }: { state: DbState; patient: Patient }) {
     );
 
   return (
-    <div className="fam" lang={lang}>
-      <div className="fam-col">
+    <div className="fam fam-app" lang={lang} data-tab={tab}>
+      <div className="fam-stage">
         <header className="fam-top">
           <button type="button" className="fam-brand" {...holdProps} aria-label="SamjhaKya">
             Samjha<b>Kya</b>
@@ -176,92 +193,142 @@ function Home({ state, patient }: { state: DbState; patient: Patient }) {
               {script === 'dev' ? 'Abc' : 'अ आ'}
             </button>
           )}
+          <a className="fam-108" href="tel:108" aria-label="108">
+            <Phone size={18} strokeWidth={2.5} aria-hidden /> 108
+          </a>
         </header>
 
-        <main>
-          {focus ? (
-            <CaseView
-              c={focus}
-              w={w}
-              now={now}
-              voice={voice}
-              notHeard={notHeard}
-              onPlay={() => {
-                tapped.current = true;
-                void playAnswer(focus, !sim);
-              }}
-              onSpeak={() => {
-                tapped.current = true;
-                void voice.run(() => explain(focus));
-              }}
-              onSay={(s) => {
-                tapped.current = true;
-                void voice.run(() => explain(focus, s));
-              }}
-            />
-          ) : direct ? (
-            <section aria-live="polite">
-              <p className="fam-quiet">{w.t('your_words')}</p>
-              <p className="fam-said">“{direct.said}”</p>
-              <div className="fam-answer">
-                <p>{w.line(direct.reply)}</p>
-              </div>
-            </section>
-          ) : (
-            <section className="fam-ask">
-              <h1>{w.t('ask')}</h1>
-              <Mic state={voice.state} label={w.t('press')} onClick={() => (voice.busy ? voice.finish() : void speakProblem())} />
-              <p className="fam-hint" aria-live="polite">
-                {voice.state === 'listening' ? voice.interim || w.t('listening') : voice.state === 'thinking' ? w.t('thinking') : voice.state === 'speaking' ? w.t('speaking') : w.t('press')}
-              </p>
-            </section>
-          )}
-
-          <Trouble voice={voice} w={w} notHeard={notHeard && !focus} />
-
-          {(focus || direct) && !voice.busy && (
-            <button type="button" className="fam-btn ghost" style={{ marginTop: '1rem' }} onClick={() => { setFocus(null); setDirect(null); setNotHeard(false); }}>
-              {w.t('another')}
+        {focus || direct ? (
+          <div className="fam-sheet">
+            {focus ? (
+              <CaseView
+                c={focus}
+                w={w}
+                now={now}
+                voice={voice}
+                notHeard={notHeard}
+                onPlay={() => {
+                  tapped.current = true;
+                  void playAnswer(focus, !sim);
+                }}
+                onSpeak={() => {
+                  tapped.current = true;
+                  void voice.run(() => explain(focus));
+                }}
+                onSay={(s) => {
+                  tapped.current = true;
+                  void voice.run(() => explain(focus, s));
+                }}
+              />
+            ) : (
+              <section aria-live="polite">
+                <p className="fam-quiet">{w.t('your_words')}</p>
+                <p className="fam-said">“{direct!.said}”</p>
+                <div className="fam-answer">
+                  <p>{w.line(direct!.reply)}</p>
+                </div>
+              </section>
+            )}
+            <Trouble voice={voice} w={w} notHeard={false} />
+            {!voice.busy && (
+              <button type="button" className="fam-btn ghost" style={{ marginTop: '1rem' }} onClick={() => showCase(null)}>
+                {w.t('another')}
+              </button>
+            )}
+          </div>
+        ) : (
+          <section className="fam-ask">
+            <p className="fam-hello">
+              {w.t('namaste')}, {patient.caregiver}
+              <span>{patient.name}, {w.t('day').toLowerCase()} {day.n} / 30</span>
+            </p>
+            <button type="button" className="fam-mic fam-orb" data-state={voice.state} onClick={() => (voice.busy ? voice.finish() : void speakProblem())} disabled={voice.state === 'thinking'} aria-label={w.t('press')}>
+              <OrbSlot state={voice.state} tone="dark" className="absolute inset-0" />
+              <span className="fam-orb-glyph">
+                {voice.state === 'speaking' || voice.state === 'thinking' ? <span className="fam-bars" aria-hidden><i /><i /><i /><i /></span> : <MicGlyph />}
+              </span>
             </button>
-          )}
+            <h1>{w.t('ask')}</h1>
+            <p className="fam-hint" aria-live="polite">
+              {voice.state === 'listening' ? voice.interim || w.t('listening') : voice.state === 'thinking' ? w.t('thinking') : voice.state === 'speaking' ? w.t('speaking') : w.t('press')}
+            </p>
+            <Trouble voice={voice} w={w} notHeard={notHeard} />
+          </section>
+        )}
+      </div>
 
-          {open.length > 0 && (
-            <section className="fam-sec">
-              <h2>{w.t('open')}</h2>
-              {open.map((c) => (
-                <button key={c.id} type="button" className="fam-row" onClick={() => { setFocus(c.id); setDirect(null); window.scrollTo({ top: 0 }); }}>
-                  <span>
-                    <b>{c.facts.source === 'medicine cabinet' ? c.facts.medicine : `“${c.said}”`}</b>
-                    <small>{w.owner(c.owner)}</small>
-                  </span>
-                  <span className={`fam-tag ${c.status === 'answered' ? 'ok' : ''}`}>{stepText(c, w)}</span>
+      <main className="fam-panel">
+        <nav className="fam-tabs" aria-label="SamjhaKya">
+          {TABS.map(({ id, icon: Icon, word }) => (
+            <button key={id} type="button" aria-current={tab === id ? 'page' : undefined} onClick={() => go(id)}>
+              <Icon size={24} aria-hidden />
+              <span>{w.t(word)}</span>
+            </button>
+          ))}
+        </nav>
+
+        <div key={tab} className="fam-view">
+          {tab === 'home' && (
+            <>
+              {open.length > 0 && (
+                <section>
+                  <h2>{w.t('open')}</h2>
+                  <div className="fam-cases">
+                    {open.map((c) => (
+                      <button key={c.id} type="button" className="fam-case" onClick={() => showCase(c.id)}>
+                        <b>{c.facts.source === 'medicine cabinet' ? c.facts.medicine : `“${c.said}”`}</b>
+                        <span className="fam-steps" aria-hidden>
+                          {[1, 2, 3, 4].map((i) => <i key={i} className={i <= (c.status === 'answered' ? 3 : c.status === 'taken' ? 2 : 1) ? 'on' : ''} />)}
+                        </span>
+                        <small>{w.owner(c.owner)}: {stepText(c, w)}</small>
+                      </button>
+                    ))}
+                  </div>
+                </section>
+              )}
+              <DoseCard {...panel} />
+              <div className="fam-duo">
+                <VisitCard {...panel} onOpen={() => go('days')} />
+                <button type="button" className="fam-tile papers" onClick={() => go('card')}>
+                  <QrCode size={34} aria-hidden />
+                  <b>{w.t('card')}</b>
                 </button>
-              ))}
+              </div>
+              <RunsOutSoon patientId={patient.id} w={w} />
+              <PeopleCard {...panel} />
+            </>
+          )}
+          {tab === 'med' && (
+            <>
+              <MedicineDay {...panel} />
+              <section className="fam-box">
+                <h2>{w.t('cabinet')}</h2>
+                <MedicineCabinet patientId={patient.id} w={w} sim={sim} say={(s) => voice.run(() => voice.say(s))} />
+              </section>
+            </>
+          )}
+          {tab === 'days' && <DaysPanel {...panel} />}
+          {tab === 'card' && (
+            <section className="fam-box">
+              <h2>{w.t('card')}</h2>
+              <EmergencyCardQr patientId={patient.id} w={w} />
             </section>
           )}
-
-          <section className="fam-sec">
-            <RunsOutSoon patientId={patient.id} w={w} />
-            <details>
-              <summary>{w.t('today')}</summary>
-              <Today state={state} patient={patient} w={w} />
-            </details>
-            <details>
-              <summary>{w.t('cabinet')}</summary>
-              <MedicineCabinet patientId={patient.id} w={w} sim={sim} say={(s) => voice.run(() => voice.say(s))} />
-            </details>
-            <details>
-              <summary>{w.t('card')}</summary>
-              <EmergencyCardQr patientId={patient.id} w={w} />
-            </details>
-          </section>
-          <p className="fam-note" style={{ marginTop: '2rem' }}>Sample data for demonstration, not medical advice.</p>
-        </main>
-      </div>
+          <p className="fam-note fam-foot">Sample data for demonstration, not medical advice.</p>
+        </div>
+      </main>
       {simBar}
     </div>
   );
 }
+
+type Tab = 'home' | 'med' | 'days' | 'card';
+const TABS = [
+  { id: 'home', icon: House, word: 'tab_home' },
+  { id: 'med', icon: Pill, word: 'tab_med' },
+  { id: 'days', icon: CalendarDays, word: 'tab_days' },
+  { id: 'card', icon: QrCode, word: 'tab_card' },
+] as const;
 
 type Voice = ReturnType<typeof useVoice>;
 
@@ -402,33 +469,17 @@ function Mic({ state, label, onClick, small = false }: { state: VoiceState; labe
       {state === 'speaking' || state === 'thinking' ? (
         <span className="fam-bars" aria-hidden style={small ? { height: '2.25rem' } : undefined}><i /><i /><i /><i /></span>
       ) : (
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
-          <rect x="8.75" y="2.75" width="6.5" height="11.5" rx="3.25" fill="currentColor" />
-          <path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3" />
-        </svg>
+        <MicGlyph />
       )}
     </button>
   );
 }
 
-function Today({ state, patient, w }: { state: DbState; patient: Patient; w: Words }) {
-  const items = state.instructions.filter((i) => i.patient_id === patient.id);
-  const today = localDay();
+function MicGlyph() {
   return (
-    <div>
-      {doseSchedule(items).map((d) => {
-        const log = latestDose(state.doses.filter((x) => x.patient_id === patient.id), today, d.instruction_id, d.slot);
-        const med = items.find((i) => i.id === d.instruction_id)?.medication;
-        return (
-          <div key={`${d.instruction_id}${d.slot}`} className="fam-row">
-            <span>
-              <b>{med?.label[patient.language] ?? d.name}</b>
-              <small>{d.time}</small>
-            </span>
-            {log && log.status !== 'unclear' && <span className={`fam-tag ${log.status === 'taken' ? 'ok' : 'warn'}`}>{log.status === 'taken' ? w.t('given') : w.t('missed')}</span>}
-          </div>
-        );
-      })}
-    </div>
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" aria-hidden>
+      <rect x="8.75" y="2.75" width="6.5" height="11.5" rx="3.25" fill="currentColor" />
+      <path d="M5 11.5a7 7 0 0 0 14 0M12 18.5v3" />
+    </svg>
   );
 }

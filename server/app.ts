@@ -268,7 +268,8 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     if (!slot) return res.status(400).json({ error: 'bad slot' });
     // Reminder calls are outbound: only with the family's recorded consent.
     const patient = store.snapshot.patients.find((p) => p.id === b.patient_id);
-    if (patient && !mayCall(patient.consent)) return res.status(409).json({ error: 'no consent to call this family' });
+    // A dose the family ticks on its own phone (self) is not a call.
+    if (patient && b.self !== true && !mayCall(patient.consent)) return res.status(409).json({ error: 'no consent to call this family' });
     const out = store.recordDose({
       patientId: str(b.patient_id, 100),
       instructionId: str(b.instruction_id, 200),

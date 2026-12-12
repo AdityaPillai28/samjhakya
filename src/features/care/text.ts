@@ -74,6 +74,35 @@ export const TEXT = {
   no_net: { hi: 'Network nahi hai. Thodi der mein phir se boliye.', dev: 'नेटवर्क नहीं है। थोड़ी देर में फिर से बोलिए।', en: 'No network. Please try again in a moment.', kn: 'ನೆಟ್‌ವರ್ಕ್ ಇಲ್ಲ. ಸ್ವಲ್ಪ ಸಮಯದ ನಂತರ ಮತ್ತೆ ಹೇಳಿ.' },
   not_heard: { hi: 'Sunai nahi diya. Phir se boliye.', dev: 'सुनाई नहीं दिया। फिर से बोलिए।', en: 'I did not hear that. Please say it again.', kn: 'ಕೇಳಿಸಲಿಲ್ಲ. ಮತ್ತೆ ಹೇಳಿ.' },
   ok: { hi: 'Theek hai', dev: 'ठीक है', en: 'OK', kn: 'ಸರಿ' },
+  namaste: { hi: 'Namaste', dev: 'नमस्ते', en: 'Hello', kn: 'ನಮಸ್ಕಾರ' },
+  day: { hi: 'Din', dev: 'दिन', en: 'Day', kn: 'ದಿನ' },
+  tab_home: { hi: 'Ghar', dev: 'घर', en: 'Home', kn: 'ಮನೆ' },
+  tab_med: { hi: 'Dawai', dev: 'दवाई', en: 'Medicines', kn: 'ಔಷಧಿ' },
+  tab_days: { hi: '30 din', dev: '30 दिन', en: '30 days', kn: '30 ದಿನ' },
+  tab_card: { hi: 'Card', dev: 'कार्ड', en: 'Card', kn: 'ಕಾರ್ಡ್' },
+  morning: { hi: 'Subah', dev: 'सुबह', en: 'Morning', kn: 'ಬೆಳಿಗ್ಗೆ' },
+  afternoon: { hi: 'Dopahar', dev: 'दोपहर', en: 'Afternoon', kn: 'ಮಧ್ಯಾಹ್ನ' },
+  night: { hi: 'Raat', dev: 'रात', en: 'Night', kn: 'ರಾತ್ರಿ' },
+  next_dose: { hi: 'Agli dawai', dev: 'अगली दवाई', en: 'Next medicine', kn: 'ಮುಂದಿನ ಔಷಧಿ' },
+  gave: { hi: 'Haan, de di', dev: 'हाँ, दे दी', en: 'Yes, given', kn: 'ಹೌದು, ಕೊಟ್ಟೆ' },
+  not_given: { hi: 'Nahi di', dev: 'नहीं दी', en: 'Not given', kn: 'ಕೊಟ್ಟಿಲ್ಲ' },
+  how: { hi: 'Suniye kaise deni hai', dev: 'सुनिए कैसे देनी है', en: 'Hear how to give it', kn: 'ಹೇಗೆ ಕೊಡಬೇಕು ಕೇಳಿ' },
+  all_given: { hi: 'Aaj ki saari dawai ho gayi', dev: 'आज की सारी दवाई हो गई', en: 'All of today’s medicines are done', kn: 'ಇಂದಿನ ಎಲ್ಲಾ ಔಷಧಿ ಆಯಿತು' },
+  due_now: { hi: 'Samay ho gaya', dev: 'समय हो गया', en: 'Time now', kn: 'ಸಮಯವಾಗಿದೆ' },
+  visit: { hi: 'Doctor ko dikhana hai', dev: 'डॉक्टर को दिखाना है', en: 'Doctor visit', kn: 'ಡಾಕ್ಟರ್ ಭೇಟಿ' },
+  j_learn: { hi: 'Dawai samajhna', dev: 'दवाई समझना', en: 'Learning the medicines', kn: 'ಔಷಧಿ ತಿಳಿಯುವುದು' },
+  j_call: { hi: 'Hospital ka phone', dev: 'हॉस्पिटल का फ़ोन', en: 'Call from the hospital', kn: 'ಆಸ್ಪತ್ರೆಯಿಂದ ಕರೆ' },
+  j_remind: { hi: 'Yaad dilane ka phone', dev: 'याद दिलाने का फ़ोन', en: 'Reminder call', kn: 'ನೆನಪಿನ ಕರೆ' },
+  j_end: { hi: '30 din poore', dev: '30 दिन पूरे', en: '30 days complete', kn: '30 ದಿನ ಪೂರ್ಣ' },
+  j_danger: { hi: 'Khatre ka nishaan bataya', dev: 'ख़तरे का निशान बताया', en: 'Danger sign reported', kn: 'ಅಪಾಯದ ಲಕ್ಷಣ ತಿಳಿಸಲಾಗಿದೆ' },
+  now: { hi: 'Abhi', dev: 'अभी', en: 'Now', kn: 'ಈಗ' },
+  done: { hi: 'Ho gaya', dev: 'हो गया', en: 'Done', kn: 'ಆಯಿತು' },
+  left_out: { hi: 'Reh gaya', dev: 'रह गया', en: 'Not done yet', kn: 'ಉಳಿದಿದೆ' },
+  plan_title: { hi: 'Ghar ke pehle 30 din', dev: 'घर के पहले 30 दिन', en: 'The first 30 days at home', kn: 'ಮನೆಯಲ್ಲಿ ಮೊದಲ 30 ದಿನ' },
+  people: { hi: 'Aapke saath', dev: 'आपके साथ', en: 'With you', kn: 'ನಿಮ್ಮ ಜೊತೆ' },
+  role_gives: { hi: 'Dawai ki zimmedari', dev: 'दवाई की ज़िम्मेदारी', en: 'Gives the medicines', kn: 'ಔಷಧಿ ಕೊಡುವವರು' },
+  role_decides: { hi: 'Faisle mein saath', dev: 'फ़ैसले में साथ', en: 'Helps decide', kn: 'ನಿರ್ಧಾರದಲ್ಲಿ ಜೊತೆ' },
+  role_nearby: { hi: 'Paas mein', dev: 'पास में', en: 'Lives nearby', kn: 'ಹತ್ತಿರದಲ್ಲಿದ್ದಾರೆ' },
 } satisfies Record<string, T>;
 
 const OWNERS: Record<CaseOwner, T> = {
@@ -94,7 +123,19 @@ const POINTS: Record<string, T> = {
   'give only one of the two': { hi: 'Dono mein se sirf ek deni hai', dev: 'दोनों में से सिर्फ़ एक देनी है', en: 'Give only one of the two', kn: 'ಎರಡರಲ್ಲಿ ಒಂದನ್ನು ಮಾತ್ರ ಕೊಡಬೇಕು' },
 };
 
+/** Everyday medicine names as the plan writes them, in Devanagari. */
+const MEDICINE_DEV: Record<string, string> = {
+  'khoon patla karne wali goli': 'ख़ून पतला करने वाली गोली',
+  'cholesterol wali goli': 'कोलेस्ट्रॉल वाली गोली',
+  'dhadkan wali goli': 'धड़कन वाली गोली',
+  aspirin: 'एस्पिरिन',
+};
+
 export interface Words {
+  /** "blood thinner (clopidogrel)" -> the everyday name, then the name on the strip */
+  medicine: (label: string) => { name: string; strip: string };
+  /** "6 din baad" */
+  inDays: (n: number) => string;
   t: (k: keyof typeof TEXT) => string;
   owner: (o: CaseOwner) => string;
   point: (name: string) => string;
@@ -110,6 +151,12 @@ export function words(lang: Lang, script: Script): Words {
     t: (k) => pick(TEXT[k]),
     owner: (o) => pick(OWNERS[o]),
     point: (n) => (POINTS[n] ? pick(POINTS[n]) : n),
+    medicine: (label) => {
+      const m = label.match(/^(.*?)\s*\((.*)\)\s*$/);
+      const name = m ? m[1] : label;
+      return { name: (lang === 'hi' && script === 'dev' && MEDICINE_DEV[name.toLowerCase()]) || name, strip: m ? m[2] : '' };
+    },
+    inDays: (n) => (n <= 0 ? pick(TEXT.now) : pick({ hi: `${n} din baad`, dev: `${n} दिन बाद`, en: `in ${n} day${n === 1 ? '' : 's'}`, kn: `${n} ದಿನಗಳ ನಂತರ` })),
     line: (s) => (lang === 'hi' && script === 'dev' ? toSpokenHindi(s) : s),
     within: (ms) => {
       const min = Math.max(1, Math.round(ms / 60_000));
