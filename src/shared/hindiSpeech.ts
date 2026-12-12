@@ -154,6 +154,13 @@ export const HINDI_DEVANAGARI: Record<string, string> = {
   'Namaste, hospital se aapke liye jawab aaya hai.': 'नमस्ते, हॉस्पिटल से आपके लिए जवाब आया है।',
   // the sample answer used in the dentist story
   'Goli band mat kijiye, roz deni hai. Sirf heart doctor bole tabhi band karna.': 'गोली बंद मत कीजिए, रोज़ देनी है। सिर्फ़ हार्ट डॉक्टर बोलें तभी बंद करना।',
+  // ---- Daivik: the dentist story on /story (src/components/story/script.ts) ----
+  'Dentist bol raha hai daant nikalne ke liye khoon patla wali goli band karo.':
+    'डेंटिस्ट बोल रहा है दाँत निकालने के लिए ख़ून पतला वाली गोली बंद करो।',
+  'Goli band mat kijiye. Stent ke baad yeh goli zaroori hai. Dentist se kahiye ki daant nikalne se pehle mujhse baat karein.':
+    'गोली बंद मत कीजिए। स्टेंट के बाद यह गोली ज़रूरी है। डेंटिस्ट से कहिए कि दाँत निकालने से पहले मुझसे बात करें।',
+  'Theek hai, kal se goli band.': 'ठीक है, कल से गोली बंद।',
+  'Goli roz deni hai, doctor bole bina band nahi karni.': 'गोली रोज़ देनी है, डॉक्टर बोले बिना बंद नहीं करनी।',
 };
 
 /** Roman keys, longest first, so a sentence is never half-replaced by a shorter key inside it. */

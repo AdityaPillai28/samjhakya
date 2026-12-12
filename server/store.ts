@@ -294,6 +294,8 @@ export class Store {
     const c = this.getCase(id);
     if (!c || !text.trim()) return null;
     const next = this.putCase(answerCase(c, text, Date.now(), { sayBack }));
+    const q = this.state.questions.find((x) => x.id === next.facts.question_id);
+    if (q?.status === 'open') q.status = 'answered';
     // The hospital has done its part: off the call-back queue, unless it must be confirmed by phone.
     if (next.facts.confirm_by !== 'phone') this.resolveCaseAlert(next);
     this.changed();

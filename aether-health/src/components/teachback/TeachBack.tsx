@@ -497,6 +497,23 @@ export function DischargeReadiness({ patient }: { patient: Patient }) {
   );
 }
 
+/**
+ * Families by where they are, each counted once: danger signs (an open red flag), need re-teaching
+ * (a critical instruction answered wrongly or partly), in progress, not started, understood.
+ */
+export function countTeachBack(tbs: TeachBack[]) {
+  const c = { danger: 0, gaps: 0, in_progress: 0, not_started: 0, ready: 0 };
+  for (const tb of tbs) {
+    const k = tbKey('online', true, tb);
+    if (k === 'alert') c.danger++;
+    else if (k === 'gaps') c.gaps++;
+    else if (k === 'in_progress') c.in_progress++;
+    else if (k === 'ready') c.ready++;
+    else c.not_started++;
+  }
+  return c;
+}
+
 // ---------- overview strip ----------
 export function TeachBackStrip() {
   const conn = useSk((s) => s.conn);
@@ -508,14 +525,13 @@ export function TeachBackStrip() {
       const sk = findSkPatient(state, p);
       return sk ? [{ p, tb: teachBackFor(state, sk) }] : [];
     });
-    const danger = rows.filter((r) => r.tb.openAlerts.some((a) => a.kind === 'red_flag'));
-    const gaps = rows.filter((r) => !r.tb.ready);
+    const keyed = rows.map((r) => ({ ...r, k: tbKey('online', true, r.tb) }));
     const rank: Partial<Record<TbKey, number>> = { alert: 0, gaps: 1, in_progress: 2, not_started: 3 };
-    const attention = gaps
-      .map((r) => ({ ...r, k: tbKey('online', true, r.tb) }))
+    const attention = keyed
+      .filter((r) => r.k !== 'ready')
       .sort((a, b) => (rank[a.k] ?? 9) - (rank[b.k] ?? 9) || b.tb.risk.score - a.tb.risk.score)
       .slice(0, 3);
-    return { total: rows.length, ready: rows.length - gaps.length, gaps: gaps.length, danger: danger.length, attention };
+    return { total: rows.length, ...countTeachBack(rows.map((r) => r.tb)), attention };
   }, [state, patients]);
 
   return (
@@ -537,9 +553,10 @@ export function TeachBackStrip() {
           <dl className="flex flex-wrap gap-x-6 gap-y-1 text-sm">
             {(
               [
-                ['Enrolled', summary.total, 'text-ink'],
                 ['Understood', summary.ready, 'text-ok'],
-                ['Need re-teaching', summary.gaps, 'text-warn'],
+                ['Need re-teaching', summary.gaps, summary.gaps ? 'text-warn' : 'text-ink'],
+                ['In progress', summary.in_progress, 'text-ink'],
+                ['Not started', summary.not_started, 'text-ink'],
                 ['Danger signs', summary.danger, summary.danger ? 'text-crit' : 'text-ink'],
               ] as const
             ).map(([l, v, c]) => (

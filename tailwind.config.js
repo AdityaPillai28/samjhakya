@@ -1,43 +1,44 @@
 import defaultColors from 'tailwindcss/colors';
 
 /** @type {import('tailwindcss').Config} */
-// Design language: clinical. White surfaces on cool grey, navy text, hospital blue
-// as the one action colour, standard red / amber / green for clinical status.
+// Design language shared with Aether Health (aether-health/): white surfaces on #F5F7FA, ink text,
+// teal as the one action colour, red only for danger, green only for "solved".
 export default {
   content: ['./index.html', './src/**/*.{ts,tsx}'],
   theme: {
     extend: {
       fontFamily: {
         sans: ['Inter', '"Noto Sans Devanagari"', '"Noto Sans Kannada"', 'system-ui', 'sans-serif'],
-        // one clinical sans everywhere; "display" is kept as an alias for older markup
-        display: ['Inter', '"Noto Sans Devanagari"', '"Noto Sans Kannada"', 'system-ui', 'sans-serif'],
+        // headings, as in Aether Health
+        display: ['Manrope', 'Inter', '"Noto Sans Devanagari"', '"Noto Sans Kannada"', 'system-ui', 'sans-serif'],
         mono: ['"JetBrains Mono"', 'ui-monospace', 'SFMono-Regular', 'monospace'],
       },
+      // One look with Aether Health: teal for actions only, red only for real danger, green only for "solved".
       colors: {
         slate: defaultColors.slate,
         rose: defaultColors.red,
-        // cool hospital greys for surfaces
-        paper: { DEFAULT: '#F2F5F9', 50: '#F8FAFC', 100: '#F2F5F9', 200: '#E8EDF3', 300: '#D7DFE9' },
-        // navy text
-        ink: { DEFAULT: '#0E1B2E', 700: '#1D2C42', 500: '#4A5A70', 400: '#6B7A8F', 300: '#A7B3C2' },
-        // family stage: deep hospital navy
-        night: { DEFAULT: '#061629', 800: '#0A1F38', 700: '#0F2A4A', 600: '#183A62' },
-        // clinical red: alerts, critical, wrong
-        ember: { DEFAULT: '#D92D20', 50: '#FEF3F2', 600: '#B42318', 700: '#912018' },
-        // clinical green: understood, all clear
-        sage: { DEFAULT: '#067647', 50: '#ECFDF3' },
-        // primary: hospital blue
+        // neutrals: page #F5F7FA, hairline #E5EAF0
+        paper: { DEFAULT: '#F5F7FA', 50: '#F8FAFC', 100: '#F5F7FA', 200: '#EEF1F5', 300: '#E5EAF0' },
+        // ink #172B36; every step used for text keeps >= 4.5:1 on white
+        ink: { DEFAULT: '#172B36', 700: '#243B48', 500: '#55677A', 400: '#627285', 300: '#A3AFBD' },
+        // family stage: deep teal-ink
+        night: { DEFAULT: '#0A1B22', 800: '#0F242C', 700: '#15313B', 600: '#1E434F' },
+        // danger only
+        ember: { DEFAULT: '#DC3545', 50: '#FDECEE', 600: '#C42B3A', 700: '#A1222F' },
+        // solved / understood only
+        sage: { DEFAULT: '#16805C', 50: '#E6F5EE' },
+        // teal, the action colour (Aether brand #086F68)
         med: {
-          DEFAULT: '#0B5CC9', 50: '#EFF5FF', 100: '#DCE9FD', 200: '#BCD5FB', 300: '#8DB8F6', 400: '#4F91EE',
-          500: '#1A6FE0', 600: '#0B5CC9', 700: '#0A4BA3', 800: '#0C3D82', 900: '#0E3166',
+          DEFAULT: '#086F68', 50: '#EEF8F6', 100: '#E5F5F2', 200: '#BFE5DF', 300: '#8CCFC5', 400: '#46B1A3',
+          500: '#13897F', 600: '#086F68', 700: '#075B56', 800: '#05524D', 900: '#043F3B',
         },
-        canvas: '#F2F5F9',
-        brand: { 50: '#EFF5FF', 100: '#DCE9FD', 200: '#BCD5FB', 500: '#1A6FE0', 600: '#0B5CC9', 700: '#0A4BA3' },
+        canvas: '#F5F7FA',
+        brand: { 50: '#EEF8F6', 100: '#E5F5F2', 200: '#BFE5DF', 500: '#13897F', 600: '#086F68', 700: '#075B56' },
       },
       boxShadow: {
-        glass: '0 1px 0 rgba(14,27,46,0.04), 0 12px 32px -18px rgba(14,27,46,0.18)',
-        soft: '0 1px 0 rgba(14,27,46,0.04), 0 8px 24px -16px rgba(14,27,46,0.16)',
-        lift: '0 1px 0 rgba(14,27,46,0.04), 0 24px 48px -24px rgba(14,27,46,0.28)',
+        glass: '0 1px 0 rgba(23,43,54,0.04), 0 12px 32px -18px rgba(23,43,54,0.18)',
+        soft: '0 1px 0 rgba(23,43,54,0.04), 0 8px 24px -16px rgba(23,43,54,0.16)',
+        lift: '0 1px 0 rgba(23,43,54,0.04), 0 24px 48px -24px rgba(23,43,54,0.28)',
       },
       letterSpacing: { eyebrow: '0.18em' },
       keyframes: {

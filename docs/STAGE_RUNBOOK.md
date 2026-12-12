@@ -61,6 +61,12 @@ If a language does badly, say so and say what you'd fix. Juries trust honesty.
 - Jury sessions stay out of the worklist and Outcomes. **Clear** removes them.
 - Risk: venue Wi-Fi and phone browsers. iPhone Safari speech recognition is unreliable; Android Chrome works best. Keep it a bonus, never the main act.
 
+## 3b. The dentist story on the projector
+
+Open **`/story`**, enter the ward PIN once, press F11. **Space** = next (or skip the voice), **R** = start again. Everything is real: the case, the grading, the voice.
+At step 3, click the box and dictate the doctor's answer with Wispr Flow, then press Enter. Leaving it empty uses the sample answer. **The answer must keep the tablet going**: if it says "stop", the app hands the case to a person, by design.
+To show the family's side on a real phone instead, open `/home/ramesh` on it and answer from `/nurse`.
+
 ## 4. The 3-minute take (rehearse it 10 times, with crowd noise playing)
 
 | Time | On screen | Who / what |

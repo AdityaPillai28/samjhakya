@@ -24,7 +24,7 @@ function QrCode({ text, size = 320 }: { text: string; size?: number }) {
   return (
     <svg viewBox={`0 0 ${total} ${total}`} width={size} height={size} role="img" aria-label={`QR code for ${text}`} shapeRendering="crispEdges">
       <rect width={total} height={total} fill="#fff" />
-      <path d={cells.dark.map(([r, c]) => `M${c + m} ${r + m}h1v1h-1z`).join('')} fill="#0E1B2E" />
+      <path d={cells.dark.map(([r, c]) => `M${c + m} ${r + m}h1v1h-1z`).join('')} fill="#172B36" />
     </svg>
   );
 }

@@ -10,11 +10,18 @@ export function DictateButton({
   onText,
   lang = 'en-IN',
   className = '',
+  label = 'Dictate orders',
+  variant = 'primary',
+  title = 'Speak the discharge orders, one per sentence. Say “next line” to start a new one.',
 }: {
   /** called with each finished line of dictated text */
   onText: (line: string) => void;
   lang?: string;
   className?: string;
+  label?: string;
+  /** secondary when another button on the screen is the main action */
+  variant?: 'primary' | 'secondary';
+  title?: string;
 }) {
   const [on, setOn] = useState(false);
   const [interim, setInterim] = useState('');
@@ -88,12 +95,12 @@ export function DictateButton({
       <button
         type="button"
         onClick={on ? stop : start}
-        className={on ? 'btn-danger !min-h-[38px] text-xs' : 'btn-primary !min-h-[38px] text-xs'}
+        className={`${on ? 'btn-danger' : variant === 'primary' ? 'btn-primary' : 'btn-secondary'} !min-h-[38px] text-xs`}
         aria-pressed={on}
-        title="Speak the discharge orders, one per sentence. Say “next line” to start a new one."
+        title={title}
       >
-        <span className={`h-2 w-2 rounded-full ${on ? 'bg-white animate-pulse' : 'bg-white/80'}`} aria-hidden />
-        {on ? 'Stop dictating' : '🎙 Dictate orders'}
+        <span className={`h-2 w-2 rounded-full ${on ? 'bg-white animate-pulse' : variant === 'primary' ? 'bg-white/80' : 'bg-med-600'}`} aria-hidden />
+        {on ? 'Stop dictating' : label}
       </button>
       {on && <span className="text-xs text-ink-500 italic max-w-xs truncate">{interim || 'Listening… speak one order at a time'}</span>}
       {err && <span className="text-xs text-ember-700 font-semibold">{err}</span>}
