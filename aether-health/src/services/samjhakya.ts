@@ -165,6 +165,22 @@ export function acknowledgeAlert(id: string) {
   return call<{ ok: true }>(`/alerts/${encodeURIComponent(id)}/ack`);
 }
 
+/** Discharge handover summary, written by SamjhaKya's AI (Gemini) or, without one, by fixed rules. */
+export interface Handover {
+  headline: string;
+  gaps: string[];
+  actions: string[];
+  family_message: string;
+  ready: boolean;
+  source: 'ai' | 'rule';
+  model?: string;
+  generated_at: string;
+}
+
+export function fetchHandover(skId: string, refresh = false) {
+  return call<Handover>(`/patients/${encodeURIComponent(skId)}/handover`, { refresh });
+}
+
 // ---------- reading the state ----------
 export function findSkPatient(state: DbState | null, p: Pick<Patient, 'id' | 'samjhakyaId'>): SkPatient | undefined {
   if (!state) return undefined;
