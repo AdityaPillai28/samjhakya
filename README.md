@@ -340,6 +340,7 @@ aether-health/     hospital dashboard (React + Vite), served at /hospital/; src/
 ## 📚 Docs
 
 - **[Problem cases](docs/CASES_API.md):** how a family's problem is opened, answered, and closed only when they explain the answer back.
+- **[The family's side](docs/FAMILY_SIDE.md):** Savitri's phone, the doctor card, the medicine cabinet, and how to run them on stage.
 - **[System design](docs/SYSTEM_DESIGN.md):** the 30-day voice care loop, architecture (built vs target), safety invariants, risk model, scale and cost model, privacy, pilot design.
 
 | Document | What's inside |
