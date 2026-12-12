@@ -75,7 +75,7 @@
 git clone https://github.com/AdityaPillai28/samjhakya.git && cd samjhakya && docker compose up --build
 ```
 
-Open **http://localhost:3000 in Chrome** to reach the nurse worklist.
+Open **http://localhost:3000 in Chrome** to reach the nurse worklist, and **http://localhost:3000/hospital/** for the hospital dashboard (Aether Health) that shows the same teach-back results across the hospital.
 
 > [!TIP]
 > **No API keys needed.** The deterministic rule grader always works. To add the AI grader, copy `.env.example` to `.env`, set `LLM_API_KEY`, and run `docker compose up --build` again. The header shows *Rule grader* or *AI + rule grader*.
@@ -98,13 +98,14 @@ Any OpenAI-compatible `/chat/completions` endpoint works. On start, the server c
 <br />
 
 ```bash
-npm ci
-npm run dev        # Express API on :3000 + Vite on :5173 (proxied)
+npm run setup      # installs both apps: SamjhaKya and the hospital dashboard in aether-health/
+npm run dev        # Express API on :3000 + SamjhaKya on :5173 + hospital dashboard on :5180 (both proxied)
 npm test           # Vitest: rule grader, AI-reply parsing, session engine, demo scenarios, grader eval gate
 npm run eval       # grader report on the gold set (tuning + held-out), with every failure explained
 npm run eval:ai    # same, live against the AI grader (needs LLM_API_KEY)
 npm run ivr:check  # is a real phone call ready? Twilio account, caller number, public URL (places no call)
-npm run build && npm start   # production build served on :3000
+npm run typecheck  # both apps
+npm run build && npm start   # production build on :3000; hospital dashboard at /hospital/
 ```
 
 </details>
@@ -117,7 +118,7 @@ npm run build && npm start   # production build served on :3000
 These free tiers provide automatic HTTPS, which Chrome needs for microphone access, and need **no API keys** to start.
 
 - **Render** (free Web Service via [render.yaml](render.yaml)):
-  - Connect the GitHub repo as a Blueprint, or as a Web Service with build `npm ci --include=dev && npm run build`, start `npm start`, health check `/api/health`.
+  - Connect the GitHub repo as a Blueprint, or as a Web Service with build `npm ci --include=dev && npm ci --prefix aether-health --include=dev && npm run build`, start `npm start`, health check `/api/health`.
   - It uses `DATA_DIR=/tmp/samjhakya-data`. When the free tier sleeps or redeploys, the store re-seeds the 8 sample patients.
 - **Koyeb / Railway / Fly.io / Hugging Face Spaces** (Docker):
   - Deploy straight from the `Dockerfile`. The server binds `0.0.0.0:$PORT`, and the Docker `HEALTHCHECK` probes `http://127.0.0.1:${PORT:-3000}/api/health`.
@@ -162,6 +163,20 @@ Watch the worklist tab update live. **Reset** on the worklist restores the sampl
 | `/field` | **Field study.** Add real participants, run the check in person or by phone, label each answer blind (the app's grade is revealed after you choose), and read off agreement, Cohen's κ and dangerous misunderstandings caught. **Show as slide** for a projector. |
 | `/jury`, `/j` | **Jury mode.** A QR code on the projector; each judge's phone opens `/j`, picks a language and explains the blood thinner back. The board fills live. Closes itself after 45 minutes; jury sessions stay out of the worklist. |
 | `/mic-denied`, `/unsupported` | How to allow the mic in Chrome, or switch to Chrome. |
+| `/hospital/` | **Aether Health, the hospital dashboard** (see below). |
+
+## 🏥 Hospital dashboard (Aether Health)
+
+`aether-health/` is a hospital operations dashboard (patients, beds, appointments, ICU, emergency, monitoring, analytics) with fictional data. It is wired to SamjhaKya so discharge teach-back is part of the hospital's own workflow:
+
+- **One server, one source of truth.** The dashboard is built into `dist/hospital` and served by the same Express server at `/hospital/`. It streams SamjhaKya's state over `/api/events` and imports SamjhaKya's own types and readmission-risk score from `src/shared/`, so both apps always agree.
+- **Same patients.** The eight cardiac patients seeded in SamjhaKya are Cardiology inpatients in the dashboard. Patients enrolled from the dashboard are linked by their hospital ID, stored as the MRN.
+- **Discharge readiness tab** on every patient: the family's answer to each instruction, what they missed, open alerts from home (acknowledge them here), live day-3 calls, and SamjhaKya's home-risk score with its reasons. Start a bedside check or a day-3 call from here, or **Enrol family** for a patient who isn't in SamjhaKya yet.
+- **Discharge Follow-up page**: every enrolled family, danger signs and gaps first, plus stable cardiac patients who haven't been enrolled.
+- **Discharging a patient** from the bed board or patient menu warns when the family hasn't understood the critical instructions.
+- **Overview** and **AI Insights** show teach-back gaps next to the hospital's other risks.
+
+Changing SamjhaKya data (enrolling, calls, acknowledging) needs the nurse PIN, as in SamjhaKya itself. If the SamjhaKya server is down the dashboard keeps working and says so on the teach-back panels.
 
 ## 🔧 How it works
 
@@ -318,6 +333,7 @@ src/shared/eval/   labelled gold set, ASR-noise augmentation, metrics, CI gate
 src/speech/        SpeechProvider interface, Web Speech, remote speech (Sarvam/Bhashini) + WAV encoder, demo autopilot
 src/pages/         nurse worklist, patient chart, family session, day-3 call, info screens
 src/components/    voice orb (three.js), nurse PIN menu, patient/plan/EHR modals, shared UI
+aether-health/     hospital dashboard (React + Vite), served at /hospital/; src/services/samjhakya.ts connects it
 ```
 
 ## 📚 Docs

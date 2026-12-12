@@ -565,6 +565,13 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
   // ---------- static app + SPA fallback ----------
   if (dist) {
     app.use(express.static(dist, { index: false, maxAge: '1h' }));
+    // Aether Health, the hospital dashboard (aether-health/), is built into dist/hospital and shares this API.
+    const hospitalIndex = path.join(dist, 'hospital', 'index.html');
+    app.get(['/hospital', '/hospital/*'], (_req, res) =>
+      fs.existsSync(hospitalIndex)
+        ? res.sendFile(hospitalIndex)
+        : res.status(503).send('<h1>Aether Health</h1><p>Hospital dashboard not built. Run <code>npm run build</code>.</p>'),
+    );
     app.get('*', (_req, res) => res.sendFile(path.join(dist, 'index.html')));
   } else {
     app.get('*', (_req, res) =>

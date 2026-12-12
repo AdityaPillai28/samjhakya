@@ -1,0 +1,166 @@
+@import '@fontsource-variable/inter/opsz.css';
+@import '@fontsource-variable/manrope/index.css';
+@import '@fontsource/geist-mono/400.css';
+@import '@fontsource/geist-mono/500.css';
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ------------------------------------------------------------------
+   Design tokens. RGB triplets so Tailwind can apply alpha (bg-brand/10).
+   One palette, two themes. Red (crit) is reserved for clinical urgency
+   and destructive actions only.
+   ------------------------------------------------------------------ */
+@layer base {
+  :root {
+    --canvas: 245 247 250;
+    --surface: 255 255 255;
+    --subtle: 248 250 252;
+    --sunken: 240 243 247;
+    --line: 229 234 240;
+    --line-strong: 211 219 228;
+
+    --ink: 23 43 54;
+    --ink-2: 100 116 139;
+    --ink-3: 135 149 167;
+
+    --brand: 8 111 104;
+    --brand-hover: 7 91 86;
+    --brand-soft: 229 245 242;
+    --brand-ink: 5 82 77;
+
+    --blue: 57 120 214;
+    --blue-soft: 234 241 252;
+    --ok: 22 128 92;
+    --ok-soft: 230 245 238;
+    --warn: 183 121 31;
+    --warn-soft: 252 243 226;
+    --crit: 220 53 69;
+    --crit-soft: 253 236 238;
+    --info: 52 120 212;
+    --info-soft: 234 241 252;
+    --neutral: 100 116 139;
+    --neutral-soft: 241 244 247;
+
+    --chart-1: 8 111 104;
+    --chart-2: 57 120 214;
+    --chart-3: 151 168 186;
+    --chart-grid: 229 234 240;
+
+    color-scheme: light;
+  }
+
+  .dark {
+    --canvas: 10 15 20;
+    --surface: 16 22 29;
+    --subtle: 20 27 35;
+    --sunken: 13 19 25;
+    --line: 32 42 53;
+    --line-strong: 46 58 72;
+
+    --ink: 228 235 241;
+    --ink-2: 150 164 181;
+    --ink-3: 108 123 140;
+
+    --brand: 46 177 163;
+    --brand-hover: 70 196 182;
+    --brand-soft: 16 50 48;
+    --brand-ink: 125 220 206;
+
+    --blue: 102 158 240;
+    --blue-soft: 22 37 60;
+    --ok: 64 190 140;
+    --ok-soft: 17 46 36;
+    --warn: 226 168 76;
+    --warn-soft: 52 39 18;
+    --crit: 244 98 112;
+    --crit-soft: 60 22 28;
+    --info: 102 158 240;
+    --info-soft: 22 37 60;
+    --neutral: 140 154 170;
+    --neutral-soft: 30 38 48;
+
+    --chart-1: 46 177 163;
+    --chart-2: 102 158 240;
+    --chart-3: 88 104 122;
+    --chart-grid: 32 42 53;
+
+    color-scheme: dark;
+  }
+
+  html {
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+    font-feature-settings: 'cv11', 'ss01', 'ss03';
+  }
+  body {
+    @apply bg-canvas text-ink font-sans text-base;
+  }
+  ::selection {
+    background: rgb(var(--brand) / 0.18);
+  }
+  :focus-visible {
+    outline: 2px solid rgb(var(--brand));
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  /* Quiet scrollbars */
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: rgb(var(--line-strong)) transparent;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.001ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.001ms !important;
+    }
+  }
+}
+
+@layer components {
+  .num {
+    font-variant-numeric: tabular-nums;
+    font-feature-settings: 'tnum', 'cv11';
+  }
+  .mono {
+    @apply font-mono;
+    font-variant-numeric: tabular-nums;
+    letter-spacing: -0.01em;
+  }
+  .panel {
+    @apply min-w-0 bg-surface rounded-xl shadow-card;
+  }
+  .eyebrow {
+    @apply text-2xs font-semibold uppercase tracking-[0.08em] text-ink-3;
+  }
+  .hairline {
+    @apply border-line;
+  }
+  .link {
+    @apply text-brand font-medium hover:text-brand-hover underline-offset-4 hover:underline;
+  }
+  .skeleton {
+    @apply relative overflow-hidden rounded bg-sunken;
+  }
+  .skeleton::after {
+    content: '';
+    @apply absolute inset-0 -translate-x-full animate-shimmer;
+    background: linear-gradient(90deg, transparent, rgb(var(--surface) / 0.6), transparent);
+  }
+}
+
+@keyframes menu-in {
+  from {
+    opacity: 0;
+    transform: scale(0.97) translateY(-2px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
