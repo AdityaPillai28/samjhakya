@@ -108,7 +108,7 @@ export function Donut({
       {(center || sub) && (
         <div className="absolute inset-0 grid place-content-center text-center">
           {center && <span className="text-2xl font-bold text-ink tabular-nums leading-none">{center}</span>}
-          {sub && <span className="text-[11px] text-ink-400 mt-1">{sub}</span>}
+          {sub && <span className="text-[14px] text-ink-400 mt-1">{sub}</span>}
         </div>
       )}
     </div>

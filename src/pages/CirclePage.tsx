@@ -1,4 +1,5 @@
 // /circle/:id — for the son or daughter in another city. One screen, one thing to do.
+import { Wordmark } from '../components/common';
 import { useParams } from 'react-router-dom';
 import { useStore } from '../api';
 import { digestFor } from '../features/care/FamilyCircle';
@@ -25,7 +26,7 @@ export default function CirclePage() {
   return (
     <div className="fam">
       <div className="fam-col">
-        <header className="fam-top"><span className="fam-brand">Samjha<b>Kya</b></span></header>
+        <header className="fam-top"><span className="fam-brand"><Wordmark size="sm" /></span></header>
         <p className="fam-quiet" style={{ margin: 0 }}>{you ? `${you.name}, for ${first}` : `For ${first}'s family`}</p>
         <h1 style={{ fontSize: '2.1rem', lineHeight: 1.25, margin: '.25rem 0 .35rem' }}>{d.action.title}</h1>
         <p style={{ fontSize: '1.25rem', margin: '0 0 1.25rem' }}>{d.action.why}</p>

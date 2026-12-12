@@ -76,7 +76,7 @@ export function LiveCallCard({ call, patient, compact = false }: { call: LiveCal
                   e.who === 'family' ? 'bg-ink text-white rounded-br-sm' : 'bg-paper-200 text-ink-700 rounded-bl-sm'
                 }`}
               >
-                <span className="block text-[10px] font-bold uppercase tracking-wider opacity-60">{e.who === 'family' ? 'Family said' : 'SamjhaKya'}</span>
+                <span className="block text-[13px] font-bold uppercase tracking-wider opacity-60">{e.who === 'family' ? 'Family said' : 'SamjhaKya'}</span>
                 {e.text}
               </span>
             )}

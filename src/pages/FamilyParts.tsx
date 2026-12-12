@@ -34,7 +34,7 @@ export function RedFlagCard({ lang, flag, onNurse }: { lang: Lang; flag: string 
         <PhoneIcon width={24} height={24} />
         <span>Call 108</span>
       </a>
-      <p className="mt-10 text-[11px] text-white/60">Sample data for demonstration, not medical advice.</p>
+      <p className="mt-10 text-[14px] text-white/60">Sample data for demonstration, not medical advice.</p>
     </div>
   );
 }
@@ -54,7 +54,7 @@ export function EndSummary({ view, items, lang, dark = false }: { view: EngineVi
               style={{ animationDelay: `${i * 70}ms` }}
             >
               <span
-                className={`mt-1 grid place-items-center h-5 w-5 rounded-full text-[11px] shrink-0 ${
+                className={`mt-1 grid place-items-center h-5 w-5 rounded-full text-[14px] shrink-0 ${
                   good ? (dark ? 'bg-paper text-night' : 'bg-ink text-paper') : 'bg-ember text-white'
                 }`}
                 aria-hidden

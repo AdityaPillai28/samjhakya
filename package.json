@@ -26,6 +26,9 @@
     "simulate": "tsx scripts/simulate-week.ts"
   },
   "dependencies": {
+    "@fontsource-variable/anek-devanagari": "^5.3.1",
+    "@fontsource-variable/anek-kannada": "^5.3.1",
+    "@fontsource-variable/anek-latin": "^5.3.1",
     "express": "4.21.2"
   },
   "devDependencies": {
@@ -33,7 +36,6 @@
     "@types/node": "20.17.10",
     "@types/react": "18.3.12",
     "@types/react-dom": "18.3.1",
-    "@types/three": "0.187.0",
     "@vitejs/plugin-react": "4.3.4",
     "autoprefixer": "10.4.20",
     "concurrently": "9.1.0",
@@ -45,7 +47,6 @@
     "react-router-dom": "6.28.0",
     "tailwindcss": "3.4.16",
     "tesseract.js": "7.0.0",
-    "three": "0.187.0",
     "tsx": "4.19.2",
     "typescript": "5.7.2",
     "vite": "5.4.11",
