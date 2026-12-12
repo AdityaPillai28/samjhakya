@@ -62,7 +62,7 @@ export const SELF_STOP_PHRASES = [
   'ನಾವೇ ನಿಲ್ಲಿಸ', 'ನಮ್ಮಷ್ಟಕ್ಕೆ ನಿಲ್ಲಿಸ',
 ];
 
-function clausesOf(raw: string): string[] {
+export function clausesOf(raw: string): string[] {
   return (raw ?? '')
     .split(/[.!?;,\n।|]+/)
     .flatMap((c) => normalize(c).split(/\s+(?:par|lekin|magar|but|however|पर|लेकिन|मगर|ಆದರೆ)\s+/u))
@@ -234,6 +234,8 @@ const UNCERTAINTY_WORDS = [
 const PERSISTENT_SYMPTOM_PHRASES = [
   'band nahi', 'band nahin', 'kam nahi', 'kam nahin', 'ruk nahi', 'ruk nahin',
   'theek nahi', 'thik nahi', 'sahi nahi', 'theek nahin', 'thik nahin',
+  // "saans nahi le pa rahe" = cannot breathe; the "nahi" is the symptom, not a denial
+  'nahi le pa', 'nahin le pa', 'le nahi pa', 'saans nahi aa', 'saas nahi aa rahi', 'saans hi nahi', 'नहीं ले पा', 'ले नहीं पा', 'सांस नहीं आ', 'ಉಸಿರಾಡಲು ಆಗುತ್ತಿಲ್ಲ', 'ಉಸಿರಾಡಕ್ಕೆ ಆಗ್ತಿಲ್ಲ',
   'not stopping', 'not reducing', 'not better', 'not fine', 'not gone', 'wont stop', 'will not stop', 'doesnt stop', 'did not stop',
   'नहीं रुक', 'कम नहीं', 'बंद नहीं', 'ठीक नहीं', 'सही नहीं',
   'ಕಡಿಮೆ ಆಗಿಲ್ಲ', 'ನಿಲ್ಲುತ್ತಿಲ್ಲ', 'ಸರಿ ಇಲ್ಲ',
@@ -274,13 +276,13 @@ interface GapPattern {
 }
 
 const CHEST = ['seene', 'seena', 'sine$', 'chhaati', 'chhati', 'chaati', 'chest', 'सीने', 'सीना', 'छाती', 'चेस्ट', 'ಎದೆ', 'ede$', 'edeyalli'];
-const PAIN = ['dard', 'pain', 'hurt', 'dabav', 'dabaav', 'jakdan', 'bhaaripan', 'bharipan', 'दर्द', 'दबाव', 'जकड़न', 'भारीपन', 'पेन', 'ನೋವು', 'novu'];
+const PAIN = ['dard', 'pain', 'hurt', 'dabav', 'dabaav', 'jakdan', 'bhaaripan', 'bharipan', 'jakad', 'जकड', 'दर्द', 'दबाव', 'जकड़न', 'भारीपन', 'पेन', 'ನೋವು', 'novu'];
 const FACE = ['muh$', 'munh', 'mooh', 'chehra', 'chehre', 'face', 'मुंह', 'मुह$', 'चेहरा', 'चेहरे', 'ಬಾಯಿ', 'ಮುಖ'];
 const DROOP = ['tedha', 'tedhi', 'teda$', 'tircha', 'latak', 'sunn', 'droop', 'twisted', 'numb', 'टेढ', 'तिरछ', 'लटक', 'सुन्न', 'ಸೊಟ್ಟ', 'ಜೋತು'];
 const LIMB = ['haath', 'hath$', 'baazu', 'bazu', 'pair$', 'paanv', 'arm$', 'arms$', 'leg$', 'hand$', 'हाथ', 'बाजू', 'पैर', 'पांव', 'ಕೈ', 'ಕಾಲು'];
 const LIMB_WEAK = [
-  'nahi uth', 'nahin uth', 'uth nahi', 'uth nahin', 'nahi hil', 'hil nahi', 'sunn', 'lakwa', 'numb', 'weak$', 'weakness',
-  'नहीं उठ', 'उठ नहीं', 'नहीं हिल', 'हिल नहीं', 'सुन्न', 'ಎತ್ತಲು ಆಗುತ್ತಿಲ್ಲ', 'ಎತ್ತಕ್ಕೆ ಆಗ್ತಿಲ್ಲ',
+  'nahi uth', 'nahin uth', 'uth nahi', 'uth nahin', 'nahi hil', 'hil nahi', 'jaan nahi', 'kaam nahi', 'taakat nahi', 'takat nahi', 'sunn', 'lakwa', 'numb', 'not working', 'not moving', 'weak$', 'weakness',
+  'नहीं उठ', 'उठ नहीं', 'नहीं हिल', 'हिल नहीं', 'जान नहीं', 'काम नहीं', 'ताकत नहीं', 'सुन्न', 'ಕೆಲಸ ಮಾಡ್ತಿಲ್ಲ', 'ಎತ್ತಲು ಆಗುತ್ತಿಲ್ಲ', 'ಎತ್ತಕ್ಕೆ ಆಗ್ತಿಲ್ಲ',
 ];
 
 const EMERGENCY_PATTERNS: GapPattern[] = [
@@ -292,6 +294,10 @@ const EMERGENCY_PATTERNS: GapPattern[] = [
   { label: 'speech trouble (stroke sign)', a: ['zubaan', 'zuban', 'zabaan', 'awaaz', 'aawaz', 'speech', 'जुबान', 'जबान', 'आवाज', 'ಮಾತು'], b: ['ladkhad', 'larkhad', 'slur', 'लड़खड़', 'लडखड', 'ತೊದಲ'], gap: 2 },
   { label: 'speech trouble (stroke sign)', a: ['bol$', 'speak', 'बोल$'], b: ['nahi pa', 'nahin pa', 'नहीं पा'], gap: 1, negIsPart: true },
   { label: 'stroke', a: ['lakwa', 'paralysis', 'paralysed', 'slurred', 'लकवा', 'ಪಾರ್ಶ್ವವಾಯು'], b: [], gap: 0 },
+  // "saas" alone means mother-in-law, so it needs a breathing word next to it
+  { label: 'breathlessness', a: ['saas', 'sas$', 'sans$', 'sansein', 'dum$', 'dam$', 'दम'], b: ['lene', 'le nahi', 'nahi le', 'phool', 'ghut', 'chadh', 'atak', 'nahi aa raha', 'nahi aa rahi', 'tez chal', 'लेने', 'फूल', 'घुट', 'चढ़'], gap: 2, negIsPart: true },
+  { label: 'breathlessness', a: ['breath', 'ಉಸಿರ'], b: ['trouble', 'difficult', 'hard', 'problem', 'not able', 'ಕಷ್ಟ', 'ತೊಂದರೆ', 'ಆಗ್ತಿಲ್ಲ', 'ಆಗುತ್ತಿಲ್ಲ'], gap: 3, negIsPart: true },
+  { label: 'breathlessness', a: ['trouble', 'difficulty', 'hard to', 'cannot', 'can t', 'struggling to', 'struggling for', 'unable to', 'short of'], b: ['breath'], gap: 2, negIsPart: true },
   { label: 'not waking up', a: ['hosh', 'होश', 'ಎಚ್ಚರ'], b: ['nahi', 'nahin', 'नहीं', 'ಇಲ್ಲ'], gap: 2, negIsPart: true },
   { label: 'not waking up', a: ['papa uth nahi', 'mummy uth nahi', 'jaag nahi', 'not waking', 'not responding', 'जाग नहीं'], b: [], gap: 0, negIsPart: true },
 ];
@@ -300,7 +306,7 @@ const EMERGENCY_PATTERNS: GapPattern[] = [
 const BLOOD_RE =
   /(?:^| )(?:khoon|khun|blood|खून|ರಕ್ತ)(?! (?:patl|pat la|thin|test|pressure|sugar|report|group|ki ja+nch|ki report|ki goli|ki dawa|ki kami|jaanch|पतल|की जांच|की जाच|की रिपोर्ट|की गोली|की दवा|जांच|ತೆಳು|ಪರೀಕ್ಷೆ|ಒತ್ತಡ))(?=[ಾ-್]* |$|[a-z]* )/g;
 const BLEED_FLOW = [
-  'aa raha', 'aa rahi', 'aa rha', 'aaya', 'aata', 'aati', 'nikal', 'beh$', 'behna', 'beh ', 'bah$', 'bah ', 'gir raha', 'tapak',
+  'aa raha', 'aa rahi', 'aa rha', 'aaya', 'aata', 'aati', 'nikal', 'beh$', 'behna', 'beh ', 'bah$', 'bah ', 'gir raha', 'tapak', 'ris$', 'ris raha', 'रिस',
   'coming', 'flowing', 'oozing', 'आ रहा', 'आया', 'आता', 'निकल', 'बह', 'टपक', 'ಬರುತ್ತಿದೆ', 'ಬರ್ತಿದೆ', 'ಸೋರು', 'ಬಂತು',
 ];
 const BLEED_WONT_STOP = ['nahi ruk', 'nahin ruk', 'ruk nahi', 'rukta nahi', 'ruk hi nahi', 'band nahi', 'नहीं रुक', 'रुक नहीं', 'बंद नहीं', 'ನಿಲ್ಲುತ್ತಿಲ್ಲ', 'ನಿಲ್ತಿಲ್ಲ', 'not stop', 'won t stop', 'doesn t stop'];
@@ -397,6 +403,8 @@ const URGENT_PATTERNS: GapPattern[] = [
   // "hospital ke chakkar lagana" = running around, not dizziness: the dizzy kind "comes"
   { label: 'dizziness', a: DIZZY, b: ['aa$', 'aa raha', 'aa rahe', 'aata', 'aate', 'aaya', 'aaye', 'aane', 'आ$', 'आ रहा', 'आ रहे', 'आता', 'आते', 'आया', 'आए', 'kha kar', 'khakar', 'sa$', 'jaisa'], gap: 2 },
   { label: 'dizziness', a: ['dizz', 'giddy', 'sar ghoom', 'sir ghoom', 'सिर घूम', 'सर घूम', 'ತಲೆ ಸುತ್ತ', 'ತಲೆಸುತ್ತ', 'tale sutt'], b: [], gap: 0 },
+  { label: 'dizziness', a: ['aankhon ke aage andhera', 'aankho ke aage andhera', 'aankhon ke saamne andhera', 'आंखों के आगे अंधेरा', 'आंखों के सामने अंधेरा', 'blacking out', 'lightheaded', 'light headed'], b: [], gap: 0 },
+  { label: 'burning or heaviness in the chest', a: CHEST, b: ['jalan', 'jal raha', 'bhaari', 'bhari$', 'ghabrahat', 'bechaini', 'burn', 'heavy', 'tight', 'जलन', 'भारी', 'बेचैनी', 'ಉರಿ', 'ಭಾರ'], gap: 4 },
   { label: 'vomiting', a: ['ulti$', 'ultiyan', 'vomit', 'उल्टी', 'उल्टियां', 'ವಾಂತಿ'], b: [], gap: 0 },
   { label: 'fever', a: ['bukhar', 'bukhaar', 'fever', 'बुखार', 'ಜ್ವರ'], b: [], gap: 0 },
   { label: 'racing or irregular heartbeat', a: ['dhadkan', 'धड़कन', 'heartbeat', 'heart beat'], b: ['tez', 'bahut', 'badh', 'तेज', 'बढ', 'fast', 'irregular', 'racing'], gap: 2 },

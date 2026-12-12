@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import type { Alert, ApprovedAnswer, ConsentRecord, Attempt, DoseLog, DoseSlot, DbState, GradeResult, Instruction, KeyElement, Lang, LiveCallView, OutOfPlanQuestion, Patient, SessionKind, Verdict } from './shared/types';
 import type { ImportedEhrRecord } from './shared/ehrImport';
+import type { CareCase, CaseOwner, ConfirmResult } from './shared/cases/types';
 import { gradeLocally } from './shared/grade';
 
 // ---------- nurse sign-in token (PIN → signed bearer token, kept for this browser tab) ----------
@@ -74,7 +75,7 @@ export const api = {
     speechProvider?: 'sarvam' | 'bhashini' | 'webspeech';
     ivrEnabled?: boolean;
   }> => (await fetch('/api/health')).json(),
-  state: async (): Promise<DbState> => (await fetch('/api/state')).json(),
+  state: () => get<DbState>('/api/state'),
   setSession: (patientId: string, kind: SessionKind | null) => post(`/api/patients/${patientId}/session`, { kind }),
   attempt: (a: Omit<Attempt, 'id' | 'created_at'>) => post<Attempt>('/api/attempts', a),
   alert: (a: Omit<Alert, 'id' | 'created_at' | 'resolved'>) => post<Alert>('/api/alerts', a),
@@ -83,10 +84,18 @@ export const api = {
     post<{ status: 'granted' | 'refused' | 'unclear'; consent?: ConsentRecord }>(`/api/patients/${patientId}/consent`, { transcript }),
   ackAlert: (id: string) => post(`/api/alerts/${id}/ack`),
   ask: (b: { patient_id: string; transcript: string; lang?: Lang; session_kind?: SessionKind; instruction_id?: string }) =>
-    post<{ kind: 'red_flag' | 'approved' | 'plan' | 'nurse'; reply: string; questionId: string; answerId?: string; instructionId?: string }>(
+    post<{ kind: 'red_flag' | 'approved' | 'plan' | 'nurse'; reply: string; questionId: string; answerId?: string; instructionId?: string; case?: CareCase }>(
       '/api/line/ask',
       b,
     ),
+  // Problem cases: the hospital takes and answers (nurse sign-in), the family explains back.
+  takeCase: (id: string, owner?: CaseOwner) => post<CareCase>(`/api/cases/${id}/take`, { owner }),
+  /** sayBack: names of the points the family must explain back; leave out to ask only what the answer itself says */
+  answerCase: (id: string, text: string, sayBack?: string[]) => post<CareCase>(`/api/cases/${id}/answer`, { text, say_back: sayBack }),
+  confirmCase: (id: string, transcript: string) => post<ConfirmResult>(`/api/cases/${id}/confirm`, { transcript }),
+  confirmCaseByPhone: (id: string, familyWords: string) => post<CareCase>(`/api/cases/${id}/confirm-by-phone`, { transcript: familyWords }),
+  /** Points that can be ticked for this case, and the question the family will be asked. */
+  caseCheck: (id: string) => get<{ points: string[]; question: string }>(`/api/cases/${id}/check`),
   answerQuestion: (id: string, b: { answer: string; keywords: string[]; scope: 'patient' | 'all'; lang?: Lang }) =>
     post<ApprovedAnswer>(`/api/questions/${id}/answer`, b),
   dose: (b: { patient_id: string; instruction_id: string; slot: DoseSlot; transcript: string }) =>
@@ -197,23 +206,31 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [ivrEnabled, setIvrEnabled] = useState(false);
   const [calls, setCalls] = useState<LiveCallView[]>([]);
 
+  // Signing in or out changes what the server sends (full data vs masked), so the stream is reopened.
+  const [session, setSession] = useState(() => nurseToken.get() ?? '');
   useEffect(() => {
-    let es: EventSource | null = null;
-    let cancelled = false;
-    api.state().then((s) => !cancelled && setState(s)).catch(() => {});
+    const on = () => setSession(nurseToken.get() ?? '');
+    window.addEventListener(AUTH_EVENT, on);
+    return () => window.removeEventListener(AUTH_EVENT, on);
+  }, []);
+
+  useEffect(() => {
     api
       .health()
       .then((h) => {
-        if (cancelled) return;
         setAi(h.aiGrader);
         setSpeechProvider(h.speechProvider ?? 'webspeech');
         setIvrEnabled(!!h.ivrEnabled);
       })
-      .catch(() => {
-        if (!cancelled) setSpeechProvider('webspeech');
-      });
+      .catch(() => setSpeechProvider('webspeech'));
+  }, []);
+
+  useEffect(() => {
+    let es: EventSource | null = null;
+    let cancelled = false;
+    api.state().then((s) => !cancelled && setState(s)).catch(() => {});
     try {
-      es = new EventSource('/api/events');
+      es = new EventSource(session ? `/api/events?token=${encodeURIComponent(session)}` : '/api/events');
       es.onopen = () => setConnected(true);
       es.addEventListener('state', (ev) => {
         setConnected(true);
@@ -238,7 +255,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
       cancelled = true;
       es?.close();
     };
-  }, []);
+  }, [session]);
 
   return <StoreCtx.Provider value={{ state, connected, aiGrader, speechProvider, ivrEnabled, calls }}>{children}</StoreCtx.Provider>;
 }

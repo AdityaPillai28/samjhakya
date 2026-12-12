@@ -11,6 +11,15 @@ const EMERGENCY = [
   'पापा के सीने में बहुत दर्द हो रहा है',
   'ಅಪ್ಪನ ಎದೆಯಲ್ಲಿ ತುಂಬಾ ನೋವು ಇದೆ',
   'he has a lot of pain in his chest',
+  // breathlessness the way speech recognition often spells it
+  'papa ko saas lene mein dikkat ho rahi hai',
+  'dam ghut raha hai',
+  'papa saans nahi le pa rahe',
+  'पापा सांस नहीं ले पा रहे',
+  'saans nahi aa rahi',
+  'he is having trouble breathing',
+  'ಉಸಿರಾಡಲು ಕಷ್ಟ ಆಗ್ತಿದೆ',
+  'seena jakad gaya hai',
   // bleeding at the puncture site, heavy, or not stopping
   'Jahan se pipe daala tha wahan se khoon aa raha hai, ruk nahi raha',
   'kalai se khoon nikal raha hai',
@@ -18,6 +27,7 @@ const EMERGENCY = [
   'khoon nahi ruk raha hai',
   'bahut khoon beh raha hai',
   'khoon ki ulti hui',
+  'taanke se khoon ris raha hai',
   'जहाँ से पाइप डाला था वहाँ से खून आ रहा है',
   'ರಕ್ತ ನಿಲ್ಲುತ್ತಿಲ್ಲ',
   'the wound is bleeding and it is not stopping',
@@ -25,6 +35,8 @@ const EMERGENCY = [
   'Papa ka muh tedha ho gaya hai aur haath nahi uth raha',
   'ek haath sunn ho gaya hai aur bol nahi pa rahe',
   'zubaan ladkhada rahi hai',
+  'right haath mein jaan nahi hai',
+  'unka daaya haath kaam nahi kar raha',
   'पापा का मुँह टेढ़ा हो गया है',
   'ಬಾಯಿ ಸೊಟ್ಟಾಗಿದೆ',
   'his face is drooping',
@@ -45,6 +57,8 @@ const TODAY = [
   'masoodon se khoon aata hai',
   'peshab mein khoon aa raha hai',
   'do din se ulti ho rahi hai',
+  'aankhon ke aage andhera aa raha hai',
+  'chhaati mein jalan ho rahi hai',
 ];
 
 const NOT_DANGER = [
@@ -72,6 +86,8 @@ const NOT_DANGER = [
   'muh tedha nahi hai',
   'kaali chai de sakte hain kya',
   'phone nahi uth raha tha',
+  'meri saas ne goli di',
+  'saas nahi aayi aaj',
   'ರಕ್ತ ತೆಳುವಾಗಿಸುವ ಮಾತ್ರೆ ಕೊಟ್ಟೆ',
   'ರಕ್ತ ಪರೀಕ್ಷೆ ಯಾವಾಗ',
 ];

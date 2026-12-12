@@ -127,6 +127,28 @@ export const HINDI_DEVANAGARI: Record<string, string> = {
   'Is patte mein ek se zyada dawai hai. Nurse aapko ise samjha dengi.':
     'इस पत्ते में एक से ज़्यादा दवाई है। नर्स आपको इसे समझा देंगी।',
   'Patta saaf nahi dikha. Koi baat nahi, aage badhte hain.': 'पत्ता साफ़ नहीं दिखा। कोई बात नहीं, आगे बढ़ते हैं।',
+
+  // ---- problem cases (Aditya): see src/shared/cases/playbooks.ts ----
+  'Yeh aaj hi doctor ko dikhana zaroori hai. Main abhi ward ko bata raha hoon.': 'यह आज ही डॉक्टर को दिखाना ज़रूरी है। मैं अभी वार्ड को बता रहा हूँ।',
+  'Yeh goli apne aap band mat kijiye. Main aapke heart doctor se abhi poochh raha hoon.': 'यह गोली अपने आप बंद मत कीजिए। मैं आपके हार्ट डॉक्टर से अभी पूछ रहा हूँ।',
+  'Nurse abhi aapko phone karengi. Tab tak koi aur goli mat dijiye.': 'नर्स अभी आपको फ़ोन करेंगी। तब तक कोई और गोली मत दीजिए।',
+  'Yeh goli chhootni nahi chahiye. Main pharmacy se abhi baat karwa raha hoon.': 'यह गोली छूटनी नहीं चाहिए। मैं फ़ार्मेसी से अभी बात करवा रहा हूँ।',
+  'Dono strip ek saath mat dijiye. Strip ki photo dikhaiye, pharmacist jaanch karenge.': 'दोनों स्ट्रिप एक साथ मत दीजिए। स्ट्रिप की फ़ोटो दिखाइए, फ़ार्मासिस्ट जाँच करेंगे।',
+  'Main OPD desk ko bata raha hoon. Woh aane ka intezaam karwayenge.': 'मैं ओपीडी डेस्क को बता रहा हूँ। वो आने का इंतज़ाम करवाएँगे।',
+  'Koi baat nahi. Hospital aapko naya kaagaz bhej dega.': 'कोई बात नहीं। हॉस्पिटल आपको नया काग़ज़ भेज देगा।',
+  'Aapne bataya, yeh achha kiya. Nurse aaj hi aapse baat karengi.': 'आपने बताया, यह अच्छा किया। नर्स आज ही आपसे बात करेंगी।',
+  'Aap akele nahi hain. Nurse abhi aapko phone karengi. Abhi baat karni ho toh 14416 par call kijiye, din raat muft.':
+    'आप अकेले नहीं हैं। नर्स अभी आपको फ़ोन करेंगी। अभी बात करनी हो तो एक चार चार एक छह पर कॉल कीजिए, दिन रात मुफ़्त।',
+  'Jahan se khoon aa raha hai, wahan saaf kapde se zor se dabaye rakhiye.': 'जहाँ से ख़ून आ रहा है, वहाँ साफ़ कपड़े से ज़ोर से दबाए रखिए।',
+  'Toh ab aap kya karenge?': 'तो अब आप क्या करेंगे?',
+  'Ek baar phir suniye.': 'एक बार फिर सुनिए।',
+  'Bilkul sahi. Yeh baat suljh gayi.': 'बिल्कुल सही। यह बात सुलझ गई।',
+  'Koi baat nahi. Nurse abhi aapko phone karengi.': 'कोई बात नहीं। नर्स अभी आपको फ़ोन करेंगी।',
+  'Jawab aate hi main aapko bataunga.': 'जवाब आते ही मैं आपको बताऊँगा।',
+  'Yeh baat nurse phone par khud samjhayengi.': 'यह बात नर्स फ़ोन पर ख़ुद समझाएँगी।',
+  'Kya yeh baat suljh gayi? Haan ya nahi boliye.': 'क्या यह बात सुलझ गई? हाँ या नहीं बोलिए।',
+  // the sample answer used in the dentist story
+  'Goli band mat kijiye, roz deni hai. Sirf heart doctor bole tabhi band karna.': 'गोली बंद मत कीजिए, रोज़ देनी है। सिर्फ़ हार्ट डॉक्टर बोलें तभी बंद करना।',
 };
 
 /** Roman keys, longest first, so a sentence is never half-replaced by a shorter key inside it. */

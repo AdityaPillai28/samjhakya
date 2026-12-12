@@ -4,10 +4,13 @@
 //   1. red flag in the question ("papa ki saans phool rahi hai")  -> 108 + urgent alert
 //   2. an answer a nurse/doctor already approved for this question -> spoken back
 //   3. a schedule question about a medicine in the discharge plan   -> the plan's own plain-language line
-//   4. anything else                                                -> sent to the nurse, who answers once;
-//                                                                     that answer is reused next time
+//   4. anything else                                                -> becomes a case with an owner and a deadline
+//                                                                     (src/shared/cases); answers can be reused
+// A sentence about stopping a medicine, a wrong dose or a new symptom never gets a canned answer: step 2 and 3
+// are skipped for it, because "khoon patla wali goli kab band karein" is not a schedule question.
 // The line never composes medical content of its own.
-import { containsPhrase, detectRedFlag, normalize } from './ruleGrader';
+import { classify } from './cases/classify';
+import { containsPhrase, normalize } from './ruleGrader';
 import type { ApprovedAnswer, Instruction, Lang, Localized } from './types';
 
 export type LineResult =
@@ -115,13 +118,16 @@ export function answerFamilyQuestion(
   ctx: { patientId: string; lang: Lang; instructions: Instruction[]; answers: ApprovedAnswer[] },
 ): LineResult {
   const { lang } = ctx;
-  const flag = detectRedFlag(question);
-  if (flag) return { kind: 'red_flag', flag, reply: LINE_PHRASES.redFlag[lang] };
+  const mine = ctx.instructions.filter((i) => i.patient_id === ctx.patientId);
+  const heard = classify(question, mine);
+  if (heard.kind === 'emergency') return { kind: 'red_flag', flag: heard.facts.sign ?? 'danger sign', reply: LINE_PHRASES.redFlag[lang] };
+  // These need a person every time, whatever words they share with an older answer.
+  if (['stop_medicine', 'symptom', 'wellbeing'].includes(heard.kind)) return { kind: 'nurse', reply: LINE_PHRASES.nurse[lang] };
 
   const approved = matchApprovedAnswer(question, ctx.answers, ctx.patientId);
   if (approved) return { kind: 'approved', answer: approved, reply: `${LINE_PHRASES.approved[lang]} ${approved.answer}` };
 
-  const item = matchPlanItem(question, ctx.instructions.filter((i) => i.patient_id === ctx.patientId));
+  const item = heard.kind === 'question' || heard.kind === 'appointment' ? matchPlanItem(question, mine) : null;
   if (item) return { kind: 'plan', instruction: item, reply: `${LINE_PHRASES.plan[lang]} ${item.simple_text[lang]}` };
 
   return { kind: 'nurse', reply: LINE_PHRASES.nurse[lang] };

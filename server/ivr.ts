@@ -340,14 +340,15 @@ export class IvrManager {
     if (!session.oopUsed && isOutOfPlanQuestion(item, transcript)) {
       session.oopUsed = true;
       // Answered by voice if a clinician already approved an answer; otherwise it goes to the nurse.
-      const { result } = this.store.askLine({
+      const { result, case: opened } = this.store.askLine({
         patientId: session.patientId,
         transcript,
         lang: session.lang,
         sessionKind: session.kind,
         instructionId: item.id,
       });
-      const reply = result.kind === 'approved' || result.kind === 'plan' ? result.reply : PHRASES.outOfPlan[session.lang];
+      // A real problem (a dentist says stop, a dose given twice) gets its own sentence; a plain question gets "I'll tell the nurse".
+      const reply = result.kind === 'nurse' && (!opened || opened.kind === 'question') ? PHRASES.outOfPlan[session.lang] : result.reply;
       return this.askXml(session, [reply], baseUrl);
     }
 

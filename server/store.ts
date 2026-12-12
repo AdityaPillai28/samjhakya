@@ -9,6 +9,8 @@ import { buildInstructions, seedState } from '../src/shared/seed';
 import { answerFamilyQuestion, type LineResult } from '../src/shared/careLine';
 import { doseNeedsCallback, doseSchedule, localDay, parseYesNo } from '../src/shared/doses';
 import { initialEscalations, levelFor, overdueEscalation } from '../src/shared/escalation';
+import { answerCase, confirmByPhone, confirmCase, escalateCase, needsHospital, openCase, takeCase } from '../src/shared/cases/engine';
+import type { CareCase, CaseOwner, ConfirmResult, OpenCaseInput } from '../src/shared/cases/types';
 import type {
   Alert,
   ApprovedAnswer,
@@ -31,6 +33,9 @@ import type {
 export function instructionKey(ins: Pick<Instruction, 'id' | 'template_key'>): string {
   return ins.template_key ?? `custom:${ins.id}`;
 }
+
+/** Case kinds that put the patient on ALERT until the hospital replies. */
+const MEDICAL: CareCase['kind'][] = ['emergency', 'symptom', 'stop_medicine', 'dose_problem'];
 
 const DEFAULT_DATA_DIR = process.env.DATA_DIR || path.resolve(process.cwd(), 'data');
 
@@ -75,6 +80,7 @@ export class Store {
           migrateTemplateKeys(parsed);
           parsed.answers ??= [];
           parsed.doses ??= [];
+          parsed.cases ??= [];
           // a server restart ends any session that was running
           parsed.patients.forEach((p) => (p.active_session = null));
           console.log(`[store] loaded ${this.dbFile}`);
@@ -150,6 +156,8 @@ export class Store {
     if (!p) return 'not_started';
     // An unanswered family question waits in the call-back queue but does not make the patient "ALERT".
     if (s.alerts.some((a) => a.patient_id === patientId && !a.resolved && a.kind !== 'question')) return 'alert';
+    // Same for a medical problem the hospital has not answered yet.
+    if (s.cases.some((c) => c.patient_id === patientId && needsHospital(c) && (c.urgency === 'now' || MEDICAL.includes(c.kind)))) return 'alert';
     if (p.active_session) return 'in_progress';
     const attempts = s.attempts.filter((a) => a.patient_id === patientId);
     if (attempts.length === 0) return 'not_started';
@@ -211,8 +219,112 @@ export class Store {
       escalations: initialEscalations(a, patient, created_at, this.smsEnabled),
     };
     this.state.alerts.push(rec);
+    // An emergency heard on any channel (line, follow-up call, phone) is also a case on the desk.
+    if (rec.kind === 'red_flag' && !this.openingCase) {
+      this.openCase({ patient_id: rec.patient_id, said: rec.transcript || rec.reason, lang: patient?.language ?? 'hi', kind: 'emergency', title: 'Danger sign at home' }, rec.id);
+    }
     this.changed();
     return rec;
+  }
+
+  // ---------- problem cases (src/shared/cases): closed by the family's understanding, not by staff ----------
+  private openingCase = false;
+
+  private putCase(c: CareCase): CareCase {
+    const i = this.state.cases.findIndex((x) => x.id === c.id);
+    if (i >= 0) this.state.cases[i] = c;
+    else this.state.cases.push(c);
+    return c;
+  }
+
+  /** Opens a case (or updates the open one about the same problem) and puts it in the call-back queue. */
+  openCase = (input: OpenCaseInput, alertId?: string): CareCase => {
+    const { case: c, created } = openCase(input, {
+      id: randomUUID(),
+      nowMs: Date.now(),
+      cases: this.state.cases,
+      instructions: this.state.instructions.filter((i) => i.patient_id === input.patient_id),
+    });
+    const linked = alertId ?? c.alert_id;
+    const alertOpen = this.state.alerts.some((a) => a.id === linked && !a.resolved);
+    if (!alertOpen) c.alert_id = this.alertFor(c);
+    else c.alert_id = linked;
+    this.putCase(c);
+    console.log(`[case] ${c.patient_id}: ${created ? 'opened' : 'updated'} ${c.kind} (${c.urgency}, ${c.owner})`);
+    this.changed();
+    return c;
+  };
+
+  /** The matching item in today's alert list, so the older screens show the case too. */
+  private alertFor(c: CareCase): string {
+    this.openingCase = true;
+    try {
+      return this.addAlert({
+        patient_id: c.patient_id,
+        instruction_id: c.id,
+        kind: c.kind === 'emergency' ? 'red_flag' : 'question',
+        reason: c.kind === 'emergency' ? `${c.title}. Family told to call 108` : c.title,
+        transcript: c.events.filter((e) => e.who === 'family').at(-1)?.text ?? c.said,
+      }).id;
+    } finally {
+      this.openingCase = false;
+    }
+  }
+
+  private resolveCaseAlert(c: CareCase) {
+    const a = this.state.alerts.find((x) => x.id === c.alert_id);
+    if (a) a.resolved = true;
+  }
+
+  getCase(id: string): CareCase | undefined {
+    return this.state.cases.find((c) => c.id === id);
+  }
+
+  takeCase(id: string, owner?: CaseOwner): CareCase | null {
+    const c = this.getCase(id);
+    if (!c) return null;
+    const next = this.putCase(takeCase(c, Date.now(), owner));
+    const a = this.state.alerts.find((x) => x.id === next.alert_id);
+    if (a) a.acknowledged_at ??= new Date().toISOString();
+    this.changed();
+    return next;
+  }
+
+  answerCase(id: string, text: string, sayBack?: string[]): CareCase | null {
+    const c = this.getCase(id);
+    if (!c || !text.trim()) return null;
+    const next = this.putCase(answerCase(c, text, Date.now(), { sayBack }));
+    // The hospital has done its part: off the call-back queue, unless it must be confirmed by phone.
+    if (next.facts.confirm_by !== 'phone') this.resolveCaseAlert(next);
+    this.changed();
+    return next;
+  }
+
+  confirmCase(id: string, transcript: string): ConfirmResult | null {
+    const c = this.getCase(id);
+    if (!c) return null;
+    const r = confirmCase(c, transcript, Date.now());
+    if (r.case !== c) {
+      if (r.result === 'solved') this.resolveCaseAlert(r.case);
+      // Needs a person again (wrong twice, "no", or a danger sign): back into the queue.
+      if (r.case.status === 'reopened') {
+        if (r.case.kind === 'emergency' && c.kind !== 'emergency') this.resolveCaseAlert(c);
+        r.case.alert_id = this.alertFor(r.case);
+      }
+      this.putCase(r.case);
+      this.changed();
+    }
+    return r;
+  }
+
+  /** A clinician heard the family explain it on the phone; their words are stored as the proof. */
+  confirmCaseByPhone(id: string, familyWords: string): CareCase | null {
+    const c = this.getCase(id);
+    if (!c || !familyWords.trim()) return null;
+    const next = this.putCase(confirmByPhone(c, familyWords, Date.now()));
+    this.resolveCaseAlert(next);
+    this.changed();
+    return next;
   }
 
   /** true once a real SMS/voice provider is wired for escalations (Twilio); otherwise steps are marked simulated */
@@ -229,6 +341,7 @@ export class Store {
   /** Urgent alerts nobody acknowledged in time → auto-escalate to the on-call doctor. Returns how many escalated. */
   escalateOverdue(nowMs = Date.now()): number {
     let n = 0;
+    let moved = 0; // problem cases passed one owner up
     for (const a of this.state.alerts) {
       const e = overdueEscalation(a, nowMs, this.smsEnabled);
       if (e) {
@@ -236,7 +349,13 @@ export class Store {
         n++;
       }
     }
-    if (n) this.changed();
+    for (const c of this.state.cases) {
+      const up = escalateCase(c, nowMs);
+      if (!up) continue;
+      this.putCase(up);
+      moved++;
+    }
+    if (n || moved) this.changed();
     return n;
   }
 
@@ -244,6 +363,7 @@ export class Store {
   askLine(input: { patientId: string; transcript: string; lang: Lang; sessionKind?: SessionKind | 'line'; instructionId?: string }): {
     result: LineResult;
     question: OutOfPlanQuestion;
+    case?: CareCase;
   } {
     const s = this.state;
     const result = answerFamilyQuestion(input.transcript, {
@@ -265,24 +385,21 @@ export class Store {
     };
     s.questions.push(question);
     if (result.kind === 'approved') result.answer.uses += 1;
-    if (result.kind === 'red_flag') {
-      this.addAlert({
+    let opened: CareCase | undefined;
+    if (result.kind === 'red_flag' || result.kind === 'nurse') {
+      opened = this.openCase({
         patient_id: input.patientId,
-        instruction_id: null,
-        kind: 'red_flag',
-        reason: `Family line red flag: "${result.flag}": family told to call 108`,
-        transcript: input.transcript,
+        said: input.transcript,
+        lang: input.lang,
+        instruction_id: result.kind === 'nurse' ? input.instructionId : undefined,
       });
-    } else if (result.kind === 'nurse') {
-      this.addAlert({
-        patient_id: input.patientId,
-        instruction_id: question.id,
-        kind: 'question',
-        reason: 'Family question waiting for a nurse answer',
-        transcript: input.transcript,
-      });
-    } else this.changed();
-    return { result, question };
+      opened.facts.question_id = question.id;
+      // The family hears the case's own sentence: who has it now, and what not to do meanwhile.
+      result.reply = opened.promise;
+      question.reply = opened.promise;
+    }
+    this.changed();
+    return { result, question, case: opened };
   }
 
   /** Nurse answers a family question once; the answer is then reused by voice for similar questions. */
@@ -305,6 +422,8 @@ export class Store {
     q.status = 'answered';
     q.answer_id = rec.id;
     for (const a of s.alerts) if (a.kind === 'question' && a.instruction_id === q.id) a.resolved = true;
+    const linked = s.cases.find((c) => c.facts.question_id === q.id && needsHospital(c));
+    if (linked) this.answerCase(linked.id, rec.answer);
     this.changed();
     return rec;
   }
@@ -367,6 +486,7 @@ export class Store {
     s.questions = s.questions.filter((a) => a.patient_id !== patientId);
     s.doses = s.doses.filter((a) => a.patient_id !== patientId);
     s.answers = s.answers.filter((a) => a.patient_id !== patientId);
+    s.cases = s.cases.filter((c) => c.patient_id !== patientId);
     this.changed();
   }
 
@@ -445,6 +565,7 @@ export class Store {
     s.alerts = s.alerts.filter((a) => !ids.has(a.patient_id));
     s.questions = s.questions.filter((q) => !ids.has(q.patient_id));
     s.doses = s.doses.filter((d) => !ids.has(d.patient_id));
+    s.cases = s.cases.filter((c) => !ids.has(c.patient_id));
     this.changed();
     return ids.size;
   }
@@ -470,6 +591,7 @@ export class Store {
     this.state.questions = this.state.questions.filter((q) => q.patient_id !== patientId);
     this.state.doses = this.state.doses.filter((q) => q.patient_id !== patientId);
     this.state.answers = this.state.answers.filter((q) => q.patient_id !== patientId);
+    this.state.cases = this.state.cases.filter((c) => c.patient_id !== patientId);
     this.changed();
     return true;
   }
