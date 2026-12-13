@@ -53,7 +53,7 @@ describe('Twilio IVR Day-3 call state machine', () => {
 
     // Out-of-plan question -> logged and re-asked
     const oopXml = await ivr.handleGather(session.id, 'Kya papa chai pee sakte hain?', 'https://example.test');
-    expect(oopXml).toContain('यह मैं नर्स को बता देता हूँ।');
+    expect(oopXml).toContain('यह हम नर्स को बता देते हैं।');
     expect(store.snapshot.questions.filter((q) => q.patient_id === 'ramesh')).toHaveLength(1);
 
     // Item 1 (clopidogrel) understood

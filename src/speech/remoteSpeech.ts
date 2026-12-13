@@ -21,6 +21,8 @@ export class RemoteSpeechProvider implements SpeechProvider {
   constructor(
     private backend: 'sarvam' | 'bhashini',
     private fallback: SpeechProvider,
+    /** Where recorded answers go (default: server speech-to-text). The browser agent sends them to Gemini. */
+    private stt: { url: string; body?: () => Record<string, unknown> } = { url: '/api/speech/stt' },
   ) {
     this.name = backend === 'sarvam' ? 'Sarvam AI (Saaras + Bulbul)' : 'Bhashini (ULCA ASR + TTS)';
   }
@@ -168,10 +170,10 @@ export class RemoteSpeechProvider implements SpeechProvider {
         try {
           const wav = encodeWav16k(chunks, ctx.sampleRate || 48000);
           const audioBase64 = bytesToBase64(wav);
-          const res = await fetch('/api/speech/stt', {
+          const res = await fetch(this.stt.url, {
             method: 'POST',
             headers: { 'content-type': 'application/json' },
-            body: JSON.stringify({ audioBase64, mimeType: 'audio/wav', lang }),
+            body: JSON.stringify({ audioBase64, mimeType: 'audio/wav', lang, ...(this.stt.body?.() ?? {}) }),
           });
           if (!res.ok) throw new Error(`STT HTTP ${res.status}`);
           const data = (await res.json()) as { transcript?: string };

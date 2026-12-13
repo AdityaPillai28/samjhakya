@@ -7,7 +7,8 @@ import type { Store } from './store';
 import { aiEnabled, gradeWithAi, suggestInstructionPlan } from './aiGrader';
 import { handoverFacts, writeHandover, type Handover } from './handover';
 import { NurseAuth } from './auth';
-import { ivrBaseUrl, ivrEnabled, IvrManager, normalizeE164, verifyTwilioSignature } from './ivr';
+import { mountWebAgent } from './webAgent';
+import { ivrBaseUrl, ivrEnabled, IvrManager, liteAgentEnabled, liveAgentEnabled, normalizeE164, verifyTwilioSignature } from './ivr';
 import { activeSpeechProvider, synthesizeSpeech, transcribeSpeech } from './speechProxy';
 import { parseEhrPayload } from '../src/shared/ehrImport';
 import { CONSENT_VERSION, consentFromAnswer, mayCall } from '../src/shared/consent';
@@ -53,16 +54,32 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
   app.disable('x-powered-by');
   app.set('trust proxy', 1);
   app.use('/api/speech/stt', express.json({ limit: '6mb' }));
+  app.use('/api/agent/hear', express.json({ limit: '6mb' }));
   app.use('/api/ehr', express.json({ limit: '2mb' }));
   app.use('/api/pill', express.json({ limit: '2.5mb' }));
   app.use('/api/ivr', express.urlencoded({ extended: false }));
+  // Twilio's webhooks, one line each: what to look at first when a phone call misbehaves.
+  app.use(['/api/ivr/twiml', '/api/ivr/gather', '/api/ivr/record', '/api/ivr/status', '/api/ivr/relay-done'], (req, res, next) => {
+    const b = req.body ?? {};
+    const route = req.originalUrl.split('?')[0];
+    const heard =
+      route === '/api/ivr/gather'
+        ? req.query.empty === '1'
+          ? 'heard nothing (timed out)'
+          : `heard "${String(b.SpeechResult ?? '').slice(0, 80)}"${b.Confidence ? ` conf ${Number(b.Confidence).toFixed(2)}` : ''}`
+        : '';
+    const recorded = route === '/api/ivr/record' ? `recorded ${b.RecordingDuration ?? '?'}s` : '';
+    const extra = [b.CallStatus, heard, recorded, b.SessionStatus, b.ErrorCode && `error ${b.ErrorCode}: ${b.ErrorMessage ?? ''}`].filter(Boolean).join(' · ');
+    res.on('finish', () => console.log(`[twilio] ${req.method} ${route} → ${res.statusCode}${extra ? ` (${extra})` : ''}`));
+    next();
+  });
   app.use(express.json({ limit: '200kb' }));
 
   const reqBaseUrl = (req: express.Request) => `${req.protocol}://${req.get('host') || 'localhost:3000'}`;
 
   // ---------- health / state ----------
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, aiGrader: aiEnabled ? 'on' : 'off', speechProvider: activeSpeechProvider(), ivrEnabled, pillReader: visionEnabled ? 'vision' : 'ocr' });
+    res.json({ ok: true, aiGrader: aiEnabled ? 'on' : 'off', speechProvider: activeSpeechProvider(), ivrEnabled, liveAgent: liveAgentEnabled ? 'relay' : liteAgentEnabled ? 'lite' : false, pillReader: visionEnabled ? 'vision' : 'ocr' });
   });
 
   app.get('/api/state', (_req, res) => {
@@ -508,9 +525,33 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     }
     const callId = String(req.query.callId ?? '');
     const speechResult = req.query.empty === '1' ? '' : String(req.body?.SpeechResult ?? '');
-    const xml = await ivr.handleGather(callId, speechResult, baseUrl);
+    const conf = req.body?.Confidence !== undefined && req.body.Confidence !== '' ? Number(req.body.Confidence) : undefined;
+    const xml = await ivr.handleGather(callId, speechResult, baseUrl, Number.isFinite(conf) ? conf : undefined);
     res.type('text/xml').send(xml);
   });
+
+  // The live agent's WebSocket session ended (see liveRelay.ts): put the phone down.
+  app.post('/api/ivr/relay-done', (req, res) => {
+    const baseUrl = ivrBaseUrl(reqBaseUrl(req));
+    if (!verifyTwilioSignature(`${baseUrl}${req.originalUrl}`, req.body ?? {}, String(req.get('x-twilio-signature') ?? ''))) {
+      return res.status(403).send('Invalid Twilio signature');
+    }
+    if (req.body?.ErrorCode) console.warn(`[relay] session ended with Twilio error ${req.body.ErrorCode}: ${req.body.ErrorMessage ?? ''}`);
+    res.type('text/xml').send('<?xml version="1.0" encoding="UTF-8"?>\n<Response><Hangup/></Response>');
+  });
+
+  // Gemini hearing: Twilio recorded the answer; Gemini transcribes it, then the engine handles it.
+  app.post('/api/ivr/record', async (req, res) => {
+    const baseUrl = ivrBaseUrl(reqBaseUrl(req));
+    if (!verifyTwilioSignature(`${baseUrl}${req.originalUrl}`, req.body ?? {}, String(req.get('x-twilio-signature') ?? ''))) {
+      return res.status(403).send('Invalid Twilio signature');
+    }
+    const callId = String(req.query.callId ?? '');
+    const xml = await ivr.handleRecording(callId, String(req.body?.RecordingUrl ?? ''), baseUrl);
+    res.type('text/xml').send(xml);
+  });
+
+  mountWebAgent(app, store);
 
   app.post('/api/ivr/status', (req, res) => {
     const callId = String(req.query.callId ?? '');

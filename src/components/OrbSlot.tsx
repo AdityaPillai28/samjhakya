@@ -1,5 +1,6 @@
 // Lazy wrapper so three.js (~150 kB gz) only loads on screens that show the orb.
 import { Suspense, lazy, useMemo } from 'react';
+import { ErrorBoundary } from './ErrorBoundary';
 import type { OrbState, OrbTone } from './Orb';
 
 const Orb = lazy(() => import('./Orb'));
@@ -32,10 +33,13 @@ function Placeholder({ tone, className }: { tone: OrbTone; className: string }) 
 
 export function OrbSlot({ state = 'idle', tone = 'dark', className = '' }: { state?: OrbState; tone?: OrbTone; className?: string }) {
   const webgl = useMemo(canWebgl, []);
+  // A failed chunk load or a lost WebGL context must never take the page down: show the still orb instead.
   return (
-    <Suspense fallback={<Placeholder tone={tone} className={className} />}>
-      {webgl ? <Orb state={state} tone={tone} className={className} /> : <OrbFallbackLazy state={state} tone={tone} className={className} />}
-    </Suspense>
+    <ErrorBoundary fallback={() => <Placeholder tone={tone} className={className} />}>
+      <Suspense fallback={<Placeholder tone={tone} className={className} />}>
+        {webgl ? <Orb state={state} tone={tone} className={className} /> : <OrbFallbackLazy state={state} tone={tone} className={className} />}
+      </Suspense>
+    </ErrorBoundary>
   );
 }
 

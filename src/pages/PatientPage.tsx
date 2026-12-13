@@ -166,6 +166,10 @@ export default function PatientPage() {
             <MicSmallIcon width={14} height={14} />
             <span>Family voice line</span>
           </Link>
+          <Link to={`/agent/${p.id}`} className="btn-secondary" title="The AI agent in the browser: Gemini listens to every answer">
+            <MicSmallIcon width={14} height={14} />
+            <span>AI agent call</span>
+          </Link>
           <button
             type="button"
             className={ivrEnabled ? 'btn-primary' : 'btn-secondary'}
