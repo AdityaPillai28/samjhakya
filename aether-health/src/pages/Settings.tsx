@@ -34,7 +34,7 @@ export default function Settings() {
 
   return (
     <>
-      <PageHeader sample={false} title="Settings" description="Preferences are saved in this browser." />
+      <PageHeader title="Settings" description="Preferences are saved in this browser." />
       <div className="max-w-[760px] space-y-10">
         <section>
           <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-ink-3">Appearance</h2>

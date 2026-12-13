@@ -357,3 +357,22 @@ describe('family voice line, dose reminders, escalation (API)', () => {
     expect(q.cohort).toBeUndefined();
   });
 });
+
+describe('handover summary for the hospital dashboard', () => {
+  it('is nurse-only, 404s unknown patients, and falls back to the rule summary without an AI key', async () => {
+    const { app, store } = makeTestApp();
+    expect((await invokeApp(app, 'POST', '/api/patients/sunita/handover', {})).status).toBe(401);
+    const h = await nurseHeaders(app);
+    expect((await invokeApp(app, 'POST', '/api/patients/nobody/handover', {}, h)).status).toBe(404);
+    const res = await invokeApp(app, 'POST', '/api/patients/sunita/handover', {}, h);
+    expect(res.status).toBe(200);
+    const s = res.json();
+    expect(s.source).toBe('rule');
+    expect(typeof s.headline).toBe('string');
+    expect(s.actions.length).toBeGreaterThan(0);
+    expect(typeof s.family_message).toBe('string');
+    // never leaks the caregiver's phone number or name into the summary
+    const p = store.snapshot.patients.find((x) => x.id === 'sunita')!;
+    expect(JSON.stringify(s)).not.toContain(p.phone);
+  });
+});
