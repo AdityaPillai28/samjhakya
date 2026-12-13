@@ -27,6 +27,39 @@ import { BCP47 } from '../src/speech/SpeechProvider';
 const TWILIO_SID = (process.env.TWILIO_ACCOUNT_SID || '').trim();
 const TWILIO_TOKEN = (process.env.TWILIO_AUTH_TOKEN || '').trim();
 const TWILIO_FROM = (process.env.TWILIO_PHONE_NUMBER || '').trim();
+/**
+ * Twilio waits 15 s for each reply, and Sarvam takes 4-8 s a line from a free Render box, after the grading
+ * and coaching. So speech is cached (questions, plan lines and the goodbye repeat), made ahead when the call
+ * starts, and never waited on for long: a slow line is spoken by Twilio's own voice instead.
+ */
+const TTS_WAIT_MS = Number(process.env.TWILIO_TTS_WAIT_MS) || 4000;
+const TTS_CACHE_MAX = 150;
+type Speech = Awaited<ReturnType<typeof synthesizeSpeech>>;
+const ttsCache = new Map<string, Promise<Speech>>();
+
+function cachedSpeech(text: string, lang: Lang): Promise<Speech> {
+  const key = `${lang}|${text}`;
+  let p = ttsCache.get(key);
+  if (!p) {
+    p = synthesizeSpeech(text, lang).catch(() => null);
+    ttsCache.set(key, p);
+    void p.then((r) => {
+      if (!r) ttsCache.delete(key); // a failure is retried next time
+    });
+    while (ttsCache.size > TTS_CACHE_MAX) ttsCache.delete(ttsCache.keys().next().value as string);
+  }
+  return p;
+}
+
+/** Makes speech in the background, three lines at a time (Sarvam limits bursts). */
+function warmSpeech(texts: string[], lang: Lang): void {
+  const queue = [...new Set(texts.filter((t) => t && t.trim()))];
+  const worker = async () => {
+    for (let t = queue.shift(); t !== undefined; t = queue.shift()) await cachedSpeech(t, lang);
+  };
+  for (let i = 0; i < 3; i++) void worker();
+}
+
 const PUBLIC_BASE_URL = (process.env.PUBLIC_BASE_URL || '').trim().replace(/\/+$/, '');
 const VALIDATE_SIG = process.env.TWILIO_VALIDATE_SIGNATURE === 'true';
 
@@ -297,6 +330,7 @@ export class IvrManager {
     const baseUrl = ivrBaseUrl(requestBaseUrl);
     const kind = opts.kind ?? 'day3';
     const session = this.createSession(patientId, kind, opts.to);
+    if (ivrEnabled) this.warmSpeechFor(session);
 
     if (!ivrEnabled) {
       this.sessions.delete(session.id);
@@ -341,9 +375,23 @@ export class IvrManager {
     return ((await res.json()) as { sid?: string }).sid;
   }
 
+  /** While the phone rings: make the lines this call will almost surely say. */
+  private warmSpeechFor(session: IvrCallSession): void {
+    if (activeSpeechProvider() === 'webspeech') return;
+    const l = session.lang;
+    const texts = [session.kind === 'day3' ? PHRASES.introDay3[l] : PHRASES.intro[l]];
+    session.items.forEach((item, i) => {
+      texts.push(pickQuestion(item, l, 1));
+      if (i === 0) texts.push(PHRASES.confirm[l]);
+    });
+    for (const item of session.items) texts.push(item.simple_text[l], pickQuestion(item, l, 2));
+    texts.push(PHRASES.reexplain[l], PHRASES.alert[l], PHRASES.noAnswer[l], RECAP.allClear[l], RECAP.remember[l], RECAP.danger[l], PHRASES.bye[l]);
+    warmSpeech(texts, l);
+  }
+
   async renderPrompt(text: string, lang: Lang, baseUrl: string): Promise<string> {
     if (activeSpeechProvider() !== 'webspeech' && baseUrl.startsWith('http')) {
-      const tts = await synthesizeSpeech(text, lang);
+      const tts = await Promise.race([cachedSpeech(text, lang), new Promise<null>((r) => setTimeout(() => r(null), TTS_WAIT_MS))]);
       if (tts) {
         const token = randomUUID();
         this.audioCache.set(token, {

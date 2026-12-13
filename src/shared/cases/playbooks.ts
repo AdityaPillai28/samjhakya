@@ -46,7 +46,7 @@ export const PLAYBOOKS: Record<CaseKind, Playbook> = {
     title: 'New symptom: needs a doctor today',
     next_step: 'Decide: come in today, or adjust the plan. Tell the family exactly what to do.',
     promise: {
-      hi: 'Yeh aaj hi doctor ko dikhana zaroori hai. Main abhi ward ko bata raha hoon.',
+      hi: 'Yeh aaj hi doctor ko dikhana zaroori hai. Hum abhi ward ko bata rahe hain.',
       en: 'A doctor needs to see this today. I am telling the ward now.',
       kn: 'ಇದನ್ನು ಇಂದೇ ಡಾಕ್ಟರ್‌ಗೆ ತೋರಿಸಬೇಕು. ನಾನು ಈಗಲೇ ವಾರ್ಡ್‌ಗೆ ತಿಳಿಸುತ್ತಿದ್ದೇನೆ.',
     },
@@ -71,7 +71,7 @@ export const PLAYBOOKS: Record<CaseKind, Playbook> = {
     title: 'Someone wants to stop a medicine',
     next_step: 'Decide whether the medicine continues. Speak to the outside doctor if a procedure is planned.',
     promise: {
-      hi: 'Yeh goli apne aap band mat kijiye. Main aapke heart doctor se abhi poochh raha hoon.',
+      hi: 'Yeh goli apne aap band mat kijiye. Hum aapke heart doctor se abhi poochh rahe hain.',
       en: 'Do not stop this tablet on your own. I am asking your heart doctor right now.',
       kn: 'ಈ ಮಾತ್ರೆಯನ್ನು ನೀವಾಗಿಯೇ ನಿಲ್ಲಿಸಬೇಡಿ. ನಿಮ್ಮ ಹೃದಯದ ಡಾಕ್ಟರ್ ಅವರನ್ನು ಈಗಲೇ ಕೇಳುತ್ತಿದ್ದೇನೆ.',
     },
@@ -136,7 +136,7 @@ export const PLAYBOOKS: Record<CaseKind, Playbook> = {
     title: 'Cannot get the medicine',
     next_step: 'Find stock or a lower-cost version of the same medicine. Tell the family where to get it.',
     promise: {
-      hi: 'Yeh goli chhootni nahi chahiye. Main pharmacy se abhi baat karwa raha hoon.',
+      hi: 'Yeh goli chhootni nahi chahiye. Hum pharmacy se abhi baat karwa rahe hain.',
       en: 'This tablet must not be missed. I am connecting you with the pharmacy now.',
       kn: 'ಈ ಮಾತ್ರೆ ತಪ್ಪಬಾರದು. ನಾನು ಈಗಲೇ ಫಾರ್ಮಸಿಗೆ ತಿಳಿಸುತ್ತಿದ್ದೇನೆ.',
     },
@@ -173,7 +173,7 @@ export const PLAYBOOKS: Record<CaseKind, Playbook> = {
     title: 'Help with the OPD visit',
     next_step: 'Arrange the visit: new time, transport, or someone to go along.',
     promise: {
-      hi: 'Main OPD desk ko bata raha hoon. Woh aane ka intezaam karwayenge.',
+      hi: 'Hum OPD desk ko bata rahe hain. Woh aane ka intezaam karwayenge.',
       en: 'I am telling the OPD desk. They will help arrange the visit.',
       kn: 'ನಾನು ಒಪಿಡಿ ಡೆಸ್ಕ್‌ಗೆ ತಿಳಿಸುತ್ತಿದ್ದೇನೆ. ಅವರು ಬರುವ ವ್ಯವಸ್ಥೆ ಮಾಡಿಸುತ್ತಾರೆ.',
     },

@@ -15,7 +15,7 @@ interface T {
 export const TEXT = {
   ask: { hi: 'Kya pareshani hai?', dev: 'क्या परेशानी है?', en: 'What is the problem?', kn: 'ಏನು ತೊಂದರೆ?' },
   press: { hi: 'Dabaiye aur boliye', dev: 'दबाइए और बोलिए', en: 'Press and speak', kn: 'ಒತ್ತಿ ಮಾತನಾಡಿ' },
-  listening: { hi: 'Sun raha hoon…', dev: 'सुन रहा हूँ…', en: 'Listening…', kn: 'ಕೇಳುತ್ತಿದ್ದೇನೆ…' },
+  listening: { hi: 'Sun rahe hain…', dev: 'सुन रहे हैं…', en: 'Listening…', kn: 'ಕೇಳುತ್ತಿದ್ದೇನೆ…' },
   thinking: { hi: 'Ek minute…', dev: 'एक मिनट…', en: 'One moment…', kn: 'ಒಂದು ನಿಮಿಷ…' },
   speaking: { hi: 'Suniye…', dev: 'सुनिए…', en: 'Please listen…', kn: 'ಕೇಳಿ…' },
   another: { hi: 'Aur kuch batana hai', dev: 'और कुछ बताना है', en: 'Tell us something else', kn: 'ಇನ್ನೇನಾದರೂ ಹೇಳಬೇಕು' },
@@ -48,7 +48,7 @@ export const TEXT = {
   open_card: { hi: 'Card kholiye', dev: 'कार्ड खोलिए', en: 'Open the card', kn: 'ಕಾರ್ಡ್ ತೆರೆಯಿರಿ' },
   family: { hi: 'Parivaar', dev: 'परिवार', en: 'Family', kn: 'ಕುಟುಂಬ' },
   photo: { hi: 'Strip ki photo lijiye', dev: 'स्ट्रिप की फ़ोटो लीजिए', en: 'Take a photo of the strip', kn: 'ಸ್ಟ್ರಿಪ್ ಫೋಟೋ ತೆಗೆಯಿರಿ' },
-  reading: { hi: 'Strip padh raha hoon…', dev: 'स्ट्रिप पढ़ रहा हूँ…', en: 'Reading the strip…', kn: 'ಸ್ಟ್ರಿಪ್ ಓದುತ್ತಿದ್ದೇನೆ…' },
+  reading: { hi: 'Strip padh rahe hain…', dev: 'स्ट्रिप पढ़ रहे हैं…', en: 'Reading the strip…', kn: 'ಸ್ಟ್ರಿಪ್ ಓದುತ್ತಿದ್ದೇನೆ…' },
   how_many: { hi: 'Kitni goliyan hain?', dev: 'कितनी गोलियाँ हैं?', en: 'How many tablets?', kn: 'ಎಷ್ಟು ಮಾತ್ರೆ ಇವೆ?' },
   add: { hi: 'Theek hai, jodiye', dev: 'ठीक है, जोड़िए', en: 'Add it', kn: 'ಸರಿ, ಸೇರಿಸಿ' },
   cancel: { hi: 'Rehne dijiye', dev: 'रहने दीजिए', en: 'Cancel', kn: 'ಬೇಡ' },

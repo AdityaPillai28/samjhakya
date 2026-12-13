@@ -77,7 +77,7 @@ describe('a case closes only on understanding', () => {
 
   it('the dentist story: wrong, explained again, right, solved', () => {
     const c = open(DENTIST).case;
-    expect(c).toMatchObject({ owner: 'doctor', urgency: 'today', status: 'open', promise: 'Yeh goli apne aap band mat kijiye. Main aapke heart doctor se abhi poochh raha hoon.' });
+    expect(c).toMatchObject({ owner: 'doctor', urgency: 'today', status: 'open', promise: 'Yeh goli apne aap band mat kijiye. Hum aapke heart doctor se abhi poochh rahe hain.' });
     expect(Date.parse(c.due_at) - T).toBe(60 * MIN);
 
     const wrong = confirmCase(answered(), 'Theek hai, kal se goli band', T + 6 * MIN);

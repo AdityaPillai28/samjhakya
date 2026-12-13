@@ -131,12 +131,12 @@ export const HINDI_DEVANAGARI: Record<string, string> = {
   'Patta saaf nahi dikha. Koi baat nahi, aage badhte hain.': 'पत्ता साफ़ नहीं दिखा। कोई बात नहीं, आगे बढ़ते हैं।',
 
   // ---- problem cases (Aditya): see src/shared/cases/playbooks.ts ----
-  'Yeh aaj hi doctor ko dikhana zaroori hai. Main abhi ward ko bata raha hoon.': 'यह आज ही डॉक्टर को दिखाना ज़रूरी है। मैं अभी वार्ड को बता रहा हूँ।',
-  'Yeh goli apne aap band mat kijiye. Main aapke heart doctor se abhi poochh raha hoon.': 'यह गोली अपने आप बंद मत कीजिए। मैं आपके हार्ट डॉक्टर से अभी पूछ रहा हूँ।',
+  'Yeh aaj hi doctor ko dikhana zaroori hai. Hum abhi ward ko bata rahe hain.': 'यह आज ही डॉक्टर को दिखाना ज़रूरी है। हम अभी वार्ड को बता रहे हैं।',
+  'Yeh goli apne aap band mat kijiye. Hum aapke heart doctor se abhi poochh rahe hain.': 'यह गोली अपने आप बंद मत कीजिए। हम आपके हार्ट डॉक्टर से अभी पूछ रहे हैं।',
   'Nurse abhi aapko phone karengi. Tab tak koi aur goli mat dijiye.': 'नर्स अभी आपको फ़ोन करेंगी। तब तक कोई और गोली मत दीजिए।',
-  'Yeh goli chhootni nahi chahiye. Main pharmacy se abhi baat karwa raha hoon.': 'यह गोली छूटनी नहीं चाहिए। मैं फ़ार्मेसी से अभी बात करवा रहा हूँ।',
+  'Yeh goli chhootni nahi chahiye. Hum pharmacy se abhi baat karwa rahe hain.': 'यह गोली छूटनी नहीं चाहिए। हम फ़ार्मेसी से अभी बात करवा रहे हैं।',
   'Dono strip ek saath mat dijiye. Strip ki photo dikhaiye, pharmacist jaanch karenge.': 'दोनों स्ट्रिप एक साथ मत दीजिए। स्ट्रिप की फ़ोटो दिखाइए, फ़ार्मासिस्ट जाँच करेंगे।',
-  'Main OPD desk ko bata raha hoon. Woh aane ka intezaam karwayenge.': 'मैं ओपीडी डेस्क को बता रहा हूँ। वो आने का इंतज़ाम करवाएँगे।',
+  'Hum OPD desk ko bata rahe hain. Woh aane ka intezaam karwayenge.': 'हम ओपीडी डेस्क को बता रहे हैं। वो आने का इंतज़ाम करवाएँगे।',
   'Koi baat nahi. Hospital aapko naya kaagaz bhej dega.': 'कोई बात नहीं। हॉस्पिटल आपको नया काग़ज़ भेज देगा।',
   'Aapne bataya, yeh achha kiya. Nurse aaj hi aapse baat karengi.': 'आपने बताया, यह अच्छा किया। नर्स आज ही आपसे बात करेंगी।',
   'Aap akele nahi hain. Nurse abhi aapko phone karengi. Abhi baat karni ho toh 14416 par call kijiye, din raat muft.':
