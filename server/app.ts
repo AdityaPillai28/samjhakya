@@ -610,6 +610,12 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     res.json({ ok: true });
   });
 
+  // Direct entry to the nurse dashboard: no PIN. Set REQUIRE_NURSE_PIN=1 to turn the PIN gate back on.
+  app.post('/api/nurse/enter', (_req, res) => {
+    if (process.env.REQUIRE_NURSE_PIN === '1') return res.status(403).json({ ok: false, error: 'PIN required' });
+    res.json({ ok: true, token: auth.issue() });
+  });
+
   app.post('/api/pin', (req, res) => {
     const ip = req.ip || 'unknown';
     if (auth.isLockedOut(ip)) return res.status(429).json({ ok: false, error: 'too many wrong PINs — wait 5 minutes' });

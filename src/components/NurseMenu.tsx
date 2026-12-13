@@ -18,7 +18,7 @@ export function NurseMenu({
     <div className="fixed inset-0 z-[60] bg-ink/40 backdrop-blur-sm animate-backdrop grid place-items-center p-4" role="dialog" aria-modal="true" aria-label="Nurse menu">
       <div className="liquid-modal rounded-[24px] w-full max-w-sm p-5 text-slate-900 animate-modal">
         {!ok ? (
-          <PinPad hint="Enter the 4-digit PIN to leave family mode." onSuccess={() => setOk(true)} onCancel={onClose} />
+          <PinPad autoEnter hint="Enter the 4-digit PIN to leave family mode." onSuccess={() => setOk(true)} onCancel={onClose} />
         ) : (
           <>
             <h2 className="font-display text-2xl mb-4">Nurse menu</h2>

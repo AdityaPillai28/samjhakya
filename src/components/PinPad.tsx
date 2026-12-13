@@ -1,11 +1,26 @@
 // 4-digit nurse PIN pad. A correct PIN signs this tab in as nurse (server-issued token).
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { api } from '../api';
 
-export function PinPad({ onSuccess, onCancel, hint }: { onSuccess: () => void; onCancel?: () => void; hint?: string }) {
+export function PinPad({ onSuccess, onCancel, hint, autoEnter }: { onSuccess: () => void; onCancel?: () => void; hint?: string; autoEnter?: boolean }) {
   const [pin, setPin] = useState('');
   const [err, setErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // Direct entry: the server opens the nurse dashboard without a PIN unless REQUIRE_NURSE_PIN=1.
+  const [entering, setEntering] = useState(!!autoEnter);
+  useEffect(() => {
+    if (!autoEnter) return;
+    let live = true;
+    api
+      .enterNurse()
+      .then((ok) => ok && live && onSuccess())
+      .catch(() => {})
+      .finally(() => live && setEntering(false));
+    return () => {
+      live = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [autoEnter]);
 
   const press = async (d: string) => {
     if (busy) return;
@@ -27,6 +42,8 @@ export function PinPad({ onSuccess, onCancel, hint }: { onSuccess: () => void; o
       setBusy(false);
     }
   };
+
+  if (entering) return <p className="text-center text-sm text-slate-500 py-6">Opening the nurse dashboard…</p>;
 
   return (
     <div>

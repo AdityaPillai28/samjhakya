@@ -270,7 +270,7 @@ function NurseSignIn() {
           <p className="mt-3 text-sm text-ink-500">Cardiology · Ward 4B · nurse sign-in</p>
         </div>
         <div className="liquid-modal rounded-[24px] p-5 text-slate-900">
-          <PinPad hint="Enter the ward PIN to open the worklist." onSuccess={() => {}} />
+          <PinPad autoEnter hint="Enter the ward PIN to open the worklist." onSuccess={() => {}} />
         </div>
         <Footer />
       </div>

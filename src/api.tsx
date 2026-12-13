@@ -131,6 +131,12 @@ export const api = {
     if (r.ok && r.token) nurseToken.set(r.token);
     return r.ok;
   },
+  /** Opens the nurse dashboard without a PIN (unless the server sets REQUIRE_NURSE_PIN=1). */
+  enterNurse: async () => {
+    const r = await post<{ ok: boolean; token?: string }>('/api/nurse/enter');
+    if (r.ok && r.token) nurseToken.set(r.token);
+    return r.ok;
+  },
   signOut: () => nurseToken.set(null),
   // Patient & nurse-authored plan CRUD + EHR import
   createPatient: (

@@ -29,7 +29,7 @@ export default function StoryPage() {
             <p className="mt-3 text-sm text-ink-500">The story runs on the real desk. Enter the ward PIN once.</p>
           </div>
           <div className="liquid-modal p-5">
-            <PinPad hint="Ward PIN" onSuccess={() => {}} />
+            <PinPad autoEnter hint="Ward PIN" onSuccess={() => {}} />
           </div>
         </div>
       </div>
