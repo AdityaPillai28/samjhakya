@@ -135,6 +135,7 @@ describe('Express API & SPA routes end-to-end', () => {
       aiGrader: 'off',
       speechProvider: 'webspeech',
       ivrEnabled: false,
+      liveAgent: false,
       pillReader: 'ocr',
     });
 

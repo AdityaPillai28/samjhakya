@@ -108,12 +108,12 @@ describe('SessionEngine — demo scenarios through the real engine', () => {
     expect(v.outcomes[0].outcome).toBe('needs_review');
   });
 
-  it('out-of-plan question → "Yeh main nurse ko bata deta hoon", logged, item re-asked', async () => {
+  it('out-of-plan question → "Yeh hum nurse ko bata dete hain", logged, item re-asked', async () => {
     const f = fakeIO(['Kya papa chai pee sakte hain?', 'Roz nashte ke baad, ek saal, doctor bole tabhi band']);
     const e = new SessionEngine({ kind: 'discharge', lang: 'hi', items: [plan[0]] }, f.io);
     await e.run();
     expect(f.questions).toHaveLength(1);
-    expect(f.spoken).toContain('Yeh main nurse ko bata deta hoon.');
+    expect(f.spoken).toContain('Yeh hum nurse ko bata dete hain.');
     expect(f.attempts.map((a) => a.verdict)).toEqual(['understood']);
   });
 

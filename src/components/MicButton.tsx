@@ -5,8 +5,8 @@ import { OrbSlot, type OrbTone } from './OrbSlot';
 
 export const MIC_LABELS: Record<MicState, Record<Lang, string>> = {
   idle: { hi: 'Shuru karne ke liye dabaiye', en: 'Tap to begin', kn: 'ಪ್ರಾರಂಭಿಸಲು ಒತ್ತಿ' },
-  listening: { hi: 'Boliye… main sun raha hoon', en: 'Speak… I am listening', kn: 'ಮಾತನಾಡಿ… ಕೇಳುತ್ತಿದ್ದೇನೆ' },
-  thinking: { hi: 'Samajh raha hoon…', en: 'Understanding…', kn: 'ಅರ್ಥ ಮಾಡಿಕೊಳ್ಳುತ್ತಿದ್ದೇನೆ…' },
+  listening: { hi: 'Boliye… hum sun rahe hain', en: 'Speak… I am listening', kn: 'ಮಾತನಾಡಿ… ಕೇಳುತ್ತಿದ್ದೇನೆ' },
+  thinking: { hi: 'Samajh rahe hain…', en: 'Understanding…', kn: 'ಅರ್ಥ ಮಾಡಿಕೊಳ್ಳುತ್ತಿದ್ದೇನೆ…' },
   speaking: { hi: 'Suniye…', en: 'Listen…', kn: 'ಕೇಳಿ…' },
   error: { hi: 'Phir se boliye', en: 'Please say it again', kn: 'ಮತ್ತೊಮ್ಮೆ ಹೇಳಿ' },
 };

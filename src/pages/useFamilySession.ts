@@ -13,7 +13,7 @@ import { DemoSpeechProvider, SCENARIOS, type ScenarioId } from '../speech/demoSp
 export const UI_TEXT: Record<string, Record<Lang, string>> = {
   hello: { hi: 'Namaste', en: 'Hello', kn: 'ನಮಸ್ಕಾರ' },
   intro: {
-    hi: 'Main ghar ki dawaiyon ke baare mein kuch sawaal poochhunga. Jawab bolkar dijiye — apne shabdon mein.',
+    hi: 'Hum ghar ki dawaiyon ke baare mein kuch sawaal poochhenge. Jawab bolkar dijiye — apne shabdon mein.',
     en: 'I will ask a few questions about the medicines at home. Answer by speaking, in your own words.',
     kn: 'ಮನೆಯ ಔಷಧಿಗಳ ಬಗ್ಗೆ ಕೆಲವು ಪ್ರಶ್ನೆ ಕೇಳುತ್ತೇನೆ. ನಿಮ್ಮ ಮಾತಿನಲ್ಲಿ ಹೇಳಿ.',
   },

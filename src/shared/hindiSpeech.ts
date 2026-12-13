@@ -8,14 +8,14 @@
 
 export const HINDI_DEVANAGARI: Record<string, string> = {
   // ---- engine phrases ----
-  'Namaste. Main aapse ghar ki dawaiyon ke baare mein kuch sawaal poochhunga. Apne shabdon mein jawab dijiye.':
-    'नमस्ते। मैं आपसे घर की दवाइयों के बारे में कुछ सवाल पूछूँगा। अपने शब्दों में जवाब दीजिए।',
-  'Namaste, main hospital se bol raha hoon. Ghar par papa kaise hain, yeh jaanne ke liye kuch sawaal.':
-    'नमस्ते, मैं हॉस्पिटल से बोल रहा हूँ। घर पर पापा कैसे हैं, यह जानने के लिए कुछ सवाल।',
+  'Namaste. Hum aapse ghar ki dawaiyon ke baare mein kuch sawaal poochhenge. Apne shabdon mein jawab dijiye.':
+    'नमस्ते। हम आपसे घर की दवाइयों के बारे में कुछ सवाल पूछेंगे। अपने शब्दों में जवाब दीजिए।',
+  'Namaste, hum hospital se bol rahe hain. Ghar par papa kaise hain, yeh jaanne ke liye kuch sawaal.':
+    'नमस्ते, हम हॉस्पिटल से बोल रहे हैं। घर पर पापा कैसे हैं, यह जानने के लिए कुछ सवाल।',
   'Bilkul sahi.': 'बिल्कुल सही।',
-  'Koi baat nahi, main phir se samjhata hoon.': 'कोई बात नहीं, मैं फिर से समझाता हूँ।',
+  'Koi baat nahi, hum phir se samjhate hain.': 'कोई बात नहीं, हम फिर से समझाते हैं।',
   'Is baare mein nurse aapse khud baat karengi.': 'इस बारे में नर्स आपसे ख़ुद बात करेंगी।',
-  'Yeh main nurse ko bata deta hoon.': 'यह मैं नर्स को बता देता हूँ।',
+  'Yeh hum nurse ko bata dete hain.': 'यह हम नर्स को बता देते हैं।',
   'Maaf kijiye, theek se sunai nahi diya. Phir se boliye.': 'माफ़ कीजिए, ठीक से सुनाई नहीं दिया। फिर से बोलिए।',
   'Phir se boliye.': 'फिर से बोलिए।',
   'Abhi 108 par call kijiye.': 'अभी एक सौ आठ पर कॉल कीजिए।',
