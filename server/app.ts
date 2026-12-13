@@ -6,10 +6,6 @@ import { fileURLToPath } from 'node:url';
 import type { Store } from './store';
 import { aiEnabled, gradeWithAi, suggestInstructionPlan } from './aiGrader';
 import { NurseAuth } from './auth';
-import { registerCareRoutes } from './care';
-import { registerCaseRoutes } from './cases';
-import { registerLineCallRoutes } from './lineCall';
-import { publicState } from './privacy';
 import { ivrBaseUrl, ivrEnabled, IvrManager, normalizeE164, verifyTwilioSignature } from './ivr';
 import { activeSpeechProvider, synthesizeSpeech, transcribeSpeech } from './speechProxy';
 import { parseEhrPayload } from '../src/shared/ehrImport';
@@ -18,7 +14,7 @@ import { gradeRule } from '../src/shared/ruleGrader';
 import { combineGrades } from '../src/shared/grade';
 import { matchStrip } from '../src/shared/pillMatch';
 import { decodeImageDataUrl, isImageRef, pillImagePath, readStrip, savePillImage, visionEnabled } from './pillVision';
-import type { DbState, Lang, PillCheck, PillStatus, SessionKind, Verdict } from '../src/shared/types';
+import type { Lang, PillCheck, PillStatus, SessionKind, Verdict } from '../src/shared/types';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = [path.resolve(__dirname, '../dist'), path.resolve(process.cwd(), 'dist')].find((d) => fs.existsSync(d));
@@ -68,9 +64,8 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     res.json({ ok: true, aiGrader: aiEnabled ? 'on' : 'off', speechProvider: activeSpeechProvider(), ivrEnabled, pillReader: visionEnabled ? 'vision' : 'ocr' });
   });
 
-  // Signed-in nurses get everything; anyone else gets masked numbers and initials for real people.
-  app.get('/api/state', (req, res) => {
-    res.set('cache-control', 'no-store').json(auth.isNurse(req) ? store.snapshot : publicState(store.snapshot));
+  app.get('/api/state', (_req, res) => {
+    res.json(store.snapshot);
   });
 
   // ---------- Server-Sent Events: whole state on every change ----------
@@ -82,9 +77,7 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
       'x-accel-buffering': 'no',
     });
     res.flushHeaders();
-    // EventSource cannot send headers, so the token may come as ?token=. It is checked on every push
-    // (a token that expires mid-shift stops showing full data) and never logged.
-    const send = (s: DbState) => res.write(`event: state\ndata: ${JSON.stringify(auth.isNurse(req, { allowQuery: true }) ? s : publicState(s))}\n\n`);
+    const send = (s: unknown) => res.write(`event: state\ndata: ${JSON.stringify(s)}\n\n`);
     const sendCalls = (c: unknown) => res.write(`event: ivr\ndata: ${JSON.stringify(c)}\n\n`);
     send(store.snapshot);
     sendCalls(ivr.liveView());
@@ -147,7 +140,6 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     if (!p) return res.status(404).end();
     res.set('cache-control', 'private, max-age=3600').type('jpeg').sendFile(p);
   });
-  registerCareRoutes(app, { store, nurse, openCase: store.openCase });
 
   // ---------- session / attempts / alerts / questions ----------
   app.post('/api/patients/:id/session', (req, res) => {
@@ -223,7 +215,7 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     if (!patient) return res.status(404).json({ error: 'unknown patient' });
     if (!transcript) return res.status(400).json({ error: 'empty question' });
     const lang: Lang = b.lang === 'en' || b.lang === 'kn' || b.lang === 'hi' ? b.lang : patient.language;
-    const { result, question, case: opened } = store.askLine({
+    const { result, question } = store.askLine({
       patientId: patient.id,
       transcript,
       lang,
@@ -237,7 +229,6 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
       questionId: question.id,
       answerId: result.kind === 'approved' ? result.answer.id : undefined,
       instructionId: result.kind === 'plan' ? result.instruction.id : undefined,
-      case: opened,
     });
   });
 
@@ -268,8 +259,7 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     if (!slot) return res.status(400).json({ error: 'bad slot' });
     // Reminder calls are outbound: only with the family's recorded consent.
     const patient = store.snapshot.patients.find((p) => p.id === b.patient_id);
-    // A dose the family ticks on its own phone (self) is not a call.
-    if (patient && b.self !== true && !mayCall(patient.consent)) return res.status(409).json({ error: 'no consent to call this family' });
+    if (patient && !mayCall(patient.consent)) return res.status(409).json({ error: 'no consent to call this family' });
     const out = store.recordDose({
       patientId: str(b.patient_id, 100),
       instructionId: str(b.instruction_id, 200),
@@ -279,9 +269,6 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     if (!out) return res.status(404).json({ error: 'no such dose in the plan' });
     res.json(out);
   });
-
-  // ---------- problem cases: open -> taken -> answered -> solved by understanding ----------
-  registerCaseRoutes(app, { store, nurse });
 
   app.post('/api/alerts/:id/resolve', nurse, (req, res) => {
     if (!store.resolveAlert(req.params.id)) return res.status(404).json({ error: 'unknown alert' });
@@ -338,8 +325,7 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     if (typeof b.condition === 'string') patch.condition = str(b.condition, 200).trim();
     if (typeof b.caregiver === 'string') patch.caregiver = str(b.caregiver, 120).trim();
     if (typeof b.caregiver_relation === 'string') patch.caregiver_relation = str(b.caregiver_relation, 60).trim();
-    // A masked number from a signed-out screen must never overwrite the real one.
-    if (typeof b.phone === 'string' && !b.phone.includes('•')) patch.phone = str(b.phone, 40).trim();
+    if (typeof b.phone === 'string') patch.phone = str(b.phone, 40).trim();
     if (isLang(b.language)) patch.language = b.language;
     if (typeof b.discharge_date === 'string') patch.discharge_date = str(b.discharge_date, 20).trim();
     const updated = store.updatePatient(req.params.id, patch);
@@ -511,9 +497,6 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     const xml = await ivr.handleGather(callId, speechResult, baseUrl);
     res.type('text/xml').send(xml);
   });
-
-  // Families calling in, and the call back that closes a case on understanding.
-  registerLineCallRoutes(app, { store, ivr, nurse, reqBaseUrl });
 
   app.post('/api/ivr/status', (req, res) => {
     const callId = String(req.query.callId ?? '');

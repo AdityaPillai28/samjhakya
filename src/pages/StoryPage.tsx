@@ -6,7 +6,6 @@ import { api, useNurseSignedIn, useStore } from '../api';
 import { Wordmark } from '../components/common';
 import { CheckIcon, CloseIcon } from '../components/Icons';
 import { PinPad } from '../components/PinPad';
-import { checkPoints } from '../shared/cases/engine';
 import { answerCase, nursePost, OWNER_LABEL, timeLeft, useNow } from '../components/desk/cases';
 import { CLOSING, SAID, SAMPLE_DOCTOR_ANSWER, STEPS, STORY_LANG, STORY_PATIENT_ID, STORY_PEOPLE } from '../components/story/script';
 import type { CareCase, ConfirmResult } from '../shared/cases/types';
@@ -121,8 +120,7 @@ function Stage() {
         if (!c) throw new Error('The case is not on the desk yet.');
         const text = answer.trim() || SAMPLE_DOCTOR_ANSWER;
         if (!answer.trim()) setAnswer(text);
-        const sent = await answerCase(c.id, text, checkPoints(c));
-        if (!sent.check) throw new Error('This answer stops the medicine, so the app hands it to a person. Press R and dictate an answer that keeps it going.');
+        const sent = await answerCase(c.id, text, c.check?.key_elements.map((k) => k.name) ?? []);
         setStep(4);
         push({ who: 'app', text: sent.answer ?? text });
         await say(sent.answer ?? text);
@@ -167,7 +165,6 @@ function Stage() {
     setError('');
     try {
       await nursePost(`/api/patients/${STORY_PATIENT_ID}/clear`);
-      await nursePost(`/api/care/${STORY_PATIENT_ID}/clear`);
     } catch (e) {
       setError(`Could not clear the story: ${(e as Error).message}`);
     }
@@ -239,7 +236,7 @@ function Stage() {
 
 function findCase(state: DbState | null, id: string | null): CareCase | undefined {
   if (!state || !id) return undefined;
-  return state.cases.find((x) => x.id === id);
+  return (state as DbState & { cases?: CareCase[] }).cases?.find((x) => x.id === id);
 }
 
 // ---------- frame ----------
@@ -512,9 +509,9 @@ function DeskSide({
                 placeholder="Click here and dictate with Wispr Flow, then press Enter."
                 className="mt-2 block w-full rounded-2xl border-2 border-med-600 px-5 py-4 text-[24px] leading-snug text-ink placeholder:text-ink-400 focus:outline-none focus:ring-4 focus:ring-med-100"
               />
-              {checkPoints(c).length > 0 && (
+              {c.check && (
                 <p className="mt-3 text-[18px] text-ink-700">
-                  She must be able to say back: <b className="font-semibold">{checkPoints(c).join(' · ')}</b>
+                  She must be able to say back: <b className="font-semibold">{c.check.key_elements.map((k) => k.name).join(' · ')}</b>
                 </p>
               )}
             </div>

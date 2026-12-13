@@ -41,8 +41,6 @@ What the projector shows during a call: *Dialling → Ringing → Answered*, eve
 
 > At the bedside (teach-back), *"chest pain"* in an answer is a misunderstanding to correct. Only the follow-up call treats symptoms as an emergency. Pick **Follow-up** for the 108 moment.
 
-8. **Let a judge call *us*.** In the Twilio console, open your number → Voice → "A call comes in" → Webhook, `POST`, `https://<your tunnel>/api/ivr/inbound`. An unknown caller reaches the sample patient Ramesh (change with `LINE_DEMO_PATIENT`). Say the dentist sentence and watch the case appear. Calling a US number from India is charged as an international call, so test from your own phone first.
-
 ## 2. Field study: real families tonight (≈ 2–3 hours, the biggest lever)
 
 1. Sidebar → **Field study** → add each person (name or initials, phone, language). 8–12 people; include 2–3 over 50; mix Hindi, Kannada, English and code-mixed.
@@ -60,12 +58,6 @@ If a language does badly, say so and say what you'd fix. Juries trust honesty.
 - **Open jury mode** (it closes itself after 45 minutes). A judge scans, types a name, taps a language and does the blood-thinner teach-back. The board fills live; a chime plays on every misunderstanding caught.
 - Jury sessions stay out of the worklist and Outcomes. **Clear** removes them.
 - Risk: venue Wi-Fi and phone browsers. iPhone Safari speech recognition is unreliable; Android Chrome works best. Keep it a bonus, never the main act.
-
-## 3b. The dentist story on the projector
-
-Open **`/story`**, enter the ward PIN once, press F11. **Space** = next (or skip the voice), **R** = start again. Everything is real: the case, the grading, the voice.
-At step 3, click the box and dictate the doctor's answer with Wispr Flow, then press Enter. Leaving it empty uses the sample answer. **The answer must keep the tablet going**: if it says "stop", the app hands the case to a person, by design.
-To show the family's side on a real phone instead, open `/home/ramesh` on it and answer from `/nurse`.
 
 ## 4. The 3-minute take (rehearse it 10 times, with crowd noise playing)
 

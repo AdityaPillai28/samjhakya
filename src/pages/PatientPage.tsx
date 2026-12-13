@@ -26,7 +26,7 @@ import { CallPhoneModal, LiveCallSlot } from '../components/LiveCall';
 import { CareJourneyCard } from '../components/CareJourney';
 import { AdherenceCard, ALERT_TITLE, AlertCard, FamilyQuestions } from '../components/HomeCare';
 import { patientLangLabel } from '../shared/seed';
-import { OWNER_LABEL, timeLeft } from '../components/desk/cases';
+import { casesFrom, OWNER_LABEL, timeLeft } from '../components/desk/cases';
 import { MAX_RETRIES, orderItems } from '../shared/engine';
 import { computeValidationStats, exportValidationCsv } from '../shared/validation';
 import type { Alert, Attempt, DbState, Instruction, Patient, SessionKind, Verdict } from '../shared/types';
@@ -85,7 +85,7 @@ export default function PatientPage() {
     .filter((a) => a.patient_id === id && !a.resolved)
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
   const mine = <T extends { patient_id: string }>(xs: T[]) => xs.filter((x) => x.patient_id === p.id);
-  const { cases } = state;
+  const { cases } = casesFrom(state);
   const openCases = cases.filter((c) => c.patient_id === p.id && c.status !== 'solved');
 
   return (
@@ -122,7 +122,7 @@ export default function PatientPage() {
           <MoreMenu
             items={[
               { label: 'Simulate day-3 call', icon: <PhoneIcon width={14} height={14} />, onClick: () => navigate(`/call/${p.id}`) },
-              { label: 'Open the family’s phone', icon: <MicSmallIcon width={14} height={14} />, onClick: () => navigate(`/home/${p.id}`) },
+              { label: 'Open the family voice line', icon: <MicSmallIcon width={14} height={14} />, onClick: () => navigate(`/line/${p.id}`) },
               {
                 label: ivrEnabled ? 'Call a phone' : 'Call a phone (Twilio not set up)',
                 icon: <PhoneIcon width={14} height={14} />,
@@ -304,7 +304,7 @@ function Timeline({ state, patientId }: { state: DbState; patientId: string }) {
     out.push({ at: q.created_at, text: q.status === 'answered' ? 'Question, answered by the ward' : q.status === 'auto' ? 'Question, answered by voice' : 'Question for the ward', quote: q.transcript });
   for (const d of state.doses.filter((x) => x.patient_id === patientId))
     out.push({ at: d.created_at, text: `Dose reminder, ${d.medicine} (${d.slot}): ${d.status}`, tone: d.status === 'missed' ? 'danger' : 'plain' });
-  const { cases } = state;
+  const { cases } = casesFrom(state);
   for (const c of cases.filter((x) => x.patient_id === patientId))
     for (const e of c.events) out.push({ at: e.at, text: `${OWNER_LABEL[e.who]}${e.verdict ? ` · ${e.verdict === 'understood' ? 'explained back' : e.verdict}` : ''}`, quote: e.text, tone: e.verdict === 'understood' ? 'good' : e.verdict === 'wrong' ? 'danger' : 'plain' });
   out.sort((a, b) => b.at.localeCompare(a.at));

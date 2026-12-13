@@ -297,8 +297,6 @@ describe('family voice line, dose reminders, escalation (API)', () => {
     const { app, store } = makeTestApp();
     // no consent yet → no reminder calls
     expect((await invokeApp(app, 'POST', '/api/doses', { patient_id: 'ramesh', instruction_id: 'ramesh-i2', slot: 'afternoon', transcript: 'haan' })).status).toBe(409);
-    // ticking a dose on the family's own phone is not a call
-    expect((await invokeApp(app, 'POST', '/api/doses', { patient_id: 'ramesh', instruction_id: 'ramesh-i2', slot: 'afternoon', transcript: 'haan', self: true })).status).toBe(200);
     expect((await invokeApp(app, 'POST', '/api/patients/ramesh/consent', { transcript: 'hmm' })).json().status).toBe('unclear');
     expect((await invokeApp(app, 'POST', '/api/patients/ramesh/consent', { transcript: 'Haan, theek hai' })).json().status).toBe('granted');
     expect(store.snapshot.patients.find((p) => p.id === 'ramesh')?.consent?.transcript).toBe('Haan, theek hai');
