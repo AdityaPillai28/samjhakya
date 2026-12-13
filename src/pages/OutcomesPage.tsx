@@ -47,14 +47,6 @@ export default function OutcomesPage() {
         </p>
       </section>
 
-      <h2 className="eyebrow mb-2">Problems from home: closed on understanding</h2>
-      <section className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-6">
-        <Stat label="Solved with understanding proven" value={String(o.cases.provenUnderstood)} sub="the family explained the answer back correctly" tone={o.cases.provenUnderstood ? 'good' : 'plain'} />
-        <Stat label="Wrong first, then corrected" value={String(o.cases.wrongThenRight)} sub="a plain yes would have missed these" />
-        <Stat label="Median time to solve" value={o.cases.medianSolveMin === null ? '—' : `${o.cases.medianSolveMin} min`} sub={`${o.cases.solved} of ${o.cases.opened} problems solved`} />
-        <Stat label="Overdue now" value={String(o.cases.overdue)} sub="passed one owner up" tone={o.cases.overdue ? 'bad' : 'plain'} />
-      </section>
-
       <h2 className="eyebrow mb-2">At discharge: understanding, measured</h2>
       <section className="grid grid-cols-2 xl:grid-cols-4 gap-3 sm:gap-4 mb-6">
         <Stat label="Families checked at the bedside" value={`${o.checkedAtBedside}/${o.patients}`} />

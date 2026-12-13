@@ -3,17 +3,22 @@ import { useEffect, useState } from 'react';
 import { nurseToken } from '../../api';
 import type { CareCase, CaseOwner, CaseKind } from '../../shared/cases/types';
 import type { DbState, Lang, Patient } from '../../shared/types';
+import { standInCases } from './standInCases';
 
 export type Bucket = 'now' | 'waiting' | 'family' | 'solved';
 
-/** The app may not close this one: the answer changes a medicine, so a person phones and hears it back. */
-export const byPhone = (c: CareCase) => c.status === 'answered' && c.facts.confirm_by === 'phone';
+/** Cases from the engine when it is on this server; otherwise the stand-in (see standInCases.ts). */
+export function casesFrom(state: DbState): { cases: CareCase[]; engine: boolean } {
+  const real = (state as DbState & { cases?: CareCase[] }).cases;
+  if (Array.isArray(real)) return { cases: real, engine: true };
+  return { cases: standInCases(state), engine: false };
+}
 
 const isToday = (iso: string | undefined, now: number) => !!iso && new Date(iso).toDateString() === new Date(now).toDateString();
 
 export function bucketOf(c: CareCase, now: number): Bucket | null {
   if (c.status === 'solved') return isToday(c.solved_at, now) ? 'solved' : null;
-  if (c.status === 'answered' && !byPhone(c)) return 'family';
+  if (c.status === 'answered') return 'family';
   return c.urgency === 'now' || new Date(c.due_at).getTime() <= now ? 'now' : 'waiting';
 }
 
@@ -92,6 +97,8 @@ export function dayAtHome(p: Patient, now: number): number | null {
  * holds (condition, critical medicines, the instruction the case is about). Nothing is invented.
  */
 export function factsFor(c: CareCase, state: DbState): [string, string][] {
+  const engineFacts = Object.entries(c.facts ?? {}).filter(([, v]) => v);
+  if (engineFacts.length) return engineFacts.map(([k, v]) => [k.replace(/_/g, ' '), v]);
   const p = state.patients.find((x) => x.id === c.patient_id);
   const out: [string, string][] = [];
   if (p) out.push(['Condition', p.condition]);
@@ -101,23 +108,8 @@ export function factsFor(c: CareCase, state: DbState): [string, string][] {
     .filter((i) => i.patient_id === c.patient_id && i.critical && i.medication)
     .map((i) => `${i.medication!.generic}${i.medication!.strength ? ` ${i.medication!.strength}` : ''}`);
   if (crit.length) out.push(['Critical medicines', [...new Set(crit)].join(', ')]);
-  const doses = state.doses.filter((d) => d.patient_id === c.patient_id && d.status !== 'unclear').sort((a, b) => b.created_at.localeCompare(a.created_at));
-  if (doses[0]) out.push(['Last dose checked', `${doses[0].medicine}, ${doses[0].slot}, ${doses[0].status === 'taken' ? 'given' : 'missed'}`]);
-  for (const [k, label] of FACT_LABEL) if (c.facts[k]) out.push([label, c.facts[k]]);
   return out;
 }
-
-/** Engine facts worth a clinician's eyes. Internal ones (question_id, confirm_by …) stay internal. */
-const FACT_LABEL: [string, string][] = [
-  ['sign', 'Danger sign'],
-  ['symptom', 'Symptom'],
-  ['finding', 'What we found'],
-  ['asked_by', 'Asked by'],
-  ['source', 'Came from'],
-  ['problem', 'Problem'],
-  ['reason', 'Reason'],
-  ['tablets_left', 'Tablets left'],
-];
 
 /** POST as the signed-in nurse. Throws with the server's message. */
 export async function nursePost<T>(path: string, body: unknown = {}): Promise<T> {
@@ -137,7 +129,5 @@ export async function nursePost<T>(path: string, body: unknown = {}): Promise<T>
 }
 
 export const takeCase = (id: string, owner?: CaseOwner) => nursePost<CareCase>(`/api/cases/${encodeURIComponent(id)}/take`, owner ? { owner } : {});
-export const confirmByPhone = (id: string, transcript: string) => nursePost<CareCase>(`/api/cases/${encodeURIComponent(id)}/confirm-by-phone`, { transcript });
-export const callWithAnswer = (id: string) => nursePost<{ mode: 'twilio' | 'simulated'; message?: string }>(`/api/cases/${encodeURIComponent(id)}/call`);
 export const answerCase = (id: string, text: string, say_back: string[]) =>
   nursePost<CareCase>(`/api/cases/${encodeURIComponent(id)}/answer`, { text, say_back });

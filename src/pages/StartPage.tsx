@@ -22,7 +22,7 @@ export default function StartPage() {
           </p>
 
           <div className="mt-9 grid gap-3 sm:grid-cols-3 max-w-2xl">
-            <Choice to="/home/ramesh" title="I’m family" body="Ask by voice. No typing." primary />
+            <Choice to="/line/ramesh" title="I’m family" body="Ask by voice. No typing." primary />
             <Choice to="/nurse" title="I’m the hospital" body="The desk, with the ward PIN." />
             <Choice to="/story" title="See the story" body="Day 5, the dentist." />
           </div>

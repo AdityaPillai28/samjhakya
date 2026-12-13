@@ -116,9 +116,7 @@ const TOOLS: { to: string; label: string; icon: ReactNode }[] = [
   { to: '/story', label: 'The story (stage)', icon: <PulseIcon width={16} height={16} /> },
   { to: '/session/ramesh', label: 'Bedside voice check', icon: <MicSmallIcon width={16} height={16} /> },
   { to: '/call/ramesh', label: 'Day-3 call', icon: <PhoneIcon width={16} height={16} /> },
-  { to: '/home/ramesh', label: 'Family’s phone', icon: <MicSmallIcon width={16} height={16} /> },
-  { to: '/circle/ramesh', label: 'Family page', icon: <MicSmallIcon width={16} height={16} /> },
-  { to: '/line/ramesh', label: 'Family voice line (old)', icon: <MicSmallIcon width={16} height={16} /> },
+  { to: '/line/ramesh', label: 'Family voice line', icon: <MicSmallIcon width={16} height={16} /> },
   { to: '/field', label: 'Field study', icon: <CheckIcon width={16} height={16} /> },
   { to: '/jury', label: 'Jury mode', icon: <GridIcon width={16} height={16} /> },
 ];
