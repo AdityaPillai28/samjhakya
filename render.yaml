@@ -32,3 +32,5 @@ services:
         value: auto
       - key: SARVAM_API_KEY
         sync: false
+      - key: DEMO_PHONE
+        sync: false

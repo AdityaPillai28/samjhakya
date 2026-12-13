@@ -58,9 +58,27 @@ function migrateTemplateKeys(state: DbState) {
   }
 }
 
+/**
+ * DEMO_PHONE (env, never in the repo): the number Ramesh Kumar's family is called on, so a demo call rings
+ * your own phone without typing it each time. A bare 10-digit Indian number gets +91.
+ */
+export function demoPhone(raw = process.env.DEMO_PHONE): string | null {
+  const digits = (raw ?? '').replace(/[^\d+]/g, '');
+  if (!digits) return null;
+  if (/^\d{10}$/.test(digits)) return `+91 ${digits.slice(0, 5)} ${digits.slice(5)}`;
+  return digits.startsWith('+') ? digits : `+${digits}`;
+}
+
+function applyDemoPhone(s: DbState): void {
+  const phone = demoPhone();
+  const ramesh = phone ? s.patients.find((p) => p.id === 'ramesh') : undefined;
+  if (ramesh && phone) ramesh.phone = phone;
+}
+
 /** The fictional ward with its signed sample plans. */
 function freshState(): DbState {
   const s = seedState();
+  applyDemoPhone(s);
   for (const p of s.patients) {
     const plan = samplePlan(p.id, s.instructions.filter((i) => i.patient_id === p.id), new Date().toISOString());
     s.plans.push(plan);
@@ -102,6 +120,7 @@ export class Store {
           parsed.cases ??= [];
           // a server restart ends any session that was running
           parsed.patients.forEach((p) => (p.active_session = null));
+          applyDemoPhone(parsed);
           console.log(`[store] loaded ${this.dbFile}`);
           return parsed;
         }
