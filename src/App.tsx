@@ -1,7 +1,6 @@
-import { useEffect } from 'react';
+import { Suspense, lazy, useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
 import NurseDashboard, { DeskPage, PatientsPage } from './pages/NurseDashboard';
-import StartPage from './pages/StartPage';
 import StoryPage from './pages/StoryPage';
 import PatientPage from './pages/PatientPage';
 import PlanPage from './pages/PlanPage';
@@ -19,6 +18,9 @@ import HomePage from './pages/HomePage';
 import { ErrorBoundary, PageCrash } from './components/ErrorBoundary';
 import { MicDeniedPage, NotFoundPage, UnsupportedPage } from './pages/InfoPages';
 
+// The landing page brings its own animation libraries and stylesheet: loaded only when "/" is opened.
+const LandingPage = lazy(() => import('./pages/LandingPage'));
+
 export default function App() {
   const location = useLocation();
 
@@ -30,7 +32,14 @@ export default function App() {
     <div key={location.pathname} className="min-h-full animate-page">
       <ErrorBoundary resetKey={location.pathname} fallback={(error) => <PageCrash error={error} />}>
         <Routes location={location}>
-          <Route path="/" element={<StartPage />} />
+          <Route
+            path="/"
+            element={
+              <Suspense fallback={null}>
+                <LandingPage />
+              </Suspense>
+            }
+          />
           <Route path="/nurse" element={<NurseDashboard />} />
           <Route path="/desk" element={<DeskPage />} />
           <Route path="/patients" element={<PatientsPage />} />
