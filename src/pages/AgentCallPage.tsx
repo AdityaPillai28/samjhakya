@@ -61,7 +61,10 @@ export default function AgentCallPage() {
     });
   }
 
-  useEffect(() => logEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' }), [lines, heard]);
+  // Braces matter: newer Chrome returns a promise from scrollIntoView, and React would call it as a cleanup.
+  useEffect(() => {
+    logEnd.current?.scrollIntoView({ behavior: 'smooth', block: 'end' });
+  }, [lines, heard]);
   useEffect(
     () => () => {
       stopped.current = true;
