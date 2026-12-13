@@ -64,8 +64,9 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
   app.use('/api/pill', express.json({ limit: '2.5mb' }));
   app.use('/api/ivr', express.urlencoded({ extended: false }));
   // Twilio's webhooks, one line each: what to look at first when a phone call misbehaves.
-  app.use(['/api/ivr/twiml', '/api/ivr/gather', '/api/ivr/record', '/api/ivr/status', '/api/ivr/relay-done'], (req, res, next) => {
+  app.use(['/api/ivr/twiml', '/api/ivr/gather', '/api/ivr/continue', '/api/ivr/record', '/api/ivr/status', '/api/ivr/relay-done'], (req, res, next) => {
     const b = req.body ?? {};
+    const t0 = Date.now();
     const route = req.originalUrl.split('?')[0];
     const heard =
       route === '/api/ivr/gather'
@@ -75,7 +76,7 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
         : '';
     const recorded = route === '/api/ivr/record' ? `recorded ${b.RecordingDuration ?? '?'}s` : '';
     const extra = [b.CallStatus, heard, recorded, b.SessionStatus, b.ErrorCode && `error ${b.ErrorCode}: ${b.ErrorMessage ?? ''}`].filter(Boolean).join(' · ');
-    res.on('finish', () => console.log(`[twilio] ${req.method} ${route} → ${res.statusCode}${extra ? ` (${extra})` : ''}`));
+    res.on('finish', () => console.log(`[twilio] ${req.method} ${route} → ${res.statusCode} in ${Date.now() - t0}ms${extra ? ` (${extra})` : ''}`));
     next();
   });
   app.use(express.json({ limit: '200kb' }));
@@ -507,6 +508,15 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     const callId = String(req.query.callId ?? '');
     const xml = await ivr.handleStart(callId, baseUrl);
     res.type('text/xml').send(xml);
+  });
+
+  // A reply was still being made when Twilio needed an answer: the call held for a moment and comes back here.
+  app.post('/api/ivr/continue', async (req, res) => {
+    const baseUrl = ivrBaseUrl(reqBaseUrl(req));
+    if (!verifyTwilioSignature(`${baseUrl}${req.originalUrl}`, req.body ?? {}, String(req.get('x-twilio-signature') ?? ''))) {
+      return res.status(403).send('Invalid Twilio signature');
+    }
+    res.type('text/xml').send(await ivr.handleContinue(String(req.query.callId ?? ''), baseUrl));
   });
 
   app.post('/api/ivr/gather', async (req, res) => {

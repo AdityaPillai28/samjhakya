@@ -28,11 +28,17 @@ const TWILIO_SID = (process.env.TWILIO_ACCOUNT_SID || '').trim();
 const TWILIO_TOKEN = (process.env.TWILIO_AUTH_TOKEN || '').trim();
 const TWILIO_FROM = (process.env.TWILIO_PHONE_NUMBER || '').trim();
 /**
- * Twilio waits 15 s for each reply, and Sarvam takes 4-8 s a line from a free Render box, after the grading
- * and coaching. So speech is cached (questions, plan lines and the goodbye repeat), made ahead when the call
- * starts, and never waited on for long: a slow line is spoken by Twilio's own voice instead.
+ * Twilio waits 15 s for each reply. From a free Render box a new Sarvam line takes 3-6 s, after the grading
+ * and coaching. So speech is cached (questions, plan lines and the goodbye repeat) and made ahead while the
+ * phone rings; and a reply not ready in REPLY_BUDGET_MS is held, not dropped: the call says "ek pal rukiye"
+ * in the same voice and comes back for it (/api/ivr/continue). Every line stays in the Sarvam voice; Twilio's
+ * own voice speaks only if Sarvam actually fails.
  */
-const TTS_WAIT_MS = Number(process.env.TWILIO_TTS_WAIT_MS) || 4000;
+const REPLY_BUDGET_MS = Number(process.env.TWILIO_REPLY_BUDGET_MS) || 10_000;
+const CONTINUE_WAIT_MS = 12_000;
+const MAX_HOLDS = 3;
+const HOLD: Record<Lang, string> = { hi: 'एक पल रुकिए।', en: 'One moment, please.', kn: 'ಒಂದು ಕ್ಷಣ ಕಾಯಿರಿ.' };
+const sleep = (ms: number) => new Promise<null>((r) => setTimeout(() => r(null), ms));
 const TTS_CACHE_MAX = 150;
 type Speech = Awaited<ReturnType<typeof synthesizeSpeech>>;
 const ttsCache = new Map<string, Promise<Speech>>();
@@ -164,6 +170,9 @@ export interface IvrCallSession {
   smsSent?: boolean;
   /** Corrections the agent has given on this call. After the second one it sums up and hangs up. */
   explained?: number;
+  /** The reply still being made when Twilio had to be answered; /api/ivr/continue collects it. */
+  pending?: Promise<string>;
+  holds?: number;
   log: LiveCallView['log'];
   createdAt: string;
   updatedAt: string;
@@ -385,22 +394,14 @@ export class IvrManager {
       if (i === 0) texts.push(PHRASES.confirm[l]);
     });
     for (const item of session.items) texts.push(item.simple_text[l], pickQuestion(item, l, 2));
-    texts.push(PHRASES.reexplain[l], PHRASES.alert[l], PHRASES.noAnswer[l], RECAP.allClear[l], RECAP.remember[l], RECAP.danger[l], PHRASES.bye[l]);
+    texts.push(HOLD[l], PHRASES.reexplain[l], PHRASES.alert[l], PHRASES.noAnswer[l], RECAP.allClear[l], RECAP.remember[l], RECAP.danger[l], PHRASES.bye[l]);
     warmSpeech(texts, l);
   }
 
   async renderPrompt(text: string, lang: Lang, baseUrl: string): Promise<string> {
     if (activeSpeechProvider() !== 'webspeech' && baseUrl.startsWith('http')) {
-      const tts = await Promise.race([cachedSpeech(text, lang), new Promise<null>((r) => setTimeout(() => r(null), TTS_WAIT_MS))]);
-      if (tts) {
-        const token = randomUUID();
-        this.audioCache.set(token, {
-          buf: Buffer.from(tts.audioBase64, 'base64'),
-          mimeType: tts.mimeType,
-          expiresAt: Date.now() + 5 * 60_000,
-        });
-        return `<Play>${escapeXml(`${baseUrl}/api/ivr/audio/${token}.wav`)}</Play>`;
-      }
+      const tts = await cachedSpeech(text, lang);
+      if (tts) return this.playXml(tts, baseUrl);
     }
     // Indian neural voices on Twilio (override with TWILIO_VOICE_HI / _KN / _EN). Hindi is spoken from Devanagari.
     const voice = TWILIO_VOICE[lang];
@@ -459,6 +460,50 @@ export class IvrManager {
     ].join('\n');
   }
 
+  private playXml(tts: NonNullable<Speech>, baseUrl: string): string {
+    const token = randomUUID();
+    this.audioCache.set(token, { buf: Buffer.from(tts.audioBase64, 'base64'), mimeType: tts.mimeType, expiresAt: Date.now() + 5 * 60_000 });
+    return `<Play>${escapeXml(`${baseUrl}/api/ivr/audio/${token}.wav`)}</Play>`;
+  }
+
+  /** Answers Twilio in time: the reply if it is ready within the budget, otherwise a short hold and a redirect. */
+  private async within(session: IvrCallSession, work: Promise<string>, baseUrl: string, budgetMs = REPLY_BUDGET_MS): Promise<string> {
+    const guarded = work.catch((e) => {
+      console.warn('[ivr] reply failed:', (e as Error).message);
+      return this.hangupXml([PHRASES.bye[session.lang]], session.lang, baseUrl);
+    });
+    session.pending = guarded;
+    const ready = await Promise.race([guarded, sleep(budgetMs)]);
+    if (ready !== null) {
+      session.pending = undefined;
+      session.holds = 0;
+      return ready;
+    }
+    return this.holdXml(session, baseUrl);
+  }
+
+  private async holdXml(session: IvrCallSession, baseUrl: string): Promise<string> {
+    session.holds = (session.holds ?? 0) + 1;
+    console.warn(`[ivr] reply not ready in time: holding (${session.holds})`);
+    // The hold line is made while the phone rings; if it is not there yet, a second of quiet instead.
+    const tts = activeSpeechProvider() !== 'webspeech' ? await Promise.race([cachedSpeech(HOLD[session.lang], session.lang), sleep(300)]) : null;
+    const next = escapeXml(`${baseUrl}/api/ivr/continue?callId=${encodeURIComponent(session.id)}`);
+    return ['<?xml version="1.0" encoding="UTF-8"?>', '<Response>', `  ${tts ? this.playXml(tts, baseUrl) : '<Pause length="1"/>'}`, `  <Redirect method="POST">${next}</Redirect>`, '</Response>'].join('\n');
+  }
+
+  /** Twilio came back after a hold: hand over the reply now (it has had another few seconds). */
+  async handleContinue(callId: string, baseUrl: string): Promise<string> {
+    const session = this.sessions.get(callId);
+    if (!session) return this.hangupXml(['Call session expired.'], 'en', baseUrl);
+    if (!session.pending) return this.askXml(session, [], baseUrl); // nothing owed: ask the current question again
+    if ((session.holds ?? 0) >= MAX_HOLDS) {
+      session.pending = undefined;
+      session.holds = 0;
+      return this.askXml(session, [PHRASES.noAnswer[session.lang]], baseUrl);
+    }
+    return this.within(session, session.pending, baseUrl, CONTINUE_WAIT_MS);
+  }
+
   private async hangupXml(lines: string[], lang: Lang, baseUrl: string): Promise<string> {
     const prompts = await Promise.all(lines.map((t) => this.renderPrompt(t, lang, baseUrl)));
     return ['<?xml version="1.0" encoding="UTF-8"?>', '<Response>', ...prompts.map((p) => `  ${p}`), '  <Hangup/>', '</Response>'].join(
@@ -477,7 +522,7 @@ export class IvrManager {
     const session = this.sessions.get(callId);
     if (!session) return this.hangupXml(['Call session expired.'], 'en', baseUrl);
     if (liveAgentEnabled && baseUrl.startsWith('https://')) return relayTwiml(session, baseUrl);
-    return this.askXml(session, this.answered(session), baseUrl, streamProbeEnabled);
+    return this.within(session, this.askXml(session, this.answered(session), baseUrl, streamProbeEnabled), baseUrl);
   }
 
   /** Gemini hearing: the recorded answer is transcribed by Gemini, then handled like any spoken answer. */
@@ -496,6 +541,12 @@ export class IvrManager {
   async handleGather(callId: string, speechResult: string, baseUrl: string, confidence?: number): Promise<string> {
     const session = this.sessions.get(callId);
     if (!session) return this.hangupXml(['Call session expired.'], 'en', baseUrl);
+    return this.within(session, this.replyTo(session, speechResult, baseUrl, confidence), baseUrl);
+  }
+
+  /** Grades the answer, decides what to say, and makes the speech: everything one reply needs. */
+  private async replyTo(session: IvrCallSession, speechResult: string, baseUrl: string, confidence?: number): Promise<string> {
+    const callId = session.id;
     // A word or two the recogniser itself doubts is noise, not an answer: ask again instead of grading it.
     if (isNoise(speechResult, confidence)) {
       this.touch(session, { who: 'family', text: `(unclear: "${speechResult.trim()}")` });
