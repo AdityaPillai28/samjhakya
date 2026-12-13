@@ -161,7 +161,7 @@ export default function PatientPage() {
             <ul className="mt-2 card divide-y divide-paper-300 overflow-hidden">
               {openCases.map((c) => (
                 <li key={c.id}>
-                  <Link to={`/nurse?case=${encodeURIComponent(c.id)}`} className="group flex items-start gap-3 px-5 py-3.5 hover:bg-paper-50">
+                  <Link to={`/desk?case=${encodeURIComponent(c.id)}`} className="group flex items-start gap-3 px-5 py-3.5 hover:bg-paper-50">
                     <div className="min-w-0 flex-1">
                       <p lang={c.lang} className="text-[15px] font-medium text-ink">
                         “{c.said}”

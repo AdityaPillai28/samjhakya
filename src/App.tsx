@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { Route, Routes, useLocation } from 'react-router-dom';
-import NurseDashboard, { PatientsPage } from './pages/NurseDashboard';
+import NurseDashboard, { DeskPage, PatientsPage } from './pages/NurseDashboard';
 import StartPage from './pages/StartPage';
 import StoryPage from './pages/StoryPage';
 import PatientPage from './pages/PatientPage';
@@ -32,6 +32,7 @@ export default function App() {
         <Routes location={location}>
           <Route path="/" element={<StartPage />} />
           <Route path="/nurse" element={<NurseDashboard />} />
+          <Route path="/desk" element={<DeskPage />} />
           <Route path="/patients" element={<PatientsPage />} />
           <Route path="/story" element={<StoryPage />} />
           <Route path="/patient/:id" element={<PatientPage />} />
