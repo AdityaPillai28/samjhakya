@@ -35,7 +35,7 @@ describe('natural Hindi speech', () => {
   });
 
   it('replaces whole sentences inside combined prompts and leaves unknown text alone', () => {
-    expect(toSpokenHindi('Koi baat nahi, main phir se samjhata hoon. Phir se boliye.')).toBe('कोई बात नहीं, मैं फिर से समझाता हूँ। फिर से बोलिए।');
+    expect(toSpokenHindi('Koi baat nahi, hum phir se samjhate hain. Phir se boliye.')).toBe('कोई बात नहीं, हम फिर से समझाते हैं। फिर से बोलिए।');
     expect(toSpokenHindi('Dawai ka naya schedule')).toBe('Dawai ka naya schedule');
     // a dose reminder is built from pieces; every piece is converted
     expect(toSpokenHindi('Dawai ka samay ho gaya hai. Aspirin ki goli de di? Haan ya nahi boliye.')).not.toMatch(/[A-Za-z]/);

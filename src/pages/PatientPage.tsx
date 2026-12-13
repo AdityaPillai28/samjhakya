@@ -118,6 +118,7 @@ export default function PatientPage() {
           </Link>
           <MoreMenu
             items={[
+              { label: 'AI agent call', icon: <MicSmallIcon width={14} height={14} />, onClick: () => navigate(`/agent/${p.id}`) },
               { label: 'Simulate day-3 call', icon: <PhoneIcon width={14} height={14} />, onClick: () => navigate(`/call/${p.id}`) },
               { label: 'Open the family’s phone', icon: <MicSmallIcon width={14} height={14} />, onClick: () => navigate(`/home/${p.id}`) },
               {

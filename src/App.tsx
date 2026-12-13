@@ -10,11 +10,13 @@ import SessionPage from './pages/SessionPage';
 import FamilyLinePage from './pages/FamilyLinePage';
 import OutcomesPage from './pages/OutcomesPage';
 import CallPage from './pages/CallPage';
+import AgentCallPage from './pages/AgentCallPage';
 import FieldStudyPage from './pages/FieldStudyPage';
 import { JuryBoardPage, JuryJoinPage } from './pages/JuryPages';
 import CardPage from './pages/CardPage';
 import CirclePage from './pages/CirclePage';
 import HomePage from './pages/HomePage';
+import { ErrorBoundary, PageCrash } from './components/ErrorBoundary';
 import { MicDeniedPage, NotFoundPage, UnsupportedPage } from './pages/InfoPages';
 
 export default function App() {
@@ -26,28 +28,31 @@ export default function App() {
 
   return (
     <div key={location.pathname} className="min-h-full animate-page">
-      <Routes location={location}>
-        <Route path="/" element={<StartPage />} />
-        <Route path="/nurse" element={<NurseDashboard />} />
-        <Route path="/patients" element={<PatientsPage />} />
-        <Route path="/story" element={<StoryPage />} />
-        <Route path="/patient/:id" element={<PatientPage />} />
-        <Route path="/plan/:id" element={<PlanPage />} />
-        <Route path="/rulebook" element={<RulebookPage />} />
-        <Route path="/session/:id" element={<SessionPage />} />
-        <Route path="/call/:id" element={<CallPage />} />
-        <Route path="/line/:id" element={<FamilyLinePage />} />
-        <Route path="/outcomes" element={<OutcomesPage />} />
-        <Route path="/field" element={<FieldStudyPage />} />
-        <Route path="/jury" element={<JuryBoardPage />} />
-        <Route path="/j" element={<JuryJoinPage />} />
-        <Route path="/home/:id" element={<HomePage />} />
-        <Route path="/card/:token" element={<CardPage />} />
-        <Route path="/circle/:id" element={<CirclePage />} />
-        <Route path="/mic-denied" element={<MicDeniedPage />} />
-        <Route path="/unsupported" element={<UnsupportedPage />} />
-        <Route path="*" element={<NotFoundPage />} />
-      </Routes>
+      <ErrorBoundary resetKey={location.pathname} fallback={(error) => <PageCrash error={error} />}>
+        <Routes location={location}>
+          <Route path="/" element={<StartPage />} />
+          <Route path="/nurse" element={<NurseDashboard />} />
+          <Route path="/patients" element={<PatientsPage />} />
+          <Route path="/story" element={<StoryPage />} />
+          <Route path="/patient/:id" element={<PatientPage />} />
+          <Route path="/plan/:id" element={<PlanPage />} />
+          <Route path="/rulebook" element={<RulebookPage />} />
+          <Route path="/session/:id" element={<SessionPage />} />
+          <Route path="/call/:id" element={<CallPage />} />
+          <Route path="/agent/:id" element={<AgentCallPage />} />
+          <Route path="/line/:id" element={<FamilyLinePage />} />
+          <Route path="/outcomes" element={<OutcomesPage />} />
+          <Route path="/field" element={<FieldStudyPage />} />
+          <Route path="/jury" element={<JuryBoardPage />} />
+          <Route path="/j" element={<JuryJoinPage />} />
+          <Route path="/home/:id" element={<HomePage />} />
+          <Route path="/card/:token" element={<CardPage />} />
+          <Route path="/circle/:id" element={<CirclePage />} />
+          <Route path="/mic-denied" element={<MicDeniedPage />} />
+          <Route path="/unsupported" element={<UnsupportedPage />} />
+          <Route path="*" element={<NotFoundPage />} />
+        </Routes>
+      </ErrorBoundary>
     </div>
   );
 }

@@ -48,18 +48,18 @@ export type MicState = 'idle' | 'listening' | 'thinking' | 'speaking' | 'error';
 
 export const PHRASES: Record<string, Record<Lang, string>> = {
   intro: {
-    hi: 'Namaste. Main aapse ghar ki dawaiyon ke baare mein kuch sawaal poochhunga. Apne shabdon mein jawab dijiye.',
+    hi: 'Namaste. Hum aapse ghar ki dawaiyon ke baare mein kuch sawaal poochhenge. Apne shabdon mein jawab dijiye.',
     en: 'Hello. I will ask you a few questions about the medicines at home. Please answer in your own words.',
     kn: 'ನಮಸ್ಕಾರ. ಮನೆಯ ಔಷಧಿಗಳ ಬಗ್ಗೆ ಕೆಲವು ಪ್ರಶ್ನೆ ಕೇಳುತ್ತೇನೆ. ನಿಮ್ಮ ಮಾತಿನಲ್ಲಿ ಉತ್ತರಿಸಿ.',
   },
   introDay3: {
-    hi: 'Namaste, main hospital se bol raha hoon. Ghar par papa kaise hain, yeh jaanne ke liye kuch sawaal.',
+    hi: 'Namaste, hum hospital se bol rahe hain. Ghar par papa kaise hain, yeh jaanne ke liye kuch sawaal.',
     en: 'Hello, this is the hospital calling to check how things are at home.',
     kn: 'ನಮಸ್ಕಾರ, ಆಸ್ಪತ್ರೆಯಿಂದ ಕರೆ ಮಾಡುತ್ತಿದ್ದೇನೆ. ಮನೆಯಲ್ಲಿ ಹೇಗಿದ್ದಾರೆ ಎಂದು ತಿಳಿಯಲು ಕೆಲವು ಪ್ರಶ್ನೆಗಳು.',
   },
   confirm: { hi: 'Bilkul sahi.', en: 'Exactly right.', kn: 'ಸರಿಯಾಗಿದೆ.' },
   reexplain: {
-    hi: 'Koi baat nahi, main phir se samjhata hoon.',
+    hi: 'Koi baat nahi, hum phir se samjhate hain.',
     en: 'No problem, let me explain again.',
     kn: 'ಪರವಾಗಿಲ್ಲ, ಮತ್ತೆ ವಿವರಿಸುತ್ತೇನೆ.',
   },
@@ -69,7 +69,7 @@ export const PHRASES: Record<string, Record<Lang, string>> = {
     kn: 'ಇದರ ಬಗ್ಗೆ ನರ್ಸ್ ನಿಮ್ಮ ಜೊತೆ ಮಾತನಾಡುತ್ತಾರೆ.',
   },
   outOfPlan: {
-    hi: 'Yeh main nurse ko bata deta hoon.',
+    hi: 'Yeh hum nurse ko bata dete hain.',
     en: 'I will pass this question to the nurse.',
     kn: 'ಇದನ್ನು ನಾನು ನರ್ಸ್‌ಗೆ ತಿಳಿಸುತ್ತೇನೆ.',
   },

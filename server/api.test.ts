@@ -139,6 +139,7 @@ describe('Express API & SPA routes end-to-end', () => {
       aiGrader: 'off',
       speechProvider: 'webspeech',
       ivrEnabled: false,
+      liveAgent: false,
       pillReader: 'ocr',
       signing: 'on',
     });
@@ -441,6 +442,7 @@ describe('plan versions: only what a doctor signed reaches a family', () => {
     expect(open.json().plans).toEqual([]);
     expect((await call('POST', '/api/line/ask', { patient_id: patient.id, transcript: 'chai?' }, {})).status).toBe(404);
     expect((await call('GET', `/api/care/${patient.id}`, undefined, {})).status).toBe(404);
+    expect((await call('POST', '/api/agent/start', { patientId: patient.id }, {})).status).toBe(404); // the AI call page too
     const { path: link } = (await call('POST', `/api/patients/${patient.id}/link`)).body;
     const fam = { 'x-family-link': link.split('k=')[1] };
     const seen = (await invokeApp(app, 'GET', '/api/state', undefined, fam)).json();
