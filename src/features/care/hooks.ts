@@ -1,6 +1,6 @@
 // Voice, care data and script choice for the family's screens.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { nurseToken, useStore } from '../../api';
+import { authHeaders, useStore } from '../../api';
 import type { CardFacts, CareView, CardReason, PublicCard, StripView } from '../../shared/care/types';
 import type { CareCase } from '../../shared/cases/types';
 import { StopRequest } from '../../shared/engine';
@@ -11,10 +11,9 @@ import { WebSpeechProvider } from '../../speech/webSpeech';
 import type { Script } from './text';
 
 async function call<T>(method: string, url: string, body?: unknown): Promise<T> {
-  const token = nurseToken.get();
   const res = await fetch(url, {
     method,
-    headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...(token ? { authorization: `Bearer ${token}` } : {}) },
+    headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...authHeaders() },
     body: body === undefined ? undefined : JSON.stringify(body),
   });
   const data = await res.json().catch(() => ({}));

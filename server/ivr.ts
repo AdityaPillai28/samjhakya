@@ -7,7 +7,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { aiEnabled, gradeWithAi } from './aiGrader';
 import { activeSpeechProvider, synthesizeSpeech } from './speechProxy';
 import type { Store } from './store';
-import { decide, itemsForSession, MAX_RETRIES, PHRASES, pickQuestion } from '../src/shared/engine';
+import { decide, itemsForSession, itemsToTeach, MAX_RETRIES, PHRASES, pickQuestion } from '../src/shared/engine';
 import { followUpCallMs } from '../src/shared/memory';
 import { toSpokenHindi } from '../src/shared/hindiSpeech';
 
@@ -17,7 +17,7 @@ const TWILIO_VOICE: Record<Lang, string> = {
   en: process.env.TWILIO_VOICE_EN ?? 'Google.en-IN-Wavenet-A',
 };
 import { combineGrades } from '../src/shared/grade';
-import { detectRedFlag, gradeRule, isOutOfPlanQuestion } from '../src/shared/ruleGrader';
+import { detectRedFlag, detectUrgentSymptom, gradeRule, isOutOfPlanQuestion } from '../src/shared/ruleGrader';
 import type { Instruction, Lang, LiveCallView, SessionKind, Verdict } from '../src/shared/types';
 import { BCP47 } from '../src/speech/SpeechProvider';
 
@@ -158,7 +158,8 @@ export class IvrManager {
     const patient = snap.patients.find((p) => p.id === patientId);
     if (!patient) throw new Error('unknown patient');
     const attempts = snap.attempts.filter((a) => a.patient_id === patientId);
-    const items = itemsForSession(snap.instructions.filter((i) => i.patient_id === patientId), kind, {
+    const mine = snap.instructions.filter((i) => i.patient_id === patientId);
+    const items = itemsForSession(kind === 'discharge' ? itemsToTeach(mine, patient) : mine, kind, {
       attempts,
       atMs: followUpCallMs(attempts, patient.discharge_date),
     });
@@ -311,7 +312,7 @@ export class IvrManager {
 
     // 2) Day-3 red-flag check BEFORE grading (uses negation-aware detectRedFlag). Only on follow-up calls,
     //    as in the browser engine: at the bedside "jab tak chest pain hai" is a misunderstanding to correct, not an emergency.
-    const flag = session.kind === 'day3' ? detectRedFlag(transcript) : null;
+    const flag = session.kind === 'day3' ? (detectRedFlag(transcript) ?? detectUrgentSymptom(transcript)) : null;
     if (flag) {
       session.status = 'red_flag';
       this.touch(session, { who: 'system', text: `RED FLAG "${flag}": told to call 108, nurse alerted` });

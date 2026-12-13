@@ -27,6 +27,25 @@ function publicPatient(p: Patient): Patient {
   };
 }
 
-export function publicState(s: DbState): DbState {
-  return { ...s, patients: s.patients.map(publicPatient) };
+/** Open to anyone: the fictional ward, and the jury's own practice entries. Everybody else needs their family link. */
+export const isOpenPatient = (p: Patient) => p.sample === true || p.cohort === 'jury';
+
+/** Signed-out view: open patients plus those this browser holds a link for. No one else's records, and no plan drafts. */
+export function publicState(s: DbState, linked: Set<string> = new Set()): DbState {
+  const patients = s.patients.filter((p) => isOpenPatient(p) || linked.has(p.id));
+  const ids = new Set(patients.map((p) => p.id));
+  const mine = <T extends { patient_id: string | null }>(xs: T[]) => xs.filter((x) => x.patient_id === null || ids.has(x.patient_id));
+  return {
+    ...s,
+    patients: patients.map(publicPatient),
+    instructions: mine(s.instructions),
+    attempts: mine(s.attempts),
+    alerts: mine(s.alerts),
+    questions: mine(s.questions),
+    answers: mine(s.answers),
+    doses: mine(s.doses),
+    cases: mine(s.cases),
+    history: mine(s.history),
+    plans: [],
+  };
 }

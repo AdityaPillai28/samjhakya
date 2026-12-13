@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api, useStore } from '../api';
 import { followUpCallMs } from '../shared/memory';
-import { itemsForSession, SessionEngine, type EngineIO, type EngineView } from '../shared/engine';
+import { itemsForSession, itemsToTeach, SessionEngine, type EngineIO, type EngineView } from '../shared/engine';
 import type { Lang, Patient, SessionKind } from '../shared/types';
 import { MicError, type SpeechProvider, type VoiceChoice } from '../speech/SpeechProvider';
 import { WebSpeechProvider } from '../speech/webSpeech';
@@ -88,8 +88,9 @@ export function useFamilySession(patientId: string, kind: SessionKind, demo: Sce
     setVoice(vc);
     const lang = vc.speakLang;
     const patientAttempts = s.attempts.filter((a) => a.patient_id === p.id);
+    const mine = s.instructions.filter((i) => i.patient_id === p.id);
     const items = itemsForSession(
-      s.instructions.filter((i) => i.patient_id === p.id),
+      kind === 'discharge' ? itemsToTeach(mine, p) : mine,
       kind,
       kind === 'day3' ? { attempts: patientAttempts, atMs: followUpCallMs(patientAttempts, p.discharge_date) } : undefined,
     );

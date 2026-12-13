@@ -1,14 +1,13 @@
-// Parses hospital discharge summaries from HL7 FHIR R4 Bundles, structured JSON,
-// CSV, or plain-text discharge notes into a Patient + per-patient Instruction[].
+// Reads a discharge summary (HL7 FHIR R4, JSON, CSV or plain text) into a patient and the ORDER LINES exactly as
+// written. It explains nothing and fills in nothing: the lines become a draft that a nurse checks and a doctor signs.
 
-import { buildInstructionFromDraft, inferCritical, matchKnownTemplate, type DraftInstructionInput } from './planBuilder';
-import { PLAN_TEMPLATE } from './seed';
-import type { Instruction, Lang, Patient } from './types';
+import type { Lang, Patient } from './types';
 
 export interface ImportedEhrRecord {
   format: 'fhir_r4' | 'json' | 'csv' | 'text';
   patient: Omit<Patient, 'id' | 'status' | 'active_session'> & { id?: string };
-  instructions: DraftInstructionInput[];
+  /** order lines, word for word */
+  lines: string[];
   warnings: string[];
 }
 
@@ -25,32 +24,6 @@ function ageFromBirthDate(birthDate?: string): number {
   if (!Number.isFinite(year) || year < 1900) return 60;
   const age = new Date().getFullYear() - year;
   return age > 0 && age < 120 ? age : 60;
-}
-
-function buildInstructionDraftFromText(text: string, opts?: Partial<DraftInstructionInput>): DraftInstructionInput {
-  const tpl = matchKnownTemplate(text);
-  if (tpl && !opts?.simple_text && !opts?.key_elements?.length) {
-    return {
-      text: text.trim(),
-      stage: opts?.stage ?? tpl.stage,
-      critical: opts?.critical ?? tpl.critical,
-      simple_text: { ...tpl.simple_text },
-      questions: { hi: [...tpl.questions.hi], en: [...tpl.questions.en], kn: [...tpl.questions.kn] },
-      key_elements: tpl.key_elements.map((k) => ({ name: k.name, phrases: [...k.phrases] })),
-      danger_phrases: [...tpl.danger_phrases],
-      source: 'ehr',
-    };
-  }
-  return {
-    text: text.trim(),
-    stage: opts?.stage ?? 'discharge',
-    critical: opts?.critical ?? inferCritical(text),
-    simple_text: opts?.simple_text,
-    questions: opts?.questions,
-    key_elements: opts?.key_elements,
-    danger_phrases: opts?.danger_phrases,
-    source: 'ehr',
-  };
 }
 
 function parseFhirBundle(bundle: any): ImportedEhrRecord {
@@ -91,32 +64,34 @@ function parseFhirBundle(bundle: any): ImportedEhrRecord {
   const condRes = entries.find((r) => r?.resourceType === 'Condition');
   const condition = condRes?.code?.text || condRes?.code?.coding?.[0]?.display || 'Cardiac discharge';
 
-  const drafts: DraftInstructionInput[] = [];
+  const drafts: string[] = [];
 
   for (const r of entries) {
     if (r?.resourceType === 'MedicationRequest') {
       const med = r.medicationCodeableConcept?.text || r.medicationCodeableConcept?.coding?.[0]?.display || 'Medication';
-      const dosage = r.dosageInstruction?.[0]?.text || '';
-      const text = dosage ? `${med}: ${dosage}` : med;
-      const isCrit =
-        r.priority === 'stat' ||
-        r.priority === 'urgent' ||
-        r.category?.some?.((c: any) => String(c?.text ?? '').toLowerCase().includes('critical')) ||
-        inferCritical(text);
-      drafts.push(buildInstructionDraftFromText(text, { critical: isCrit, stage: 'discharge' }));
+      // A stopped prescription is a stop order. One entered by mistake or already finished is nobody's order.
+      if (r.status === 'entered-in-error' || r.status === 'completed' || r.status === 'draft') {
+        warnings.push(`${med}: left out, its status is "${r.status}".`);
+        continue;
+      }
+      if (r.doNotPerform === true || ['stopped', 'cancelled', 'on-hold'].includes(r.status)) {
+        drafts.push(`Stop ${med}`);
+        continue;
+      }
+      const dosage = (Array.isArray(r.dosageInstruction) ? r.dosageInstruction : []).map((d: any) => [d?.text, d?.asNeededBoolean && 'SOS'].filter(Boolean).join(' ')).filter(Boolean).join(', ');
+      drafts.push(dosage ? `${med}: ${dosage}` : med);
     } else if (r?.resourceType === 'CarePlan' && Array.isArray(r.activity)) {
       for (const act of r.activity) {
         const desc = act?.detail?.description || act?.detail?.code?.text;
         if (!desc) continue;
-        const stage = String(act?.detail?.kind ?? '').toLowerCase().includes('day3') ? 'day3' : 'discharge';
-        drafts.push(buildInstructionDraftFromText(desc, { stage }));
+        drafts.push(String(desc));
       }
     } else if (r?.resourceType === 'ServiceRequest' || r?.resourceType === 'Appointment') {
       const desc = r.code?.text || r.description || r.patientInstruction;
-      if (desc) drafts.push(buildInstructionDraftFromText(`Follow-up: ${desc}`, { stage: 'discharge', critical: false }));
+      if (desc) drafts.push(`Follow-up: ${desc}`);
     } else if (r?.resourceType === 'Flag' || r?.resourceType === 'DetectedIssue') {
       const desc = r.code?.text || r.detail;
-      if (desc) drafts.push(buildInstructionDraftFromText(desc, { stage: 'discharge', critical: true }));
+      if (desc) drafts.push(String(desc));
     }
   }
 
@@ -136,7 +111,7 @@ function parseFhirBundle(bundle: any): ImportedEhrRecord {
       ehr_mrn: mrn,
       plan_source: 'ehr',
     },
-    instructions: drafts,
+    lines: drafts,
     warnings,
   };
 }
@@ -144,20 +119,7 @@ function parseFhirBundle(bundle: any): ImportedEhrRecord {
 function parseStructuredJson(obj: any): ImportedEhrRecord {
   const p = obj.patient ?? obj;
   const rawList: any[] = Array.isArray(obj.instructions) ? obj.instructions : [];
-  const drafts: DraftInstructionInput[] = rawList
-    .map((item) => {
-      if (typeof item === 'string') return buildInstructionDraftFromText(item);
-      if (!item?.text) return null;
-      return buildInstructionDraftFromText(String(item.text), {
-        stage: item.stage === 'day3' ? 'day3' : 'discharge',
-        critical: typeof item.critical === 'boolean' ? item.critical : undefined,
-        simple_text: item.simple_text,
-        questions: item.questions,
-        key_elements: Array.isArray(item.key_elements) ? item.key_elements : undefined,
-        danger_phrases: Array.isArray(item.danger_phrases) ? item.danger_phrases : undefined,
-      });
-    })
-    .filter(Boolean) as DraftInstructionInput[];
+  const drafts = rawList.map((item) => String((typeof item === 'string' ? item : item?.text) ?? '').trim()).filter(Boolean);
 
   return {
     format: 'json',
@@ -174,7 +136,7 @@ function parseStructuredJson(obj: any): ImportedEhrRecord {
       ehr_mrn: p.ehr_mrn ? String(p.ehr_mrn) : undefined,
       plan_source: 'ehr',
     },
-    instructions: drafts,
+    lines: drafts,
     warnings: drafts.length === 0 ? ['No instructions found in JSON payload.'] : [],
   };
 }
@@ -212,10 +174,7 @@ function parseCsvDischarge(raw: string): ImportedEhrRecord {
   const iCaregiver = idx(['caregiver']);
   const iPhone = idx(['phone']);
   const iLang = idx(['lang']);
-  const iStage = idx(['stage', 'type']);
-  const iCrit = idx(['critical']);
   const iText = idx(['instruction', 'medication', 'text']);
-  const iSimple = idx(['simple']);
 
   let patientName = 'CSV Imported Patient';
   let age = 60;
@@ -223,7 +182,7 @@ function parseCsvDischarge(raw: string): ImportedEhrRecord {
   let caregiver = 'Family caregiver';
   let phone = '+91 90000 00000';
   let language: Lang = 'hi';
-  const drafts: DraftInstructionInput[] = [];
+  const drafts: string[] = [];
 
   for (let r = 1; r < lines.length; r++) {
     const cols = splitCsvRow(lines[r]);
@@ -236,11 +195,7 @@ function parseCsvDischarge(raw: string): ImportedEhrRecord {
 
     const text = iText >= 0 ? cols[iText] : cols.join(' ');
     if (!text) continue;
-    const critRaw = iCrit >= 0 ? cols[iCrit].toLowerCase() : '';
-    const critical = critRaw ? ['true', 'yes', '1', 'critical'].includes(critRaw) : inferCritical(text);
-    const stage = iStage >= 0 && cols[iStage].toLowerCase().includes('day3') ? 'day3' : 'discharge';
-    const simple = iSimple >= 0 && cols[iSimple] ? { [language]: cols[iSimple], en: cols[iSimple] } : undefined;
-    drafts.push(buildInstructionDraftFromText(text, { critical, stage, simple_text: simple }));
+    drafts.push(text);
   }
 
   return {
@@ -256,7 +211,7 @@ function parseCsvDischarge(raw: string): ImportedEhrRecord {
       discharge_date: new Date().toISOString().slice(0, 10),
       plan_source: 'ehr',
     },
-    instructions: drafts,
+    lines: drafts,
     warnings: drafts.length === 0 ? ['CSV contained headers but no instruction rows.'] : [],
   };
 }
@@ -275,7 +230,7 @@ function parsePlainTextDischarge(raw: string): ImportedEhrRecord {
   let phone = '+91 90000 00000';
   let language: Lang = 'hi';
   let ehr_mrn: string | undefined;
-  const drafts: DraftInstructionInput[] = [];
+  const drafts: string[] = [];
 
   for (const line of lines) {
     if (/^patient\s*:/i.test(line)) {
@@ -318,8 +273,6 @@ function parsePlainTextDischarge(raw: string): ImportedEhrRecord {
       continue;
     }
 
-    const isDay3 = /\[day-?3\]/i.test(line);
-    const hasCritTag = /\[critical\]|\(\s*critical\s*\)|⚠️?/i.test(line);
     const cleaned = line
       .replace(/^[-*\d.)\s]+/, '')
       .replace(/\[(?:critical|day-?3)\]/gi, '')
@@ -327,12 +280,7 @@ function parsePlainTextDischarge(raw: string): ImportedEhrRecord {
       .replace(/⚠️?/g, '')
       .trim();
     if (!cleaned) continue;
-    drafts.push(
-      buildInstructionDraftFromText(cleaned, {
-        stage: isDay3 ? 'day3' : 'discharge',
-        critical: hasCritTag || inferCritical(cleaned),
-      }),
-    );
+    drafts.push(cleaned);
   }
 
   return {
@@ -349,7 +297,7 @@ function parsePlainTextDischarge(raw: string): ImportedEhrRecord {
       ehr_mrn,
       plan_source: 'ehr',
     },
-    instructions: drafts,
+    lines: drafts,
     warnings: drafts.length === 0 ? ['Could not find any discharge instruction lines in text.'] : [],
   };
 }
@@ -380,26 +328,6 @@ export function parseEhrPayload(rawInput: string): ImportedEhrRecord {
     return parseCsvDischarge(raw);
   }
   return parsePlainTextDischarge(raw);
-}
-
-export function materializeImportedInstructions(patientId: string, drafts: DraftInstructionInput[]): Instruction[] {
-  let dischargePos = 1;
-  let day3Pos = 101;
-  const out = drafts.map((d, idx) => {
-    const stage = d.stage ?? 'discharge';
-    const pos = stage === 'day3' ? day3Pos++ : dischargePos++;
-    return buildInstructionFromDraft(patientId, `${patientId}-ehr-${idx + 1}`, pos, d);
-  });
-
-  // Ensure day-3 call always has standard home-safety follow-up items if none were explicitly imported
-  const hasDay3 = out.some((i) => i.stage === 'day3');
-  if (!hasDay3) {
-    for (const tpl of PLAN_TEMPLATE.filter((t) => t.stage === 'day3')) {
-      const { key, ...rest } = tpl;
-      out.push({ ...rest, id: `${patientId}-${key}`, patient_id: patientId, source: 'template' });
-    }
-  }
-  return out;
 }
 
 export const SAMPLE_FHIR_BUNDLE = JSON.stringify(

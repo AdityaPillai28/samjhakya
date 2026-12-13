@@ -180,8 +180,8 @@ describe('privacy: no login, no phone numbers, no real names', () => {
     const find = (s: any) => s.patients.find((x: any) => x.id === p.id);
 
     for (const s of [(await call('GET', '/api/state')).body, await firstEvent(`${base}/api/events`), await firstEvent(`${base}/api/events?token=wrong`)]) {
-      expect(find(s)).toMatchObject({ name: 'M. K.', caregiver: 'A. K.', phone: '+91 ••••••••10' });
-      expect(JSON.stringify(s.patients)).not.toMatch(/98102|90000 1000/);
+      expect(find(s)).toBeUndefined(); // a real person is not even listed
+      expect(JSON.stringify(s)).not.toMatch(/98102|90000 1000/);
       expect(s.patients.find((x: any) => x.id === 'ramesh').name).toBe('Ramesh Kumar'); // sample patients are fictional
     }
     for (const s of [(await call('GET', '/api/state', undefined, true)).body, await firstEvent(`${base}/api/events?token=${encodeURIComponent(token)}`)]) {

@@ -17,10 +17,10 @@
 // Day-3 only: a keyword red-flag check runs on every transcript BEFORE grading;
 // a hit stops the call and speaks "Abhi 108 par call kijiye".
 
-import { detectRedFlag, gradeRule, isOutOfPlanQuestion } from './ruleGrader';
+import { detectRedFlag, detectUrgentSymptom, gradeRule, isOutOfPlanQuestion } from './ruleGrader';
 import { otherDrugShort } from './pillMatch';
 import { selectRechecks } from './memory';
-import type { Attempt, GradeResult, Instruction, Lang, Medication, PillCheck, SessionKind, Verdict } from './types';
+import type { Attempt, GradeResult, Instruction, Lang, Medication, Patient, PillCheck, SessionKind, Verdict } from './types';
 
 export const MAX_RETRIES = 2; // => at most 3 attempts per instruction
 /** Below this speech-recognition confidence (0–1) a not-understood answer earns one free re-listen. 0 = unknown, ignored. */
@@ -131,6 +131,13 @@ export function itemsForSession(all: Instruction[], kind: SessionKind, ctx?: Fol
   const recheck = ctx ? selectRechecks(orderedDischarge, ctx.attempts, ctx.atMs) : orderedDischarge.slice(0, 1);
   const home = all.filter((i) => i.stage === 'day3').sort((a, b) => a.position - b.position);
   return [...recheck, ...home];
+}
+
+/** After a plan changes, the bedside check and the call go over what changed, not the whole plan again. */
+export function itemsToTeach(all: Instruction[], patient: Pick<Patient, 'plan'>): Instruction[] {
+  const p = patient.plan;
+  const changed = p && p.version > 1 ? all.filter((i) => i.stage !== 'discharge' || p.taught.includes(i.id)) : all;
+  return changed.some((i) => i.stage === 'discharge') ? changed : all;
 }
 
 /** A different wording for every attempt (attemptNo is 1-based). */
@@ -396,7 +403,7 @@ export class SessionEngine {
 
       // Day-3 red-flag check — BEFORE any grading / AI call.
       if (kind === 'day3') {
-        const flag = detectRedFlag(transcript);
+        const flag = detectRedFlag(transcript) ?? detectUrgentSymptom(transcript);
         if (flag) {
           this.set({ redFlag: flag, phase: 'RED_FLAG', mic: 'idle' });
           await this.io.recordAttempt({

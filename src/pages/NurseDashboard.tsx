@@ -298,7 +298,7 @@ export function PatientsPage() {
           onClose={() => setShowAdd(false)}
           onCreated={(p) => {
             setShowAdd(false);
-            navigate(`/patient/${p.id}`);
+            navigate(`/plan/${p.id}`);
           }}
         />
       )}
@@ -307,7 +307,7 @@ export function PatientsPage() {
           onClose={() => setShowEhr(false)}
           onImported={(p) => {
             setShowEhr(false);
-            navigate(`/patient/${p.id}`);
+            navigate(`/plan/${p.id}`);
           }}
         />
       )}

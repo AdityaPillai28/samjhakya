@@ -2,11 +2,12 @@
 // Everything here is read from the discharge plan and what the family has said. Nothing is invented for show.
 import { CalendarHeart, Check, MapPin, Moon, PhoneCall, Siren, Sun, Sunrise, Volume2 } from 'lucide-react';
 import { useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { api } from '../../api';
 import { DOSE_PHRASES, SLOT_TIME, doseSchedule, latestDose, localDay, type ScheduledDose } from '../../shared/doses';
 import { JOURNEY_DAYS, careJourney, type Touchpoint, type TouchpointKind } from '../../shared/journey';
 import { DAY_MS, dischargeStartMs } from '../../shared/memory';
-import type { DbState, DoseLog, DoseSlot, Instruction, Patient } from '../../shared/types';
+import type { DbState, DoseLog, DoseSlot, Instruction, Localized, Patient } from '../../shared/types';
 import { useCare, type useVoice } from './hooks';
 import type { TEXT, Words } from './text';
 
@@ -51,13 +52,26 @@ interface Panel {
 const SLOT_ICON: Record<DoseSlot, typeof Sun> = { morning: Sunrise, afternoon: Sun, night: Moon };
 const SLOTS: DoseSlot[] = ['morning', 'afternoon', 'night'];
 
+const FORGOT = /bhool|bhul|forgot|भूल|ಮರೆತ/i;
+
 /** One tap writes the dose down. A critical dose not given goes to the nurse, who phones. */
 function useTick({ voice, patient }: Pick<Panel, 'voice' | 'patient'>) {
   return (d: Dose, given: boolean) =>
     voice.run(async () => {
       const r = await api.dose({ patient_id: patient.id, instruction_id: d.instruction_id, slot: d.slot, transcript: given ? 'Haan (button)' : 'Nahi (button)', self: true });
       if (given) await voice.say(DOSE_PHRASES.taken[patient.language]);
-      else if (r.alert) await voice.say(DOSE_PHRASES.missed[patient.language]);
+      else {
+        // Why it was missed decides who helps: bleeding, no tablets left, "the dentist said stop", or just forgot.
+        if (voice.canListen()) {
+          await voice.say(DOSE_PHRASES.why[patient.language]);
+          const why = await voice.hear().catch(() => '');
+          if (why && !FORGOT.test(why)) {
+            const help = await api.ask({ patient_id: patient.id, transcript: why, lang: patient.language, instruction_id: d.instruction_id });
+            return voice.say(help.reply);
+          }
+        }
+        if (r.alert) await voice.say(DOSE_PHRASES.missed[patient.language]);
+      }
     });
 }
 
@@ -75,6 +89,40 @@ function Ring({ done, of }: { done: number; of: number }) {
       {done > 0 && <circle cx="42" cy="42" r="34" className="fill" strokeDasharray={`${(done / of) * c} ${c}`} transform="rotate(-90 42 42)" />}
       <text x="42" y="49" textAnchor="middle">{done}/{of}</text>
     </svg>
+  );
+}
+
+/** Fixed words about the plan itself. Never a medicine instruction. */
+const PLAN_NOTE = {
+  changed: { hi: 'Doctor ne dawai badli hai. Yeh suniye.', en: 'The doctor has changed the medicines. Please listen.', kn: 'ಡಾಕ್ಟರ್ ಔಷಧಿ ಬದಲಿಸಿದ್ದಾರೆ. ದಯವಿಟ್ಟು ಕೇಳಿ.' },
+  withdrawn: { hi: 'Dawai ka plan abhi badal raha hai. Hospital se poochiye. Khatra lage toh 108 par call kijiye.', en: 'The medicine plan is being changed. Please ask the hospital. In danger, call 108.', kn: 'ಔಷಧಿ ಯೋಜನೆ ಬದಲಾಗುತ್ತಿದೆ. ಆಸ್ಪತ್ರೆಯನ್ನು ಕೇಳಿ. ಅಪಾಯ ಎನಿಸಿದರೆ 108 ಗೆ ಕರೆ ಮಾಡಿ.' },
+  waiting: { hi: 'Doctor dawai ka plan taiyaar kar rahe hain. Khatra lage toh 108 par call kijiye.', en: 'The doctor is preparing the medicine plan. In danger, call 108.', kn: 'ಡಾಕ್ಟರ್ ಔಷಧಿ ಯೋಜನೆ ಸಿದ್ಧಪಡಿಸುತ್ತಿದ್ದಾರೆ. ಅಪಾಯ ಎನಿಸಿದರೆ 108 ಗೆ ಕರೆ ಮಾಡಿ.' },
+} satisfies Record<string, Localized>;
+const NEXT = { hi: 'Samajh gaye? Bolkar batayein', en: 'Explain it back', kn: 'ಅರ್ಥವಾಯಿತೇ? ಹೇಳಿ' } satisfies Localized;
+
+/** Shown while a change has not been explained back, or while there is no plan to follow. */
+export function PlanNotice({ state, patient, voice }: { state: DbState; patient: Patient; voice: Panel['voice'] }) {
+  const plan = patient.plan;
+  if (!plan) return null;
+  const lang = patient.language;
+  const done = new Set(state.attempts.filter((a) => a.patient_id === patient.id && a.verdict === 'understood').map((a) => a.instruction_id));
+  const changes = plan.version > 1 && plan.state === 'published' ? state.instructions.filter((i) => i.id.startsWith(`${patient.id}-v${plan.version}-`) && !done.has(i.id)) : [];
+  // what to stop giving comes first
+  changes.sort((a, b) => Number(b.order?.action === 'stop') - Number(a.order?.action === 'stop'));
+  if (plan.state === 'published' && !changes.length) return null;
+  const note = PLAN_NOTE[plan.state === 'published' ? 'changed' : plan.state][lang];
+  return (
+    <section className="fam-plan-note" aria-live="polite">
+      <h2>{note}</h2>
+      {changes.map((i) => <p key={i.id}>{i.simple_text[lang]}</p>)}
+      <div className="row">
+        <button type="button" className="fam-hear" disabled={voice.busy} onClick={() => void voice.run(async () => {
+          await voice.say(note);
+          for (const i of changes) await voice.say(i.simple_text[lang]);
+        })}><Volume2 size={18} /> {lang === 'hi' ? 'Suniye' : lang === 'kn' ? 'ಕೇಳಿ' : 'Listen'}</button>
+        {changes.length > 0 && <Link className="fam-hear" to={`/session/${patient.id}`}>{NEXT[lang]}</Link>}
+      </div>
+    </section>
   );
 }
 

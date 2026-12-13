@@ -134,3 +134,9 @@
   .fam-month { grid-template-columns: repeat(10, 1fr); }
   .fam-app .fam-sim { grid-column: 1 / -1; bottom: 0; }
 }
+
+/* a change in the plan, above everything else on the day */
+.fam-plan-note { border-radius: 22px; background: #fff; border: 2px solid #0f766e; padding: 18px; display: grid; gap: 10px; }
+.fam-plan-note h2 { font-size: 1.15rem; line-height: 1.35; font-weight: 700; }
+.fam-plan-note p { font-size: 1.02rem; line-height: 1.5; }
+.fam-plan-note .row { display: flex; flex-wrap: wrap; gap: 10px; }

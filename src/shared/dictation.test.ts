@@ -27,9 +27,7 @@ describe('nurse dictation → plan', () => {
     expect(rec.format).toBe('text');
     expect(rec.patient.name).toBe('Ramesh Kumar');
     expect(rec.patient.age).toBe(62);
-    expect(rec.instructions).toHaveLength(4);
-    const clopi = rec.instructions.find((i) => /clopidogrel/i.test(i.text))!;
-    expect(clopi.critical).toBe(true);
-    expect(rec.instructions.find((i) => /chest pain/i.test(i.text))!.critical).toBe(true);
+    expect(rec.lines).toHaveLength(4);
+    expect(rec.lines[0]).toMatch(/^Clopidogrel 75 mg/);
   });
 });

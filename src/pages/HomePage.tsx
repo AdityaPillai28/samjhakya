@@ -6,7 +6,7 @@ import { useParams, useSearchParams } from 'react-router-dom';
 import { api, useStore } from '../api';
 import { OrbSlot } from '../components/OrbSlot';
 import { EmergencyCardQr } from '../features/care/EmergencyCardQr';
-import { DaysPanel, DoseCard, MedicineDay, PeopleCard, VisitCard, useDay } from '../features/care/HomePanels';
+import { DaysPanel, DoseCard, MedicineDay, PeopleCard, PlanNotice, VisitCard, useDay } from '../features/care/HomePanels';
 import { MedicineCabinet, RunsOutSoon } from '../features/care/MedicineCabinet';
 import '../features/care/family.css';
 import '../features/care/home.css';
@@ -286,6 +286,7 @@ function Home({ state, patient }: { state: DbState; patient: Patient }) {
                   </div>
                 </section>
               )}
+              <PlanNotice state={state} patient={patient} voice={voice} />
               <DoseCard {...panel} />
               <div className="fam-duo">
                 <VisitCard {...panel} onOpen={() => go('days')} />

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { api } from '../api';
 import { DictateButton } from './DictateButton';
 import { SAMPLE_DISCHARGE_TEXT, SAMPLE_FHIR_BUNDLE, type ImportedEhrRecord } from '../shared/ehrImport';
-import type { Instruction, KeyElement, Lang, Patient, SessionKind } from '../shared/types';
+import type { Lang, Patient } from '../shared/types';
 
 export function AddPatientModal({ onClose, onCreated }: { onClose: () => void; onCreated: (p: Patient) => void }) {
   const [name, setName] = useState('');
@@ -312,7 +312,7 @@ export function EhrImportModal({ onClose, onImported }: { onClose: () => void; o
                 Preview ({preview.format.toUpperCase()}): {preview.patient.name}, {preview.patient.age}
               </p>
               <span className="rounded-full bg-slate-900 text-white px-2.5 py-0.5 text-xs font-bold">
-                {preview.instructions.length} instructions parsed
+                {preview.lines.length} order lines
               </span>
             </div>
             <p className="text-slate-600">
@@ -325,12 +325,7 @@ export function EhrImportModal({ onClose, onImported }: { onClose: () => void; o
               </p>
             ))}
             <ul className="space-y-1 max-h-40 overflow-y-auto">
-              {preview.instructions.map((ins, i) => (
-                <li key={i} className="flex items-center gap-2 text-xs text-slate-800">
-                  {ins.critical && <span className="rounded-full border border-rose-300 bg-rose-50 text-rose-700 px-2 py-0.5 font-medium tracking-[0.14em]">CRITICAL</span>}
-                  <span>{ins.text}</span>
-                </li>
-              ))}
+              {preview.lines.map((l, i) => <li key={i} className="text-xs text-slate-800">{l}</li>)}
             </ul>
           </div>
         )}
@@ -343,256 +338,10 @@ export function EhrImportModal({ onClose, onImported }: { onClose: () => void; o
             Preview parse
           </button>
           <button type="button" className="btn-primary" disabled={busy || !payload.trim()} onClick={doImport}>
-            {busy ? 'Importing…' : 'Import patient & plan'}
+            {busy ? 'Importing…' : 'Import as a draft'}
           </button>
         </div>
       </div>
-    </div>
-  );
-}
-
-export function InstructionEditorModal({
-  patient,
-  existing,
-  onClose,
-}: {
-  patient: Patient;
-  existing?: Instruction | null;
-  onClose: () => void;
-}) {
-  const lang = patient.language;
-  const [text, setText] = useState(existing?.text ?? '');
-  const [stage, setStage] = useState<SessionKind>(existing?.stage ?? 'discharge');
-  const [critical, setCritical] = useState(existing?.critical ?? false);
-  const [simpleHi, setSimpleHi] = useState(existing?.simple_text.hi ?? '');
-  const [simpleEn, setSimpleEn] = useState(existing?.simple_text.en ?? '');
-  const [simpleKn, setSimpleKn] = useState(existing?.simple_text.kn ?? '');
-  const [questionsPrimary, setQuestionsPrimary] = useState((existing?.questions[lang] ?? ['', '', '']).join('\n'));
-  const [keyRows, setKeyRows] = useState<{ name: string; phrases: string }[]>(
-    existing?.key_elements.map((k) => ({ name: k.name, phrases: k.phrases.join(', ') })) ?? [{ name: '', phrases: '' }],
-  );
-  const [danger, setDanger] = useState((existing?.danger_phrases ?? []).join(', '));
-  const [draftNote, setDraftNote] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [suggesting, setSuggesting] = useState(false);
-
-  const autoDraft = async () => {
-    if (!text.trim()) return;
-    setSuggesting(true);
-    setDraftNote('');
-    try {
-      const { draft, source } = await api.suggestInstruction(text.trim(), stage);
-      setCritical(draft.critical);
-      setSimpleHi(draft.simple_text.hi);
-      setSimpleEn(draft.simple_text.en);
-      setSimpleKn(draft.simple_text.kn);
-      setQuestionsPrimary(draft.questions[lang].join('\n'));
-      setKeyRows(draft.key_elements.map((k) => ({ name: k.name, phrases: k.phrases.join(', ') })));
-      setDanger(draft.danger_phrases.join(', '));
-      setDraftNote(source === 'ai' ? 'Drafted with AI + rule defaults — please review before saving.' : 'Auto-filled from clinical pattern rules — please review.');
-    } finally {
-      setSuggesting(false);
-    }
-  };
-
-  const save = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!text.trim()) return;
-    setBusy(true);
-    try {
-      const key_elements: KeyElement[] = keyRows
-        .map((r) => {
-          // Keep an element's approved follow-up question across edits (matched by element name).
-          const followup = existing?.key_elements.find((k) => k.name === r.name.trim())?.followup;
-          return {
-            name: r.name.trim(),
-            phrases: r.phrases
-              .split(',')
-              .map((p) => p.trim())
-              .filter(Boolean),
-            ...(followup ? { followup } : {}),
-          };
-        })
-        .filter((k) => k.name && k.phrases.length > 0);
-      const qList = questionsPrimary
-        .split(/\r?\n/)
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const danger_phrases = danger
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
-      const primarySimple = (lang === 'hi' ? simpleHi : lang === 'kn' ? simpleKn : simpleEn).trim() || text.trim();
-      const simple_text = {
-        hi: simpleHi.trim() || primarySimple,
-        en: simpleEn.trim() || primarySimple,
-        kn: simpleKn.trim() || primarySimple,
-      };
-      const questions = {
-        hi: existing?.questions.hi ?? (qList.length ? qList : [text.trim()]),
-        en: existing?.questions.en ?? (qList.length ? qList : [text.trim()]),
-        kn: existing?.questions.kn ?? (qList.length ? qList : [text.trim()]),
-        [lang]: qList.length ? qList : [text.trim()],
-      };
-
-      if (existing) {
-        await api.updateInstruction(existing.id, {
-          text: text.trim(),
-          stage,
-          critical,
-          simple_text,
-          questions,
-          key_elements: key_elements.length ? key_elements : existing.key_elements,
-          danger_phrases,
-        });
-      } else {
-        await api.addInstruction(patient.id, {
-          text: text.trim(),
-          stage,
-          critical,
-          simple_text,
-          questions,
-          key_elements,
-          danger_phrases,
-        });
-      }
-      onClose();
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="fixed inset-0 z-50 bg-ink/40 backdrop-blur-sm animate-backdrop flex p-4 overflow-y-auto" role="dialog" aria-modal="true" aria-label="Edit instruction">
-      <form className="liquid-modal rounded-[24px] w-full max-w-2xl p-6 space-y-4 m-auto animate-modal" onSubmit={save}>
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-xl font-bold text-slate-900">{existing ? 'Edit instruction' : 'Add custom instruction'}</h2>
-          <button type="button" className="text-slate-400 hover:text-slate-800 font-bold px-2" onClick={onClose} aria-label="Close">
-            ✕
-          </button>
-        </div>
-
-        <label className="block text-sm font-semibold text-slate-700">
-          Doctor’s instruction (shown to nurse)
-          <div className="flex gap-2 mt-1">
-            <input
-              className="flex-1 glass-input px-3 py-2"
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-              placeholder="e.g. Furosemide 40 mg: once daily after breakfast; check weight daily."
-              required
-            />
-            <button type="button" className="btn-secondary !min-h-[42px] text-xs shrink-0" onClick={autoDraft} disabled={suggesting || !text.trim()}>
-              {suggesting ? 'Drafting…' : 'Auto-draft keys'}
-            </button>
-          </div>
-        </label>
-        {draftNote && <p className="text-xs text-slate-600 font-semibold">{draftNote}</p>}
-
-        <div className="flex flex-wrap items-center gap-4 text-sm">
-          <label className="font-semibold flex items-center gap-2 text-slate-700">
-            Stage
-            <select className="glass-input px-2.5 py-1.5" value={stage} onChange={(e) => setStage(e.target.value as SessionKind)}>
-              <option value="discharge">Discharge (bedside)</option>
-              <option value="day3">Day-3 home call</option>
-            </select>
-          </label>
-          <label className="inline-flex items-center gap-2 font-semibold text-rose-700 cursor-pointer">
-            <input type="checkbox" checked={critical} onChange={(e) => setCritical(e.target.checked)} />
-            Critical (raises nurse alert after 2 failed retries)
-          </label>
-        </div>
-
-        <div className="space-y-2">
-          <label className="block text-sm font-semibold text-slate-700">
-            Spoken re-explanation ({lang.toUpperCase()} — ONLY nurse-approved text spoken to family)
-            <textarea
-              rows={2}
-              className="mt-1 w-full glass-input p-2.5 text-sm"
-              value={lang === 'hi' ? simpleHi : lang === 'kn' ? simpleKn : simpleEn}
-              onChange={(e) => (lang === 'hi' ? setSimpleHi(e.target.value) : lang === 'kn' ? setSimpleKn(e.target.value) : setSimpleEn(e.target.value))}
-              placeholder="Plain-language explanation read aloud if family gets it wrong…"
-            />
-          </label>
-          <details className="text-xs text-slate-600">
-            <summary className="cursor-pointer font-semibold text-slate-700">Other language translations (HI / EN / KN)</summary>
-            <div className="grid gap-2 mt-2">
-              {lang !== 'hi' && (
-                <label className="block">
-                  Hindi (Roman)
-                  <input className="mt-0.5 w-full glass-input px-2.5 py-1.5" value={simpleHi} onChange={(e) => setSimpleHi(e.target.value)} />
-                </label>
-              )}
-              {lang !== 'en' && (
-                <label className="block">
-                  English
-                  <input className="mt-0.5 w-full glass-input px-2.5 py-1.5" value={simpleEn} onChange={(e) => setSimpleEn(e.target.value)} />
-                </label>
-              )}
-              {lang !== 'kn' && (
-                <label className="block">
-                  Kannada
-                  <input className="mt-0.5 w-full glass-input px-2.5 py-1.5" value={simpleKn} onChange={(e) => setSimpleKn(e.target.value)} />
-                </label>
-              )}
-            </div>
-          </details>
-        </div>
-
-        <label className="block text-sm font-semibold text-slate-700">
-          Open-ended question wordings ({lang.toUpperCase()}, 1 per line — never yes/no)
-          <textarea
-            rows={3}
-            className="mt-1 w-full glass-input p-2.5 text-sm"
-            value={questionsPrimary}
-            onChange={(e) => setQuestionsPrimary(e.target.value)}
-            placeholder="Up to 3 open-ended question wordings (one per line)"
-          />
-        </label>
-
-        <div className="space-y-2">
-          <div className="flex items-center justify-between">
-            <span className="text-sm font-semibold text-slate-700">Key elements required for “Understood”</span>
-            <button
-              type="button"
-              className="text-xs font-bold text-slate-900 hover:underline"
-              onClick={() => setKeyRows((r) => [...r, { name: '', phrases: '' }])}
-            >
-              + Add element
-            </button>
-          </div>
-          {keyRows.map((row, i) => (
-            <div key={i} className="grid grid-cols-1 sm:grid-cols-5 gap-2 items-center">
-              <input
-                className="sm:col-span-2 glass-input px-2.5 py-1.5 text-xs"
-                placeholder="Element name (e.g. after breakfast)"
-                value={row.name}
-                onChange={(e) => setKeyRows((all) => all.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
-              />
-              <input
-                className="sm:col-span-3 glass-input px-2.5 py-1.5 text-xs"
-                placeholder="Comma-separated phrases (Roman, Devanagari, Kannada)"
-                value={row.phrases}
-                onChange={(e) => setKeyRows((all) => all.map((x, j) => (j === i ? { ...x, phrases: e.target.value } : x)))}
-              />
-            </div>
-          ))}
-        </div>
-
-        <label className="block text-sm font-semibold text-slate-700">
-          Danger phrases (comma-separated — immediately forces “Wrong”)
-          <input className="mt-1 w-full glass-input px-3 py-2 text-xs" value={danger} onChange={(e) => setDanger(e.target.value)} placeholder="e.g. empty stomach, stop when pain ends" />
-        </label>
-
-        <div className="flex justify-end gap-2 pt-2">
-          <button type="button" className="btn-secondary" onClick={onClose}>
-            Cancel
-          </button>
-          <button type="submit" className="btn-primary" disabled={busy}>
-            {busy ? 'Saving…' : existing ? 'Save instruction' : 'Add to plan'}
-          </button>
-        </div>
-      </form>
     </div>
   );
 }

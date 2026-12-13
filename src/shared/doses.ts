@@ -26,6 +26,7 @@ export const DOSE_PHRASES: Record<string, Localized> = {
     kn: 'ಮಾತ್ರೆ ಕೊಟ್ಟಿದ್ದೀರಾ? ಹೌದು ಅಥವಾ ಇಲ್ಲ ಎಂದು ಹೇಳಿ.',
   },
   taken: { hi: 'Bahut achha. Dhanyavaad.', en: 'Very good. Thank you.', kn: 'ತುಂಬಾ ಒಳ್ಳೆಯದು. ಧನ್ಯವಾದ.' },
+  why: { hi: 'Yeh goli kyun nahi di? Boliye.', en: 'Why was this tablet not given? Please tell me.', kn: 'ಈ ಮಾತ್ರೆ ಯಾಕೆ ಕೊಡಲಿಲ್ಲ? ಹೇಳಿ.' },
   missed: {
     hi: 'Theek hai. Maine nurse ko bata diya hai, woh aapko call karengi.',
     en: 'All right. I have told the nurse; she will call you.',
@@ -38,22 +39,29 @@ export function dosePrompt(d: ScheduledDose, lang: Lang): string {
   return `${DOSE_PHRASES.time[lang]} ${d.name} ${DOSE_PHRASES.ask[lang]}`;
 }
 
+function slotsFromWords(t: string): Set<DoseSlot> {
+  const slots = new Set<DoseSlot>();
+  if (/breakfast|morning|subah/.test(t)) slots.add('morning');
+  if (/lunch|afternoon|noon|dopahar/.test(t)) slots.add('afternoon');
+  if (/night|bedtime|dinner|evening|raat/.test(t)) slots.add('night');
+  if (/thrice|three times/.test(t)) SLOT_ORDER.forEach((s) => slots.add(s));
+  if (/twice/.test(t) && slots.size < 2) ['morning', 'night'].forEach((s) => slots.add(s as DoseSlot));
+  if (slots.size === 0) slots.add('morning');
+  return slots;
+}
+
 /** Medicines and their dose times, read from the plan's own wording ("once daily after lunch", "twice daily, morning and night"). */
 export function doseSchedule(instructions: Instruction[]): ScheduledDose[] {
   const out: ScheduledDose[] = [];
   for (const ins of instructions) {
+    if (ins.order && ins.order.slots.length === 0) continue; // stopped, or not a medicine
     if (ins.stage !== 'discharge' || !/\b\d+(?:\.\d+)?\s*(?:mg|mcg|g|ml|units?)\b/i.test(ins.text)) continue;
     const head = ins.text.split(':')[0];
     const medicine = head.replace(/\s*\([^)]*\)/g, '').trim();
     const name = medicine.split(/\s+/)[0];
     const t = ins.text.toLowerCase().split(':').slice(1).join(':') || ins.text.toLowerCase();
-    const slots = new Set<DoseSlot>();
-    if (/breakfast|morning|subah/.test(t)) slots.add('morning');
-    if (/lunch|afternoon|noon|dopahar/.test(t)) slots.add('afternoon');
-    if (/night|bedtime|dinner|evening|raat/.test(t)) slots.add('night');
-    if (/thrice|three times/.test(t)) SLOT_ORDER.forEach((s) => slots.add(s));
-    if (/twice/.test(t) && slots.size < 2) ['morning', 'night'].forEach((s) => slots.add(s as DoseSlot));
-    if (slots.size === 0) slots.add('morning');
+    // A signed order says when. Only the older sample plans are read from their wording.
+    const slots = new Set<DoseSlot>(ins.order ? ins.order.slots : slotsFromWords(t));
     for (const slot of SLOT_ORDER)
       if (slots.has(slot)) out.push({ instruction_id: ins.id, medicine, name, slot, time: SLOT_TIME[slot], critical: ins.critical });
   }

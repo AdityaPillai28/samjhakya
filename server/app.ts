@@ -4,13 +4,14 @@ import path from 'node:path';
 import fs from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import type { Store } from './store';
-import { aiEnabled, gradeWithAi, suggestInstructionPlan } from './aiGrader';
+import { aiEnabled, gradeWithAi } from './aiGrader';
 import { handoverFacts, writeHandover, type Handover } from './handover';
 import { NurseAuth } from './auth';
 import { registerCareRoutes } from './care';
 import { registerCaseRoutes } from './cases';
 import { registerLineCallRoutes } from './lineCall';
-import { publicState } from './privacy';
+import { registerPlanRoutes } from './plans';
+import { isOpenPatient, publicState } from './privacy';
 import { ivrBaseUrl, ivrEnabled, IvrManager, normalizeE164, verifyTwilioSignature } from './ivr';
 import { activeSpeechProvider, synthesizeSpeech, transcribeSpeech } from './speechProxy';
 import { parseEhrPayload } from '../src/shared/ehrImport';
@@ -19,7 +20,7 @@ import { gradeRule } from '../src/shared/ruleGrader';
 import { combineGrades } from '../src/shared/grade';
 import { matchStrip } from '../src/shared/pillMatch';
 import { decodeImageDataUrl, isImageRef, pillImagePath, readStrip, savePillImage, visionEnabled } from './pillVision';
-import type { DbState, Lang, PillCheck, PillStatus, SessionKind, Verdict } from '../src/shared/types';
+import type { DbState, Lang, LiveCallView, PillCheck, PillStatus, SessionKind, Verdict } from '../src/shared/types';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const DIST = [path.resolve(__dirname, '../dist'), path.resolve(process.cwd(), 'dist')].find((d) => fs.existsSync(d));
@@ -66,12 +67,33 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
 
   // ---------- health / state ----------
   app.get('/api/health', (_req, res) => {
-    res.json({ ok: true, aiGrader: aiEnabled ? 'on' : 'off', speechProvider: activeSpeechProvider(), ivrEnabled, pillReader: visionEnabled ? 'vision' : 'ocr' });
+    res.json({ ok: true, aiGrader: aiEnabled ? 'on' : 'off', speechProvider: activeSpeechProvider(), ivrEnabled, signing: auth.canSign ? 'on' : 'off', pillReader: visionEnabled ? 'vision' : 'ocr' });
+  });
+
+  // Family screens have no sign-in, so every family request must be about an open patient or one this phone holds a link for.
+  // One gate in front of all routes; an unknown patient and somebody else's look the same from outside.
+  app.use('/api', (req, res, next) => {
+    if (auth.isNurse(req)) return next();
+    const [, kind, raw] = req.path.match(/^\/(patients|care|cases)\/([^/]+)/) ?? [];
+    const b = req.body ?? {};
+    const ids = new Set<string | undefined>();
+    if (kind) ids.add(kind === 'cases' ? store.getCase(raw)?.patient_id : raw);
+    if (typeof b.patient_id === 'string') ids.add(b.patient_id);
+    for (const i of [b.instructionId, b.instruction_id]) {
+      const ins = typeof i === 'string' && i ? store.snapshot.instructions.find((x) => x.id === i) : undefined;
+      if (ins) ids.add(ins.patient_id);
+    }
+    const linked = auth.familyIds(req);
+    for (const id of ids) {
+      const p = store.snapshot.patients.find((x) => x.id === id);
+      if (p && !isOpenPatient(p) && !linked.has(p.id)) return res.status(kind && req.method !== 'GET' ? 401 : 404).json({ error: 'unknown patient' });
+    }
+    next();
   });
 
   // Signed-in nurses get everything; anyone else gets masked numbers and initials for real people.
   app.get('/api/state', (req, res) => {
-    res.set('cache-control', 'no-store').json(auth.isNurse(req) ? store.snapshot : publicState(store.snapshot));
+    res.set('cache-control', 'no-store').json(auth.isNurse(req) ? store.snapshot : publicState(store.snapshot, auth.familyIds(req)));
   });
 
   // ---------- Server-Sent Events: whole state on every change ----------
@@ -85,8 +107,11 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     res.flushHeaders();
     // EventSource cannot send headers, so the token may come as ?token=. It is checked on every push
     // (a token that expires mid-shift stops showing full data) and never logged.
-    const send = (s: DbState) => res.write(`event: state\ndata: ${JSON.stringify(auth.isNurse(req, { allowQuery: true }) ? s : publicState(s))}\n\n`);
-    const sendCalls = (c: unknown) => res.write(`event: ivr\ndata: ${JSON.stringify(c)}\n\n`);
+    const send = (s: DbState) => res.write(`event: state\ndata: ${JSON.stringify(auth.isNurse(req, { allowQuery: true }) ? s : publicState(s, auth.familyIds(req)))}\n\n`);
+    const sendCalls = (c: LiveCallView[]) => {
+      const seen = new Set(auth.isNurse(req, { allowQuery: true }) ? [] : publicState(store.snapshot, auth.familyIds(req)).patients.map((p) => p.id));
+      res.write(`event: ivr\ndata: ${JSON.stringify(auth.isNurse(req, { allowQuery: true }) ? c : c.filter((x) => seen.has(x.patientId)))}\n\n`);
+    };
     send(store.snapshot);
     sendCalls(ivr.liveView());
     const unsub = store.subscribe(send);
@@ -353,60 +378,12 @@ export function createApp(store: Store, opts: { distDir?: string; auth?: NurseAu
     res.json({ ok: true });
   });
 
-  app.post('/api/patients/:id/instructions', nurse, (req, res) => {
-    const b = req.body ?? {};
-    const text = str(b.text, 500).trim();
-    if (!text) return res.status(400).json({ error: 'instruction text is required' });
-    const created = store.addInstruction(req.params.id, {
-      text,
-      stage: b.stage === 'day3' ? 'day3' : 'discharge',
-      critical: typeof b.critical === 'boolean' ? b.critical : undefined,
-      simple_text: b.simple_text,
-      questions: b.questions,
-      key_elements: Array.isArray(b.key_elements) ? b.key_elements : undefined,
-      danger_phrases: Array.isArray(b.danger_phrases) ? b.danger_phrases : undefined,
-      source: 'nurse',
-    });
-    if (!created) return res.status(404).json({ error: 'unknown patient' });
-    res.json(created);
-  });
+  registerPlanRoutes(app, { store, auth, nurse });
 
-  app.patch('/api/instructions/:id', nurse, (req, res) => {
-    const b = req.body ?? {};
-    const patch: Record<string, unknown> = {};
-    if (typeof b.text === 'string' && b.text.trim()) patch.text = str(b.text, 500).trim();
-    if (b.stage === 'discharge' || b.stage === 'day3') patch.stage = b.stage;
-    if (typeof b.critical === 'boolean') patch.critical = b.critical;
-    if (b.simple_text && typeof b.simple_text === 'object') patch.simple_text = b.simple_text;
-    if (b.questions && typeof b.questions === 'object') patch.questions = b.questions;
-    if (Array.isArray(b.key_elements)) patch.key_elements = b.key_elements;
-    if (Array.isArray(b.danger_phrases)) patch.danger_phrases = b.danger_phrases;
-    const updated = store.updateInstruction(req.params.id, patch);
-    if (!updated) return res.status(404).json({ error: 'unknown instruction' });
-    res.json(updated);
-  });
-
-  app.delete('/api/instructions/:id', nurse, (req, res) => {
-    if (!store.deleteInstruction(req.params.id)) return res.status(404).json({ error: 'unknown instruction' });
-    res.json({ ok: true });
-  });
-
-  app.post('/api/patients/:id/instructions/reorder', nurse, (req, res) => {
-    const ids = Array.isArray(req.body?.orderedIds) ? req.body.orderedIds.map((x: unknown) => str(x, 200)) : [];
-    if (!store.reorderInstructions(req.params.id, ids)) return res.status(404).json({ error: 'unknown patient' });
-    res.json({ ok: true });
-  });
-
-  app.post('/api/patients/:id/plan/template', nurse, (req, res) => {
-    if (!store.applyTemplatePlan(req.params.id)) return res.status(404).json({ error: 'unknown patient' });
-    res.json({ ok: true });
-  });
-
-  app.post('/api/instructions/suggest', nurse, async (req, res) => {
-    const text = str(req.body?.text, 500).trim();
-    if (!text) return res.status(400).json({ error: 'instruction text is required' });
-    const stage = req.body?.stage === 'day3' ? 'day3' : 'discharge';
-    res.json(await suggestInstructionPlan(text, stage));
+  app.post('/api/patients/:id/link', nurse, (req, res) => {
+    const id = String(req.params.id);
+    if (!store.snapshot.patients.some((p) => p.id === id)) return res.status(404).json({ error: 'unknown patient' });
+    res.json({ path: `/home/${encodeURIComponent(id)}?k=${auth.issueFamily(id)}` });
   });
 
   // Handover summary for the hospital dashboard. Reused while the patient's teach-back facts are unchanged.

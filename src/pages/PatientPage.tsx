@@ -2,11 +2,9 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, useStore } from '../api';
-import { EditPatientModal, InstructionEditorModal } from '../components/PatientPlanModals';
+import { EditPatientModal } from '../components/PatientPlanModals';
 import {
   AlertIcon,
-  ArrowDownIcon,
-  ArrowUpIcon,
   CheckIcon,
   ChevronDownIcon,
   ChevronRightIcon,
@@ -15,7 +13,6 @@ import {
   MicSmallIcon,
   MoreIcon,
   PhoneIcon,
-  PlusIcon,
   ResetIcon,
   TrashIcon,
 } from '../components/Icons';
@@ -212,12 +209,21 @@ export default function PatientPage() {
         </div>
       </details>
 
+      <div className="mt-4 card px-5 py-4 flex flex-wrap items-center gap-3">
+        <p className="mr-auto text-ink">
+          <b>Medicine plan.</b>{' '}
+          {p.plan?.state === 'published' ? `Version ${p.plan.version}, signed by ${p.plan.signed_by}.` : 'No signed plan: the family hears only the danger signs.'}
+          {state.plans.some((x) => x.patient_id === p.id && (x.state === 'draft' || x.state === 'checked')) && <span className="ml-2 tag bg-amber-50 text-amber-800 border border-amber-200">Draft waiting</span>}
+        </p>
+        <Link to={`/plan/${p.id}`} className="btn-primary">Open the plan</Link>
+      </div>
+
       {/* The plan and every graded answer, folded */}
       <details className="mt-4 card group/plan">
         <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 [&::-webkit-details-marker]:hidden">
           <ChevronDownIcon width={16} height={16} className="-rotate-90 transition-transform group-open/plan:rotate-0 text-ink-500" />
           <span className="font-display text-lg text-ink">Discharge plan and every answer</span>
-          <span className="text-sm text-ink-500">Edit instructions, review the grader</span>
+          <span className="text-sm text-ink-500">Read the lessons, review the grader</span>
         </summary>
         <div className="px-4 sm:px-5 pb-5">
           <div className="border-b border-paper-300 flex gap-6" role="tablist">
@@ -479,151 +485,32 @@ function MoreMenu({ items }: { items: { label: string; icon: ReactNode; danger?:
 /* ---------------------------- Plan tab ---------------------------- */
 
 function PlanTab({ items, patient }: { items: Instruction[]; patient: Patient }) {
-  const [editingIns, setEditingIns] = useState<Instruction | null | 'new'>(null);
   const discharge = orderItems(items.filter((i) => i.stage === 'discharge'));
   const day3 = items.filter((i) => i.stage === 'day3').sort((a, b) => a.position - b.position);
-
-  const move = async (list: Instruction[], index: number, dir: -1 | 1) => {
-    const nextIdx = index + dir;
-    if (nextIdx < 0 || nextIdx >= list.length) return;
-    const copy = [...list];
-    const [moved] = copy.splice(index, 1);
-    copy.splice(nextIdx, 0, moved);
-    const other = list[0]?.stage === 'day3' ? discharge : day3;
-    await api.reorderInstructions(patient.id, [...copy, ...other].map((x) => x.id));
-  };
-
-  const loadTemplate = () =>
-    confirm('Replace this patient’s plan with the default Post-MI template?') && api.applyTemplatePlan(patient.id);
-
   return (
     <div className="space-y-5">
-      <div className="flex flex-wrap items-center gap-2">
-        <p className="text-sm text-ink-500 mr-auto">
-          Asked in this order, critical items first. Each must be explained back in {patientLangLabel(patient.language)}.
-        </p>
-        <button className="btn-ghost !min-h-[36px] text-xs" onClick={loadTemplate}>
-          <ResetIcon width={13} height={13} />
-          <span>Load Post-MI template</span>
-        </button>
-        <button className="btn-primary !min-h-[36px] text-xs" onClick={() => setEditingIns('new')}>
-          <PlusIcon width={13} height={13} />
-          <span>Add instruction</span>
-        </button>
-      </div>
-
-      {items.length === 0 && (
-        <div className="card p-10 text-center">
-          <p className="font-semibold text-ink">No instructions yet</p>
-          <p className="text-sm text-ink-500 mt-1">Add an instruction or load the Post-MI template.</p>
-        </div>
-      )}
-
-      {discharge.length > 0 && (
-        <PlanTable
-          title="At discharge"
-          subtitle="Bedside teach-back before the family leaves"
-          list={discharge}
-          patient={patient}
-          onMove={move}
-          onEdit={setEditingIns}
-        />
-      )}
-      {day3.length > 0 && (
-        <PlanTable
-          title="Day-3 follow-up call"
-          subtitle="Asked on the phone call, plus a re-check of the top discharge item"
-          list={day3}
-          patient={patient}
-          onMove={move}
-          onEdit={setEditingIns}
-        />
-      )}
-
-      {editingIns && (
-        <InstructionEditorModal patient={patient} existing={editingIns === 'new' ? null : editingIns} onClose={() => setEditingIns(null)} />
-      )}
+      <p className="text-sm text-ink-500">Each item is explained back in {patientLangLabel(patient.language)}. To change anything, open the plan: a doctor signs every change.</p>
+      {discharge.length > 0 && <PlanTable title="At discharge" subtitle="Bedside teach-back before the family leaves" list={discharge} patient={patient} />}
+      {day3.length > 0 && <PlanTable title="Day-3 follow-up call" subtitle="Plus a re-check of the top discharge item" list={day3} patient={patient} />}
     </div>
   );
 }
 
-function PlanTable({
-  title,
-  subtitle,
-  list,
-  patient,
-  onMove,
-  onEdit,
-}: {
-  title: string;
-  subtitle: string;
-  list: Instruction[];
-  patient: Patient;
-  onMove: (list: Instruction[], idx: number, dir: -1 | 1) => Promise<void>;
-  onEdit: (i: Instruction) => void;
-}) {
+function PlanTable({ title, subtitle, list, patient }: { title: string; subtitle: string; list: Instruction[]; patient: Patient }) {
   return (
     <section className="card overflow-hidden">
       <header className="px-5 py-3.5 border-b border-paper-300 flex items-baseline gap-3">
         <h2 className="text-sm font-bold text-ink">{title}</h2>
         <p className="text-xs text-ink-400">{subtitle}</p>
-        <span className="ml-auto text-xs text-ink-400 tabular-nums">{list.length} items</span>
       </header>
       <ol className="divide-y divide-paper-300">
-        {list.map((i, idx) => (
-          <PlanRow
-            key={i.id}
-            ins={i}
-            label={itemLabel(i, idx)}
-            patient={patient}
-            first={idx === 0}
-            last={idx === list.length - 1}
-            onUp={() => void onMove(list, idx, -1)}
-            onDown={() => void onMove(list, idx, 1)}
-            onEdit={() => onEdit(i)}
-          />
-        ))}
+        {list.map((i, idx) => <PlanRow key={i.id} ins={i} label={itemLabel(i, idx)} patient={patient} />)}
       </ol>
     </section>
   );
 }
 
-function IconBtn({ label, onClick, disabled, danger, children }: { label: string; onClick: () => void; disabled?: boolean; danger?: boolean; children: ReactNode }) {
-  return (
-    <button
-      type="button"
-      aria-label={label}
-      title={label}
-      disabled={disabled}
-      onClick={onClick}
-      className={`grid place-items-center h-8 w-8 rounded-md text-ink-400 transition-colors disabled:opacity-25 disabled:pointer-events-none ${
-        danger ? 'hover:bg-ember-50 hover:text-ember-700' : 'hover:bg-paper-200 hover:text-ink'
-      }`}
-    >
-      {children}
-    </button>
-  );
-}
-
-function PlanRow({
-  ins: i,
-  label,
-  patient,
-  first,
-  last,
-  onUp,
-  onDown,
-  onEdit,
-}: {
-  ins: Instruction;
-  label: string;
-  patient: Patient;
-  first: boolean;
-  last: boolean;
-  onUp: () => void;
-  onDown: () => void;
-  onEdit: () => void;
-}) {
+function PlanRow({ ins: i, label, patient }: { ins: Instruction; label: string; patient: Patient }) {
   const [open, setOpen] = useState(false);
   return (
     <li className={`border-l-[3px] ${i.critical ? 'border-l-ember-600' : 'border-l-transparent'}`}>
@@ -640,20 +527,6 @@ function PlanRow({
             {open ? 'Hide' : 'Show'} questions & grading keys
           </span>
         </button>
-        <div className="flex items-center shrink-0">
-          <IconBtn label="Move up" onClick={onUp} disabled={first}>
-            <ArrowUpIcon width={15} height={15} />
-          </IconBtn>
-          <IconBtn label="Move down" onClick={onDown} disabled={last}>
-            <ArrowDownIcon width={15} height={15} />
-          </IconBtn>
-          <IconBtn label="Edit instruction" onClick={onEdit}>
-            <EditIcon width={15} height={15} />
-          </IconBtn>
-          <IconBtn label="Delete instruction" danger onClick={() => confirm('Delete this instruction?') && api.deleteInstruction(i.id)}>
-            <TrashIcon width={15} height={15} />
-          </IconBtn>
-        </div>
       </div>
 
       {open && (

@@ -147,14 +147,15 @@ export function findSelfStop(transcript: string): string | null {
   return null;
 }
 
-type Gradable = Pick<Instruction, 'key_elements' | 'danger_phrases'> & Partial<Pick<Instruction, 'critical'>>;
+type Gradable = Pick<Instruction, 'key_elements' | 'danger_phrases'> & Partial<Pick<Instruction, 'critical' | 'order'>>;
 
 function dangerIn(instruction: Gradable, transcript: string): string | null {
   const text = normalize(transcript);
   if (!text) return null;
   const hit = findDanger(text, clausesOf(transcript), instruction.danger_phrases);
   if (hit) return hit;
-  return instruction.critical ? findSelfStop(transcript) : null;
+  // "we will stop it" is the right answer when the signed order is to stop it
+  return instruction.critical && instruction.order?.action !== 'stop' ? findSelfStop(transcript) : null;
 }
 
 /**

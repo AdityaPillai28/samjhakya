@@ -191,7 +191,24 @@ export async function transcribeSpeech(
   }
 }
 
-export async function synthesizeSpeech(
+type Spoken = { audioBase64: string; mimeType: string; provider: ServerSpeechProvider };
+const spoken = new Map<string, Spoken>();
+const SPOKEN_MAX = 150;
+
+/** Approved sentences repeat word for word, so the second family to hear one does not wait for it. */
+export async function synthesizeSpeech(text: string, lang: Lang): Promise<Spoken | null> {
+  const key = `${lang}|${text}`;
+  const hit = spoken.get(key);
+  if (hit) return hit;
+  const out = await synthesizeNow(text, lang);
+  if (out) {
+    if (spoken.size >= SPOKEN_MAX) spoken.delete(spoken.keys().next().value!);
+    spoken.set(key, out);
+  }
+  return out;
+}
+
+async function synthesizeNow(
   text: string,
   lang: Lang,
 ): Promise<{ audioBase64: string; mimeType: string; provider: ServerSpeechProvider } | null> {

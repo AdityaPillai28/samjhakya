@@ -6,6 +6,8 @@
 // Devanagari twin (same words, same meaning, reviewed by hand). Text we have no twin for (e.g. a
 // nurse-written instruction) is spoken unchanged.
 
+import { spellOut } from './rulebook/hindiWords';
+
 export const HINDI_DEVANAGARI: Record<string, string> = {
   // ---- engine phrases ----
   'Namaste. Main aapse ghar ki dawaiyon ke baare mein kuch sawaal poochhunga. Apne shabdon mein jawab dijiye.':
@@ -152,6 +154,10 @@ export const HINDI_DEVANAGARI: Record<string, string> = {
   'Aur kuch batana hai? Boliye, ya phone rakh dijiye.': 'और कुछ बताना है? बोलिए, या फ़ोन रख दीजिए।',
   'Dhanyavaad. Apna khayal rakhiye.': 'धन्यवाद। अपना ख़याल रखिए।',
   'Namaste, hospital se aapke liye jawab aaya hai.': 'नमस्ते, हॉस्पिटल से आपके लिए जवाब आया है।',
+  'Yeh goli kyun nahi di? Boliye.': 'यह गोली क्यों नहीं दी? बोलिए।',
+  'Doctor ne dawai badli hai. Yeh suniye.': 'डॉक्टर ने दवाई बदली है। यह सुनिए।',
+  'Dawai ka plan abhi badal raha hai. Hospital se poochiye. Khatra lage toh 108 par call kijiye.': 'दवाई का प्लान अभी बदल रहा है। हॉस्पिटल से पूछिए। ख़तरा लगे तो एक सौ आठ पर कॉल कीजिए।',
+  'Doctor dawai ka plan taiyaar kar rahe hain. Khatra lage toh 108 par call kijiye.': 'डॉक्टर दवाई का प्लान तैयार कर रहे हैं। ख़तरा लगे तो एक सौ आठ पर कॉल कीजिए।',
   // the sample answer used in the dentist story
   'Goli band mat kijiye, roz deni hai. Sirf heart doctor bole tabhi band karna.': 'गोली बंद मत कीजिए, रोज़ देनी है। सिर्फ़ हार्ट डॉक्टर बोलें तभी बंद करना।',
   // ---- Daivik: the dentist story on /story (src/components/story/script.ts) ----
@@ -173,5 +179,6 @@ const KEYS = Object.keys(HINDI_DEVANAGARI).sort((a, b) => b.length - a.length);
 export function toSpokenHindi(text: string): string {
   let out = text;
   for (const k of KEYS) if (out.includes(k)) out = out.split(k).join(HINDI_DEVANAGARI[k]);
-  return out;
+  // sentences compiled by the rulebook: spelled word by word, and only if every word is known
+  return /[A-Za-z]/.test(out) ? out.split(/(?<=[.?!।])\s+/).map((s) => (/[A-Za-z]/.test(s) ? spellOut(s) ?? s : s)).join(' ') : out;
 }

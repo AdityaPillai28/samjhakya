@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
-import type { Alert, ApprovedAnswer, ConsentRecord, Attempt, DoseLog, DoseSlot, DbState, GradeResult, Instruction, KeyElement, Lang, LiveCallView, OutOfPlanQuestion, Patient, SessionKind, Verdict } from './shared/types';
+import type { Alert, ApprovedAnswer, ConsentRecord, Attempt, DoseLog, DoseSlot, DbState, GradeResult, Instruction, Lang, LiveCallView, OutOfPlanQuestion, Patient, SessionKind, Verdict } from './shared/types';
 import type { ImportedEhrRecord } from './shared/ehrImport';
 import type { CareCase, CaseOwner, ConfirmResult } from './shared/cases/types';
+import type { PlanVersion } from './shared/rulebook/types';
 import { gradeLocally } from './shared/grade';
 
 // ---------- nurse sign-in token (PIN → signed bearer token, kept for this browser tab) ----------
@@ -38,12 +39,30 @@ export function useNurseSignedIn(): boolean {
   return signedIn;
 }
 
-function authHeaders(): Record<string, string> {
-  const t = nurseToken.get();
-  return t ? { authorization: `Bearer ${t}` } : {};
+// ---------- a family's private link: /home/:id?k=… is remembered on the phone that opened it ----------
+const LINK_KEY = 'samjhakya.familyLinks';
+let linkNow = '';
+export function familyLinks(): string {
+  const k = new URLSearchParams(location.search).get('k');
+  try {
+    linkNow ||= localStorage.getItem(LINK_KEY) ?? '';
+    if (k) linkNow = [k, ...linkNow.split(',').filter((x) => x && x.split('.')[1] !== k.split('.')[1])].slice(0, 5).join(',');
+    if (k) localStorage.setItem(LINK_KEY, linkNow);
+  } catch {
+    linkNow ||= k ?? ''; // storage blocked: the link works until this tab closes
+  }
+  // keep the key out of the address bar, screenshots and shared URLs
+  if (k) history.replaceState(history.state, '', location.pathname);
+  return linkNow;
 }
 
-async function request<T = unknown>(url: string, method: 'GET' | 'POST' | 'PATCH' | 'DELETE', body?: unknown): Promise<T> {
+export function authHeaders(): Record<string, string> {
+  const t = nurseToken.get();
+  const f = familyLinks();
+  return { ...(t ? { authorization: `Bearer ${t}` } : {}), ...(f ? { 'x-family-link': f } : {}) };
+}
+
+async function request<T = unknown>(url: string, method: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE', body?: unknown): Promise<T> {
   const res = await fetch(url, {
     method,
     headers: { ...(body !== undefined ? { 'content-type': 'application/json' } : {}), ...authHeaders() },
@@ -74,6 +93,7 @@ export const api = {
     aiGrader: 'on' | 'off';
     speechProvider?: 'sarvam' | 'bhashini' | 'webspeech';
     ivrEnabled?: boolean;
+    signing?: 'on' | 'off';
   }> => (await fetch('/api/health')).json(),
   state: () => get<DbState>('/api/state'),
   setSession: (patientId: string, kind: SessionKind | null) => post(`/api/patients/${patientId}/session`, { kind }),
@@ -118,27 +138,17 @@ export const api = {
   ) => post<Patient>('/api/patients', p),
   updatePatient: (id: string, p: Partial<Patient>) => patch<Patient>(`/api/patients/${id}`, p),
   deletePatient: (id: string) => del(`/api/patients/${id}`),
-  addInstruction: (
-    patientId: string,
-    ins: {
-      text: string;
-      stage: SessionKind;
-      critical: boolean;
-      simple_text: Record<Lang, string>;
-      questions: Record<Lang, string[]>;
-      key_elements: KeyElement[];
-      danger_phrases: string[];
-    },
-  ) => post<Instruction>(`/api/patients/${patientId}/instructions`, ins),
-  updateInstruction: (id: string, ins: Partial<Instruction>) => patch<Instruction>(`/api/instructions/${id}`, ins),
-  deleteInstruction: (id: string) => del(`/api/instructions/${id}`),
-  reorderInstructions: (patientId: string, orderedIds: string[]) => post(`/api/patients/${patientId}/instructions/reorder`, { orderedIds }),
-  applyTemplatePlan: (patientId: string) => post(`/api/patients/${patientId}/plan/template`),
-  suggestInstruction: (text: string, stage: SessionKind) =>
-    post<{ draft: Instruction; source: 'ai' | 'rule' }>('/api/instructions/suggest', { text, stage }),
+  // Plan versions: drafted and checked by a nurse, signed with the doctor's own PIN (server/plans.ts)
+  startPlan: (patientId: string) => post<PlanVersion>(`/api/patients/${patientId}/plan`),
+  savePlan: (p: PlanVersion) => request<PlanVersion>(`/api/plans/${p.id}`, 'PUT', { rev: p.rev, orders: p.orders, home_meds: p.home_meds }),
+  checkPlan: (p: PlanVersion, name: string) => post<PlanVersion>(`/api/plans/${p.id}/check`, { rev: p.rev, name }),
+  signPlan: (p: PlanVersion, name: string, pin: string) => post<PlanVersion>(`/api/plans/${p.id}/sign`, { rev: p.rev, name, pin }),
+  withdrawPlan: (id: string, b: { name: string; pin: string; reason: string }) => post<PlanVersion>(`/api/plans/${id}/withdraw`, b),
+  discardPlan: (id: string) => del(`/api/plans/${id}`),
+  familyLink: (patientId: string) => post<{ path: string }>(`/api/patients/${patientId}/link`),
   previewEhr: (payload: string) => post<ImportedEhrRecord>('/api/ehr/preview', { payload }),
   importEhr: (payload: string, targetPatientId?: string) =>
-    post<{ patient: Patient; instructions: Instruction[]; format: string; warnings: string[] }>('/api/ehr/import', {
+    post<{ patient: Patient; plan: PlanVersion; format: string; warnings: string[] }>('/api/ehr/import', {
       payload,
       targetPatientId,
     }),
@@ -164,7 +174,7 @@ export const api = {
     try {
       const res = await fetch('/api/grade', {
         method: 'POST',
-        headers: { 'content-type': 'application/json' },
+        headers: { 'content-type': 'application/json', ...authHeaders() },
         body: JSON.stringify({ instructionId: item.id, transcript, lang, alternatives }),
         signal: ctrl.signal,
       });
@@ -188,6 +198,8 @@ interface StoreValue {
   aiGrader: 'on' | 'off' | 'unknown';
   speechProvider: SpeechBackend;
   ivrEnabled: boolean;
+  /** a doctor PIN is set on this server */
+  signing: boolean;
   /** Real phone calls from the last hour, streamed live (numbers masked). */
   calls: LiveCallView[];
 }
@@ -197,6 +209,7 @@ const StoreCtx = createContext<StoreValue>({
   aiGrader: 'unknown',
   speechProvider: 'unknown',
   ivrEnabled: false,
+  signing: false,
   calls: [],
 });
 
@@ -206,6 +219,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
   const [aiGrader, setAi] = useState<'on' | 'off' | 'unknown'>('unknown');
   const [speechProvider, setSpeechProvider] = useState<SpeechBackend>('unknown');
   const [ivrEnabled, setIvrEnabled] = useState(false);
+  const [signing, setSigning] = useState(false);
   const [calls, setCalls] = useState<LiveCallView[]>([]);
 
   // Signing in or out changes what the server sends (full data vs masked), so the stream is reopened.
@@ -223,6 +237,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
         setAi(h.aiGrader);
         setSpeechProvider(h.speechProvider ?? 'webspeech');
         setIvrEnabled(!!h.ivrEnabled);
+        setSigning(h.signing === 'on');
       })
       .catch(() => setSpeechProvider('webspeech'));
   }, []);
@@ -237,7 +252,8 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     window.addEventListener('pageshow', back);
     api.state().then((s) => !cancelled && setState(s)).catch(() => {});
     try {
-      es = new EventSource(session ? `/api/events?token=${encodeURIComponent(session)}` : '/api/events');
+      const q = new URLSearchParams({ ...(session ? { token: session } : {}), ...(familyLinks() ? { family: familyLinks() } : {}) }).toString();
+      es = new EventSource(`/api/events${q ? `?${q}` : ''}`);
       es.onopen = () => setConnected(true);
       es.addEventListener('state', (ev) => {
         setConnected(true);
@@ -266,7 +282,7 @@ export function StoreProvider({ children }: { children: ReactNode }) {
     };
   }, [session]);
 
-  return <StoreCtx.Provider value={{ state, connected, aiGrader, speechProvider, ivrEnabled, calls }}>{children}</StoreCtx.Provider>;
+  return <StoreCtx.Provider value={{ state, connected, aiGrader, speechProvider, ivrEnabled, signing, calls }}>{children}</StoreCtx.Provider>;
 }
 
 export const useStore = () => useContext(StoreCtx);

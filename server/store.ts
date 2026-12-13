@@ -3,8 +3,12 @@ import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { randomUUID } from 'node:crypto';
-import { buildInstructionFromDraft, type DraftInstructionInput } from '../src/shared/planBuilder';
-import { materializeImportedInstructions, parseEhrPayload } from '../src/shared/ehrImport';
+import { parseEhrPayload } from '../src/shared/ehrImport';
+import { compilePlan } from '../src/shared/rulebook/compile';
+import { ORDER_SETS, RULEBOOK } from '../src/shared/rulebook/library';
+import { samplePlan } from '../src/shared/rulebook/sample';
+import type { Order, PlanVersion } from '../src/shared/rulebook/types';
+import { ordersFromLines } from './plans';
 import { buildInstructions, seedState } from '../src/shared/seed';
 import { answerFamilyQuestion, type LineResult } from '../src/shared/careLine';
 import { doseNeedsCallback, doseSchedule, localDay, parseYesNo } from '../src/shared/doses';
@@ -54,6 +58,20 @@ function migrateTemplateKeys(state: DbState) {
   }
 }
 
+/** The fictional ward with its signed sample plans. */
+function freshState(): DbState {
+  const s = seedState();
+  for (const p of s.patients) {
+    const plan = samplePlan(p.id, s.instructions.filter((i) => i.patient_id === p.id), new Date().toISOString());
+    s.plans.push(plan);
+    p.plan = { version: 1, state: 'published', signed_by: plan.signed_by, signed_at: plan.signed_at, taught: plan.taught };
+  }
+  return s;
+}
+
+/** The two lessons every family has even before a plan is signed: danger signs and 108. */
+const emergencyOnly = (patientId: string) => compilePlan({ id: patientId, patient_id: patientId, orders: [] }).instructions;
+
 export class Store {
   private state: DbState;
   private listeners = new Set<Listener>();
@@ -73,7 +91,8 @@ export class Store {
     try {
       if (fs.existsSync(this.dbFile)) {
         const parsed = JSON.parse(fs.readFileSync(this.dbFile, 'utf8')) as DbState;
-        if (parsed?.patients && parsed?.instructions) {
+        // Files from before plans were signed hold unsigned instructions. They are sample data, so start fresh.
+        if (parsed?.patients && parsed?.instructions && parsed.plans) {
           parsed.questions ??= [];
           parsed.variants ??= [];
           parsed.history ??= [];
@@ -91,7 +110,7 @@ export class Store {
       console.warn('[store] could not read db.json, re-seeding:', (e as Error).message);
     }
     console.log('[store] first boot — seeding sample patients');
-    return seedState();
+    return freshState();
   }
 
   private writeNow() {
@@ -180,7 +199,7 @@ export class Store {
   }
 
   reset() {
-    this.state = seedState();
+    this.state = freshState();
     this.changed();
   }
 
@@ -518,10 +537,15 @@ export class Store {
       plan_source: planMode === 'template' ? 'template' : 'nurse',
     };
     this.state.patients.push(patient);
-    if (planMode === 'template') {
+    if (patient.cohort === 'field') {
+      // a practice run with a volunteer, not a patient: the sample lesson is the point
       this.state.instructions.push(...buildInstructions(id));
+      this.changed();
+    } else {
+      this.startWaiting(patient);
+      const set = planMode === 'template' ? ORDER_SETS[0] : undefined;
+      this.newDraft(id, set ? ordersFromLines(set.lines, 'order set') : [], set ? `Started from the order set “${set.label}”` : 'Started empty');
     }
-    this.changed();
     return patient;
   }
 
@@ -568,6 +592,7 @@ export class Store {
     s.questions = s.questions.filter((q) => !ids.has(q.patient_id));
     s.doses = s.doses.filter((d) => !ids.has(d.patient_id));
     s.cases = s.cases.filter((c) => !ids.has(c.patient_id));
+    s.plans = s.plans.filter((p) => !ids.has(p.patient_id));
     this.changed();
     return ids.size;
   }
@@ -594,107 +619,104 @@ export class Store {
     this.state.doses = this.state.doses.filter((q) => q.patient_id !== patientId);
     this.state.answers = this.state.answers.filter((q) => q.patient_id !== patientId);
     this.state.cases = this.state.cases.filter((c) => c.patient_id !== patientId);
+    this.state.plans = this.state.plans.filter((p) => p.patient_id !== patientId);
     this.changed();
     return true;
   }
 
-  addInstruction(patientId: string, draft: DraftInstructionInput): Instruction | null {
-    const p = this.state.patients.find((x) => x.id === patientId);
-    if (!p) return null;
-    const stage = draft.stage ?? 'discharge';
-    const existingSameStage = this.state.instructions.filter((i) => i.patient_id === patientId && i.stage === stage);
-    const maxPos = existingSameStage.reduce((m, i) => Math.max(m, i.position), stage === 'day3' ? 100 : 0);
-    const ins = buildInstructionFromDraft(patientId, `${patientId}-${randomUUID().slice(0, 8)}`, draft.position ?? maxPos + 1, {
-      ...draft,
-      source: draft.source ?? 'nurse',
-    });
-    this.state.instructions.push(ins);
-    p.plan_source = p.plan_source === 'ehr' ? 'ehr' : 'nurse';
-    this.changed();
-    return ins;
+  // ---------- plan versions (src/shared/rulebook): only a signed version reaches the family ----------
+  private startWaiting(p: Patient) {
+    p.plan = { version: 0, state: 'waiting', taught: [] };
+    this.state.instructions.push(...emergencyOnly(p.id));
   }
 
-  updateInstruction(
-    instructionId: string,
-    patch: Partial<Omit<Instruction, 'id' | 'patient_id'>>,
-  ): Instruction | null {
-    const ins = this.state.instructions.find((i) => i.id === instructionId);
-    if (!ins) return null;
-    Object.assign(ins, patch);
-    if (patch.source === undefined) ins.source = 'nurse';
-    const p = this.state.patients.find((x) => x.id === ins.patient_id);
-    if (p && p.plan_source === 'template') p.plan_source = 'nurse';
-    this.changed();
-    return ins;
+  private log(p: PlanVersion, who: string, what: string) {
+    p.events.push({ at: new Date().toISOString(), who, what });
   }
 
-  deleteInstruction(instructionId: string): boolean {
-    const before = this.state.instructions.length;
-    this.state.instructions = this.state.instructions.filter((i) => i.id !== instructionId);
-    if (this.state.instructions.length === before) return false;
-    this.changed();
-    return true;
+  currentPlan(patientId: string): PlanVersion | undefined {
+    return this.state.plans.find((p) => p.patient_id === patientId && p.state === 'published');
   }
 
-  reorderInstructions(patientId: string, orderedIds: string[]): boolean {
-    const items = this.state.instructions.filter((i) => i.patient_id === patientId);
-    if (items.length === 0) return false;
-    let dPos = 1;
-    let hPos = 101;
-    const byId = new Map(items.map((i) => [i.id, i]));
-    const seen = new Set<string>();
-    for (const id of orderedIds) {
-      const ins = byId.get(id);
-      if (!ins || seen.has(id)) continue;
-      seen.add(id);
-      ins.position = ins.stage === 'day3' ? hPos++ : dPos++;
+  draftPlan(patientId: string): PlanVersion | undefined {
+    return this.state.plans.find((p) => p.patient_id === patientId && (p.state === 'draft' || p.state === 'checked'));
+  }
+
+  newDraft(patientId: string, orders: Order[], what: string): PlanVersion {
+    const version = Math.max(0, ...this.state.plans.filter((p) => p.patient_id === patientId).map((p) => p.version)) + 1;
+    const plan: PlanVersion = { id: `${patientId}-v${version}`, patient_id: patientId, version, rev: 1, state: 'draft', orders: structuredClone(orders), home_meds: [], rulebook: RULEBOOK.version, taught: [], events: [] };
+    this.log(plan, 'Nurse', what);
+    this.state.plans.push(plan);
+    this.changed();
+    return plan;
+  }
+
+  /** Any edit, even after the nurse's check, makes it a draft again. */
+  editDraft(p: PlanVersion, orders: Order[], homeMeds: string[]): PlanVersion {
+    if (p.state === 'checked') this.log(p, 'System', 'Edited after the check: needs checking again');
+    Object.assign(p, { orders, home_meds: homeMeds, rev: p.rev + 1, state: 'draft', checked_by: undefined });
+    this.changed();
+    return p;
+  }
+
+  checkPlan(p: PlanVersion, who: string): PlanVersion {
+    p.state = 'checked';
+    p.checked_by = who;
+    this.log(p, who, 'Checked against the prescription');
+    this.changed();
+    return p;
+  }
+
+  publishPlan(p: PlanVersion, who: string): PlanVersion {
+    const before = this.currentPlan(p.patient_id);
+    const mine = this.state.instructions.filter((i) => i.patient_id === p.patient_id);
+    const { instructions, taught } = compilePlan(p, before, mine);
+    if (before) {
+      before.state = 'superseded';
+      this.log(before, who, `Replaced by version ${p.version}`);
+      // changes nobody had explained back yet are still owed
+      const understood = new Set(this.state.attempts.filter((a) => a.verdict === 'understood').map((a) => a.instruction_id));
+      for (const id of before.taught) if (!understood.has(id) && instructions.some((i) => i.id === id)) taught.push(id);
     }
-    for (const ins of items) {
-      if (!seen.has(ins.id)) ins.position = ins.stage === 'day3' ? hPos++ : dPos++;
-    }
+    Object.assign(p, { state: 'published', signed_by: who, signed_at: new Date().toISOString(), taught });
+    this.log(p, who, 'Signed and published');
+    this.state.instructions = [...this.state.instructions.filter((i) => i.patient_id !== p.patient_id), ...instructions];
+    const patient = this.state.patients.find((x) => x.id === p.patient_id)!;
+    patient.plan = { version: p.version, state: 'published', signed_by: who, signed_at: p.signed_at, taught };
     this.changed();
-    return true;
+    return p;
   }
 
-  applyTemplatePlan(patientId: string): boolean {
-    const p = this.state.patients.find((x) => x.id === patientId);
-    if (!p) return false;
-    this.state.instructions = this.state.instructions.filter((i) => i.patient_id !== patientId);
-    this.state.instructions.push(...buildInstructions(patientId));
-    p.plan_source = 'template';
+  withdrawPlan(p: PlanVersion, who: string, reason: string): PlanVersion {
+    Object.assign(p, { state: 'withdrawn', withdrawn_reason: reason });
+    this.log(p, who, `Withdrawn: ${reason}`);
+    this.state.instructions = [...this.state.instructions.filter((i) => i.patient_id !== p.patient_id), ...emergencyOnly(p.patient_id)];
+    this.state.patients.find((x) => x.id === p.patient_id)!.plan = { version: p.version, state: 'withdrawn', taught: [] };
     this.changed();
-    return true;
+    return p;
   }
 
-  importEhr(rawPayload: string, targetPatientId?: string): { patient: Patient; instructions: Instruction[]; format: string; warnings: string[] } {
+  discardDraft(p: PlanVersion) {
+    this.state.plans = this.state.plans.filter((x) => x !== p);
+    this.changed();
+  }
+
+  /** An import only ever makes a draft. What the family follows today stays as it is until a doctor signs. */
+  importEhr(rawPayload: string, targetPatientId?: string): { patient: Patient; plan: PlanVersion; format: string; warnings: string[] } {
     const parsed = parseEhrPayload(rawPayload);
-    let patient: Patient | undefined;
-
-    if (targetPatientId) {
-      patient = this.state.patients.find((p) => p.id === targetPatientId);
-      if (!patient) throw new Error(`Unknown patient "${targetPatientId}"`);
-      Object.assign(patient, { ...parsed.patient, id: patient.id, plan_source: 'ehr' });
-      this.state.instructions = this.state.instructions.filter((i) => i.patient_id !== patient!.id);
-    } else if (parsed.patient.ehr_mrn && this.state.patients.some((p) => p.ehr_mrn === parsed.patient.ehr_mrn)) {
-      patient = this.state.patients.find((p) => p.ehr_mrn === parsed.patient.ehr_mrn)!;
-      Object.assign(patient, { ...parsed.patient, id: patient.id, plan_source: 'ehr' });
-      this.state.instructions = this.state.instructions.filter((i) => i.patient_id !== patient!.id);
-    } else {
-      const id = this.uniquePatientId(parsed.patient.name, parsed.patient.id);
-      patient = {
-        ...parsed.patient,
-        id,
-        status: 'not_started',
-        active_session: null,
-        plan_source: 'ehr',
-      };
+    let patient = this.state.patients.find((p) => (targetPatientId ? p.id === targetPatientId : !!parsed.patient.ehr_mrn && p.ehr_mrn === parsed.patient.ehr_mrn));
+    if (targetPatientId && !patient) throw new Error(`Unknown patient "${targetPatientId}"`);
+    if (!patient) {
+      patient = { ...parsed.patient, id: this.uniquePatientId(parsed.patient.name, parsed.patient.id), status: 'not_started', active_session: null, plan_source: 'ehr' };
       this.state.patients.push(patient);
+      this.startWaiting(patient);
     }
-
-    const instructions = materializeImportedInstructions(patient.id, parsed.instructions);
-    this.state.instructions.push(...instructions);
-    this.changed();
-    return { patient, instructions, format: parsed.format, warnings: parsed.warnings };
+    else if (patient.name.trim().toLowerCase() !== parsed.patient.name.trim().toLowerCase())
+      parsed.warnings.push(`Check the patient: the import says “${parsed.patient.name}”, this chart is “${patient.name}”.`);
+    const open = this.draftPlan(patient.id);
+    if (open) this.state.plans = this.state.plans.filter((p) => p !== open);
+    const plan = this.newDraft(patient.id, ordersFromLines(parsed.lines, 'import'), `Imported (${parsed.format})${open ? ', replacing the open draft' : ''}${parsed.warnings.length ? `. ${parsed.warnings.join(' ')}` : ''}`);
+    return { patient, plan, format: parsed.format, warnings: parsed.warnings };
   }
 
   reviewAttempt(attemptId: string, nurseVerdict: Verdict, note = ''): Attempt | null {

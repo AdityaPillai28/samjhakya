@@ -154,7 +154,8 @@ function Sidebar() {
               ) : undefined
             }
           />
-          <SideLink to="/patients" icon={<UserIcon width={16} height={16} />} label="Patients" active={pathname === '/patients' || pathname.startsWith('/patient/')} />
+          <SideLink to="/patients" icon={<UserIcon width={16} height={16} />} label="Patients" active={pathname === '/patients' || pathname.startsWith('/patient/') || pathname.startsWith('/plan/')} />
+          <SideLink to="/rulebook" icon={<CheckIcon width={16} height={16} />} label="Rulebook" active={pathname === '/rulebook'} />
           <SideLink to="/outcomes" icon={<PulseIcon width={16} height={16} />} label="Outcomes" active={pathname === '/outcomes'} />
           <SideLink to={HOSPITAL_URL} icon={<GridIcon width={16} height={16} />} label="Hospital system" active={false} external />
         </div>
@@ -224,6 +225,7 @@ function MobileNav() {
   const items = [
     { to: '/nurse', label: 'Desk' },
     { to: '/patients', label: 'Patients' },
+    { to: '/rulebook', label: 'Rulebook' },
     { to: '/outcomes', label: 'Outcomes' },
   ];
   return (

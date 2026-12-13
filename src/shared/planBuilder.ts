@@ -1,9 +1,6 @@
-// Helpers for nurse-authored discharge instructions and EHR-derived plans.
-// Guarantees every Instruction has non-empty simple_text, 3 open-ended questions
-// per language, and multilingual key_elements so the rule grader always works.
+// Builds the hand-written sample instructions in seed.ts. Real plans are compiled from signed orders (src/shared/rulebook).
 
 import { normalize } from './ruleGrader';
-import { PLAN_TEMPLATE } from './seed';
 import type { Instruction, KeyElement, Lang, Localized, SessionKind } from './types';
 
 export interface DraftInstructionInput {
@@ -11,7 +8,8 @@ export interface DraftInstructionInput {
   stage?: SessionKind;
   critical?: boolean;
   position?: number;
-  simple_text?: Partial<Localized>;
+  /** written for each language by a person; English is never copied across */
+  simple_text: Localized;
   questions?: Partial<Record<Lang, string[]>>;
   key_elements?: KeyElement[];
   danger_phrases?: string[];
@@ -214,30 +212,6 @@ export function buildDefaultQuestions(text: string): Record<Lang, string[]> {
   };
 }
 
-export function fillLocalized(partial: Partial<Localized> | undefined, fallbackText: string): Localized {
-  const base = partial?.en?.trim() || partial?.hi?.trim() || partial?.kn?.trim() || fallbackText.trim();
-  return {
-    hi: partial?.hi?.trim() || base,
-    en: partial?.en?.trim() || base,
-    kn: partial?.kn?.trim() || base,
-  };
-}
-
-export function matchKnownTemplate(text: string) {
-  const lower = text.toLowerCase();
-  if (lower.includes('clopidogrel') || lower.includes('blood thinner')) return PLAN_TEMPLATE.find((t) => t.key === 'i1') ?? null;
-  if (lower.includes('aspirin') || lower.includes('ecosprin')) return PLAN_TEMPLATE.find((t) => t.key === 'i2') ?? null;
-  if (lower.includes('atorvastatin') || lower.includes('rosuvastatin') || lower.includes('cholesterol'))
-    return PLAN_TEMPLATE.find((t) => t.key === 'i3') ?? null;
-  if (lower.includes('metoprolol') || lower.includes('bisoprolol') || lower.includes('carvedilol'))
-    return PLAN_TEMPLATE.find((t) => t.key === 'i4') ?? null;
-  if (lower.includes('108') || (lower.includes('chest pain') && lower.includes('emergency')))
-    return PLAN_TEMPLATE.find((t) => t.key === 'i5') ?? null;
-  if (lower.includes('cardiology') && (lower.includes('opd') || lower.includes('follow')))
-    return PLAN_TEMPLATE.find((t) => t.key === 'i6') ?? null;
-  return null;
-}
-
 export function buildInstructionFromDraft(
   patientId: string,
   id: string,
@@ -259,7 +233,7 @@ export function buildInstructionFromDraft(
     position,
     stage: draft.stage ?? 'discharge',
     text,
-    simple_text: fillLocalized(draft.simple_text, text),
+    simple_text: draft.simple_text,
     questions: qs,
     critical: draft.critical ?? inferCritical(text),
     key_elements: draft.key_elements?.length ? draft.key_elements : inferred.key_elements,

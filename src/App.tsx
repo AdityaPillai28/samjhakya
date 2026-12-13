@@ -4,6 +4,8 @@ import NurseDashboard, { PatientsPage } from './pages/NurseDashboard';
 import StartPage from './pages/StartPage';
 import StoryPage from './pages/StoryPage';
 import PatientPage from './pages/PatientPage';
+import PlanPage from './pages/PlanPage';
+import RulebookPage from './pages/RulebookPage';
 import SessionPage from './pages/SessionPage';
 import FamilyLinePage from './pages/FamilyLinePage';
 import OutcomesPage from './pages/OutcomesPage';
@@ -30,6 +32,8 @@ export default function App() {
         <Route path="/patients" element={<PatientsPage />} />
         <Route path="/story" element={<StoryPage />} />
         <Route path="/patient/:id" element={<PatientPage />} />
+        <Route path="/plan/:id" element={<PlanPage />} />
+        <Route path="/rulebook" element={<RulebookPage />} />
         <Route path="/session/:id" element={<SessionPage />} />
         <Route path="/call/:id" element={<CallPage />} />
         <Route path="/line/:id" element={<FamilyLinePage />} />

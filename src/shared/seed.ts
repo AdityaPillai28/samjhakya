@@ -10,10 +10,10 @@ import { buildInstructionFromDraft } from './planBuilder';
 
 type PlanTemplate = Omit<Instruction, 'id' | 'patient_id'> & { key: string };
 
-const DOCTOR = ['doctor', 'docter', 'daktar', 'dactor', 'डॉक्टर', 'डाक्टर', 'डॉक्टर्स', 'ಡಾಕ್ಟರ್', 'ವೈದ್ಯ', 'vaidya'];
-const NIGHT = ['raat', 'rat ko', 'night', 'bedtime', 'sone se pehle', 'रात', 'सोने से पहले', 'ರಾತ್ರಿ', 'ratri', 'raatri'];
-const MORNING = ['subah', 'subha', 'morning', 'savere', 'सुबह', 'सवेरे', 'ಬೆಳಿಗ್ಗೆ', 'ಬೆಳಗ್ಗೆ', 'beligge'];
-const DAILY = ['roz', 'rozana', 'har din', 'daily', 'every day', 'everyday', 'रोज', 'रोजाना', 'हर दिन', 'ಪ್ರತಿದಿನ', 'ದಿನಾ', 'dina'];
+export const DOCTOR = ['doctor', 'docter', 'daktar', 'dactor', 'डॉक्टर', 'डाक्टर', 'डॉक्टर्स', 'ಡಾಕ್ಟರ್', 'ವೈದ್ಯ', 'vaidya'];
+export const NIGHT = ['raat', 'rat ko', 'night', 'bedtime', 'sone se pehle', 'रात', 'सोने से पहले', 'ರಾತ್ರಿ', 'ratri', 'raatri'];
+export const MORNING = ['subah', 'subha', 'morning', 'savere', 'सुबह', 'सवेरे', 'ಬೆಳಿಗ್ಗೆ', 'ಬೆಳಗ್ಗೆ', 'beligge'];
+export const DAILY = ['roz', 'rozana', 'har din', 'daily', 'every day', 'everyday', 'रोज', 'रोजाना', 'हर दिन', 'ಪ್ರತಿದಿನ', 'ದಿನಾ', 'dina'];
 const HOSPITAL = ['hospital', 'aspatal', 'haspatal', 'अस्पताल', 'हॉस्पिटल', 'हस्पताल', 'ಆಸ್ಪತ್ರೆ'];
 
 export const PLAN_TEMPLATE: PlanTemplate[] = [
@@ -639,6 +639,7 @@ export function seedState(now = new Date()): DbState {
   const today = now.toISOString().slice(0, 10);
   const patients: Patient[] = PATIENTS.map(({ patient }) => ({
     ...patient,
+    sample: true,
     discharge_date: today,
     status: 'not_started',
     active_session: null,
@@ -825,7 +826,7 @@ export function seedState(now = new Date()): DbState {
     created_at: new Date(t0 + 1_470_000).toISOString(),
   });
 
-  return { patients, instructions, attempts, alerts, questions, variants: [], history: [], answers: [], doses: seedDoses(now), cases: seedCases(now, instructions) };
+  return { patients, instructions, attempts, alerts, questions, variants: [], history: [], answers: [], doses: seedDoses(now), cases: seedCases(now, instructions), plans: [] };
 }
 
 export function patientLangLabel(l: Lang): string {

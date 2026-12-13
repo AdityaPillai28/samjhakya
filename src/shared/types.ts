@@ -1,6 +1,7 @@
 // Shared data model — used by the Express server, the session engine and the React UI.
 
 import type { CareCase } from './cases/types';
+import type { OrderAction, PlanVersion } from './rulebook/types';
 
 export type Lang = 'hi' | 'kn' | 'en';
 export type Localized = Record<Lang, string>;
@@ -42,6 +43,10 @@ export interface Patient {
   consent?: ConsentRecord;
   /** field = a real person in the team's field test (/field); jury = a judge who scanned the stage QR code (/jury). */
   cohort?: 'field' | 'jury';
+  /** Fictional patient from the seed. Anyone may open their screens; everybody else needs a signed family link. */
+  sample?: boolean;
+  /** What the family may know about the plan itself: which version they follow and what changed in it. */
+  plan?: { version: number; state: 'waiting' | 'published' | 'withdrawn'; signed_by?: string; signed_at?: string; taught: string[] };
 }
 
 /** A live phone call as the dashboard sees it (number masked). Streamed over SSE as `event: ivr`. */
@@ -100,6 +105,8 @@ export interface Instruction {
   template_key?: string;
   /** Set for medicine instructions: enables the "show me the pill" strip check. */
   medication?: Medication;
+  /** The signed order this was compiled from (src/shared/rulebook). `key` is what the family has to do: same key, same teaching. */
+  order?: { key: string; action: OrderAction; slots: DoseSlot[] };
 }
 
 export interface Medication {
@@ -267,6 +274,8 @@ export interface DbState {
   doses: DoseLog[];
   /** Problems from home, open until the family explains the answer back (src/shared/cases). */
   cases: CareCase[];
+  /** Every version of every plan, newest last. Staff only. */
+  plans: PlanVersion[];
 }
 
 export interface RuleResult {
