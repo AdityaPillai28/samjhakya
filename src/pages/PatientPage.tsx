@@ -1,4 +1,4 @@
-// /patient/:id — the patient chart: banner, open alerts, then Plan and Report tabs.
+// /patient/:id — who they are, open cases, can they explain the plan, what happened; the reasoning and the plan editor are folded.
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, useStore } from '../api';
@@ -26,6 +26,7 @@ import { CallPhoneModal, LiveCallSlot } from '../components/LiveCall';
 import { CareJourneyCard } from '../components/CareJourney';
 import { AdherenceCard, ALERT_TITLE, AlertCard, FamilyQuestions } from '../components/HomeCare';
 import { patientLangLabel } from '../shared/seed';
+import { casesFrom, OWNER_LABEL, timeLeft } from '../components/desk/cases';
 import { MAX_RETRIES, orderItems } from '../shared/engine';
 import { computeValidationStats, exportValidationCsv } from '../shared/validation';
 import type { Alert, Attempt, DbState, Instruction, Patient, SessionKind, Verdict } from '../shared/types';
@@ -72,8 +73,8 @@ export default function PatientPage() {
       <NurseShell>
         <div className="card p-10 text-center">
           <p className="text-lg font-semibold text-ink">Patient not found</p>
-          <Link className="btn-primary mt-4" to="/nurse">
-            Back to worklist
+          <Link className="btn-primary mt-4" to="/patients">
+            Back to patients
           </Link>
         </div>
       </NurseShell>
@@ -83,162 +84,261 @@ export default function PatientPage() {
   const openAlerts = state.alerts
     .filter((a) => a.patient_id === id && !a.resolved)
     .sort((a, b) => b.created_at.localeCompare(a.created_at));
+  const mine = <T extends { patient_id: string }>(xs: T[]) => xs.filter((x) => x.patient_id === p.id);
+  const { cases } = casesFrom(state);
+  const openCases = cases.filter((c) => c.patient_id === p.id && c.status !== 'solved');
 
   return (
     <NurseShell>
-      {/* Breadcrumb */}
-      <nav className="flex items-center gap-1.5 text-sm text-ink-400 mb-4" aria-label="Breadcrumb">
-        <Link to="/nurse" className="font-medium text-med-700 hover:underline">
-          Worklist
+      <nav className="flex items-center gap-1.5 text-sm text-ink-500 mb-4" aria-label="Breadcrumb">
+        <Link to="/patients" className="font-medium text-med-700 hover:underline">
+          Patients
         </Link>
         <ChevronRightIcon width={14} height={14} />
         <span className="text-ink-700 font-medium">{p.name}</span>
       </nav>
 
-      {/* Patient banner */}
-      <section className="card overflow-hidden">
-        <div className="p-5 sm:p-6 flex flex-wrap items-start gap-4">
-          <span className="hidden sm:grid place-items-center h-14 w-14 rounded-full bg-med-50 text-med-700 text-lg font-bold shrink-0" aria-hidden>
-            {initials(p.name)}
-          </span>
-          <div className="mr-auto min-w-0">
-            <div className="flex flex-wrap items-center gap-2.5">
-              <h1 className="text-2xl font-bold tracking-tight text-ink">{p.name}</h1>
-              <StatusPill status={p.status} />
-            </div>
-            <p className="text-sm text-ink-500 mt-1">
-              {p.age} years · {p.condition}
-            </p>
+      {/* 1. Who they are, and the one main action */}
+      <section className="card p-5 sm:p-6 flex flex-wrap items-start gap-x-6 gap-y-4">
+        <div className="mr-auto min-w-0">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="font-display text-[28px] leading-tight text-ink">{p.name}</h1>
+            <StatusPill status={p.status} />
           </div>
-          <div className="flex items-center gap-2">
-            <button className="btn-secondary !min-h-[36px] text-xs" onClick={() => setEditingPatient(true)}>
-              <EditIcon width={13} height={13} />
-              <span>Edit details</span>
-            </button>
-            <MoreMenu
-              items={[
-                {
-                  label: 'Clear session history',
-                  icon: <ResetIcon width={14} height={14} />,
-                  onClick: () => {
-                    if (confirm(`Clear all attempts and alerts for ${p.name}?`)) void api.clearPatient(p.id);
-                  },
-                },
-                {
-                  label: 'Delete patient',
-                  danger: true,
-                  icon: <TrashIcon width={14} height={14} />,
-                  onClick: async () => {
-                    if (!confirm(`Delete ${p.name} and their discharge plan?`)) return;
-                    await api.deletePatient(p.id);
-                    navigate('/nurse');
-                  },
-                },
-              ]}
-            />
-          </div>
+          <p className="mt-1 text-[15px] text-ink-700">
+            {p.age} years · {p.condition}
+          </p>
+          <p className="mt-2 text-sm text-ink-500">
+            Family: <span className="text-ink-700 font-medium">{p.caregiver}</span> ({p.caregiver_relation}) · {patientLangLabel(p.language)} · {p.phone} · Discharged{' '}
+            {p.discharge_date}
+            {p.ehr_mrn ? ` · ${/^mrn/i.test(p.ehr_mrn) ? p.ehr_mrn : `MRN ${p.ehr_mrn}`}` : ''}
+          </p>
         </div>
-
-        <dl className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 bg-paper-50 border-t border-paper-300 py-1">
-          <Field label="Caregiver" value={p.caregiver} sub={p.caregiver_relation} />
-          <Field label="Phone" value={p.phone} mono />
-          <Field label="Language" value={patientLangLabel(p.language)} />
-          <Field label="Discharge date" value={p.discharge_date} mono />
-          <Field
-            label={p.ehr_mrn ? 'MRN' : 'Plan source'}
-            value={p.ehr_mrn ?? (p.plan_source ? p.plan_source.replace(/^\w/, (c) => c.toUpperCase()) : 'Template')}
-            sub={p.ehr_mrn && p.plan_source ? `from ${p.plan_source.toUpperCase()}` : undefined}
-            mono={!!p.ehr_mrn}
-          />
-        </dl>
-
-        <div className="flex flex-wrap items-center gap-2 px-5 sm:px-6 py-4 border-t border-paper-300">
-          <span className="text-xs font-semibold text-ink-400 mr-1 hidden sm:inline">Teach-back</span>
+        <div className="flex items-center gap-2">
           <Link to={`/session/${p.id}`} className="btn-primary">
             <MicSmallIcon width={15} height={15} />
             <span>Start family check</span>
           </Link>
-          <Link to={`/call/${p.id}`} className="btn-secondary">
-            <PhoneIcon width={14} height={14} />
-            <span>Simulate day-3 call</span>
-          </Link>
-          <Link to={`/line/${p.id}`} className="btn-secondary">
-            <MicSmallIcon width={14} height={14} />
-            <span>Family voice line</span>
-          </Link>
-          <button
-            type="button"
-            className={ivrEnabled ? 'btn-primary' : 'btn-secondary'}
-            title={ivrEnabled ? 'Place a real phone call' : 'Set TWILIO_* env vars to enable real phone calls'}
-            onClick={() => setCalling(true)}
-          >
-            <PhoneIcon width={14} height={14} />
-            <span>Call a phone</span>
-            {!ivrEnabled && <span className="tag bg-paper-200 text-ink-400">Off</span>}
-          </button>
+          <MoreMenu
+            items={[
+              { label: 'Simulate day-3 call', icon: <PhoneIcon width={14} height={14} />, onClick: () => navigate(`/call/${p.id}`) },
+              { label: 'Open the family voice line', icon: <MicSmallIcon width={14} height={14} />, onClick: () => navigate(`/line/${p.id}`) },
+              {
+                label: ivrEnabled ? 'Call a phone' : 'Call a phone (Twilio not set up)',
+                icon: <PhoneIcon width={14} height={14} />,
+                onClick: () => setCalling(true),
+              },
+              { label: 'Edit details', icon: <EditIcon width={14} height={14} />, onClick: () => setEditingPatient(true) },
+              {
+                label: 'Clear session history',
+                icon: <ResetIcon width={14} height={14} />,
+                onClick: () => {
+                  if (confirm(`Clear all attempts and alerts for ${p.name}?`)) void api.clearPatient(p.id);
+                },
+              },
+              {
+                label: 'Delete patient',
+                danger: true,
+                icon: <TrashIcon width={14} height={14} />,
+                onClick: async () => {
+                  if (!confirm(`Delete ${p.name} and their discharge plan?`)) return;
+                  await api.deletePatient(p.id);
+                  navigate('/patients');
+                },
+              },
+            ]}
+          />
         </div>
-
       </section>
 
       <LiveCallSlot patientId={p.id} />
 
-      {/* Open alerts come first, above everything else */}
-      {openAlerts.length > 0 && (
-        <section className="mt-4 space-y-2" aria-label="Open alerts">
-          {openAlerts.map((a) => (
-            <AlertCard key={a.id} alert={a} />
-          ))}
+      {/* 2. Open cases, then open alerts */}
+      {(openCases.length > 0 || openAlerts.length > 0) && (
+        <section className="mt-5" aria-labelledby="open-h">
+          <h2 id="open-h" className="font-display text-lg text-ink">
+            Open now
+          </h2>
+          {openCases.length > 0 && (
+            <ul className="mt-2 card divide-y divide-paper-300 overflow-hidden">
+              {openCases.map((c) => (
+                <li key={c.id}>
+                  <Link to={`/nurse?case=${encodeURIComponent(c.id)}`} className="group flex items-start gap-3 px-5 py-3.5 hover:bg-paper-50">
+                    <div className="min-w-0 flex-1">
+                      <p lang={c.lang} className="text-[15px] font-medium text-ink">
+                        “{c.said}”
+                      </p>
+                      <p className="mt-0.5 text-[13px] text-ink-500">
+                        {c.status === 'answered' ? 'Answered, waiting for the family to explain it back' : `${OWNER_LABEL[c.owner]} · ${timeLeft(c.due_at, Date.now()).text}`}
+                      </p>
+                    </div>
+                    <span className="mt-1 text-sm font-medium text-med-700 group-hover:underline whitespace-nowrap">Open on the desk</span>
+                  </Link>
+                </li>
+              ))}
+            </ul>
+          )}
+          {openAlerts.length > 0 && (
+            <div className="mt-2 space-y-2">
+              {openAlerts.map((a) => (
+                <AlertCard key={a.id} alert={a} />
+              ))}
+            </div>
+          )}
         </section>
       )}
 
-      <PatientSummary state={state} patient={p} items={items} openAlerts={openAlerts.length} />
+      {/* 3. Can they explain the plan? */}
+      <ExplainBack state={state} items={items} />
 
-      <CareJourneyCard
-        patient={p}
-        items={items}
-        attempts={state.attempts.filter((a) => a.patient_id === p.id)}
-        alerts={state.alerts.filter((a) => a.patient_id === p.id)}
-        doses={state.doses.filter((d) => d.patient_id === p.id)}
-        questions={state.questions.filter((q) => q.patient_id === p.id)}
-      />
+      {/* 4. Everything that happened, in one line */}
+      <Timeline state={state} patientId={p.id} />
 
-      <ComprehensionCard
-        patient={p}
-        items={items}
-        attempts={state.attempts.filter((a) => a.patient_id === p.id)}
-        alerts={state.alerts.filter((a) => a.patient_id === p.id)}
-      />
+      {/* 5. The reasoning, folded */}
+      <details className="mt-5 card group/why">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 [&::-webkit-details-marker]:hidden">
+          <ChevronDownIcon width={16} height={16} className="-rotate-90 transition-transform group-open/why:rotate-0 text-ink-500" />
+          <span className="font-display text-lg text-ink">Why we think so</span>
+          <span className="text-sm text-ink-500">Risk score, memory curve, call schedule, medicines at home, questions</span>
+        </summary>
+        <div className="px-4 sm:px-5 pb-5">
+          <PatientSummary state={state} patient={p} items={items} openAlerts={openAlerts.length} />
+          <CareJourneyCard patient={p} items={items} attempts={mine(state.attempts)} alerts={mine(state.alerts)} doses={mine(state.doses)} questions={mine(state.questions)} />
+          <ComprehensionCard patient={p} items={items} attempts={mine(state.attempts)} alerts={mine(state.alerts)} />
+          <div className="mt-4 grid gap-4 xl:grid-cols-2">
+            <AdherenceCard patient={p} items={items} doses={mine(state.doses)} />
+            <FamilyQuestions patient={p} questions={mine(state.questions)} answers={state.answers} />
+          </div>
+        </div>
+      </details>
 
-      <div className="mt-4 grid gap-4 xl:grid-cols-2">
-        <AdherenceCard patient={p} items={items} doses={state.doses.filter((d) => d.patient_id === p.id)} />
-        <FamilyQuestions patient={p} questions={state.questions.filter((q) => q.patient_id === p.id)} answers={state.answers} />
-      </div>
+      {/* The plan and every graded answer, folded */}
+      <details className="mt-4 card group/plan">
+        <summary className="flex cursor-pointer list-none items-center gap-2 px-5 py-4 [&::-webkit-details-marker]:hidden">
+          <ChevronDownIcon width={16} height={16} className="-rotate-90 transition-transform group-open/plan:rotate-0 text-ink-500" />
+          <span className="font-display text-lg text-ink">Discharge plan and every answer</span>
+          <span className="text-sm text-ink-500">Edit instructions, review the grader</span>
+        </summary>
+        <div className="px-4 sm:px-5 pb-5">
+          <div className="border-b border-paper-300 flex gap-6" role="tablist">
+            <button role="tab" aria-selected={tab === 'plan'} onClick={() => setTab('plan')} className={tab === 'plan' ? 'tab-active' : 'tab-idle'}>
+              Discharge plan
+              <span className="rounded bg-paper-200 text-ink-500 px-1.5 py-px text-[11px] font-bold tabular-nums">{items.length}</span>
+            </button>
+            <button role="tab" aria-selected={tab === 'report'} onClick={() => setTab('report')} className={tab === 'report' ? 'tab-active' : 'tab-idle'}>
+              Teach-back report
+            </button>
+          </div>
+          <div key={tab} className="animate-panel mt-5">
+            {tab === 'plan' ? <PlanTab items={items} patient={p} /> : <ReportTab state={state} patient={p} items={items} />}
+          </div>
+        </div>
+      </details>
 
-      {/* Tabs */}
-      <div className="mt-6 border-b border-paper-300 flex gap-6" role="tablist">
-        <button role="tab" aria-selected={tab === 'plan'} onClick={() => setTab('plan')} className={tab === 'plan' ? 'tab-active' : 'tab-idle'}>
-          Discharge plan
-          <span className="rounded bg-paper-200 text-ink-500 px-1.5 py-px text-[11px] font-bold tabular-nums">{items.length}</span>
-        </button>
-        <button
-          role="tab"
-          aria-selected={tab === 'report'}
-          onClick={() => setTab('report')}
-          className={tab === 'report' ? 'tab-active' : 'tab-idle'}
-        >
-          Teach-back report
-          {openAlerts.length > 0 && (
-            <span className="rounded bg-ember-600 text-white px-1.5 py-px text-[11px] font-bold tabular-nums">{openAlerts.length}</span>
-          )}
-        </button>
-      </div>
-
-      <div key={tab} className="animate-panel mt-5">
-        {tab === 'plan' ? <PlanTab items={items} patient={p} /> : <ReportTab state={state} patient={p} items={items} />}
-      </div>
       {editingPatient && <EditPatientModal patient={p} onClose={() => setEditingPatient(false)} />}
       {calling && <CallPhoneModal patient={p} onClose={() => setCalling(false)} />}
     </NurseShell>
+  );
+}
+
+/** "Can they explain the plan?" — the latest answer to each discharge instruction, critical first. */
+function ExplainBack({ state, items }: { state: DbState; items: Instruction[] }) {
+  const rows = orderItems(items.filter((i) => i.stage === 'discharge')).map((ins) => {
+    const tries = state.attempts.filter((a) => a.instruction_id === ins.id && a.session_kind === 'discharge').sort((a, b) => a.created_at.localeCompare(b.created_at));
+    return { ins, last: tries[tries.length - 1], n: tries.length };
+  });
+  const ok = rows.filter((r) => r.last?.verdict === 'understood').length;
+  return (
+    <section className="mt-5 card overflow-hidden" aria-labelledby="explain-h">
+      <header className="flex flex-wrap items-baseline gap-x-3 px-5 pt-4 pb-2">
+        <h2 id="explain-h" className="font-display text-lg text-ink">
+          Can they explain the plan?
+        </h2>
+        <span className="text-sm text-ink-500">
+          {ok} of {rows.length} explained back correctly
+        </span>
+      </header>
+      {rows.length === 0 ? (
+        <p className="px-5 pb-5 text-sm text-ink-500">No discharge instructions yet. Add them under “Discharge plan and every answer”.</p>
+      ) : (
+        <ul className="divide-y divide-paper-300">
+          {rows.map(({ ins, last, n }) => (
+            <li key={ins.id} className="flex flex-wrap items-start gap-x-4 gap-y-1 px-5 py-3">
+              <div className="min-w-0 flex-1">
+                <p className="text-[15px] text-ink">
+                  {ins.critical && <span className="tag bg-ember-50 text-ember-700 mr-2">Critical</span>}
+                  {ins.text}
+                </p>
+                {last && last.verdict !== 'understood' && last.missing.length > 0 && <p className="mt-0.5 text-sm text-ink-500">Missed: {last.missing.join(', ')}</p>}
+              </div>
+              <span className="flex items-center gap-2 text-xs text-ink-500">
+                {n > 1 && `${n} tries`}
+                <VerdictPill verdict={last?.verdict ?? null} />
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+type TimelineItem = { at: string; text: string; tone?: 'danger' | 'good' | 'plain'; quote?: string };
+
+/** One timeline of everything that happened with this family, newest first. */
+function Timeline({ state, patientId }: { state: DbState; patientId: string }) {
+  const [all, setAll] = useState(false);
+  const ins = (id: string | null | undefined) => state.instructions.find((i) => i.id === id)?.text;
+  const short = (t?: string) => (t && t.length > 70 ? `${t.slice(0, 67)}…` : t ?? 'an instruction');
+  const out: TimelineItem[] = [];
+  for (const a of state.attempts.filter((x) => x.patient_id === patientId))
+    out.push({
+      at: a.created_at,
+      text: `${a.session_kind === 'day3' ? 'Day-3 call' : 'Bedside check'}: ${a.verdict === 'understood' ? 'explained back' : a.verdict === 'partly' ? 'partly explained' : 'not understood'} — ${short(ins(a.instruction_id))}`,
+      tone: a.verdict === 'understood' ? 'good' : a.verdict === 'wrong' ? 'danger' : 'plain',
+      quote: a.transcript || undefined,
+    });
+  for (const a of state.alerts.filter((x) => x.patient_id === patientId))
+    out.push({ at: a.created_at, text: `${ALERT_TITLE[a.kind]}${a.resolved ? ' (resolved)' : ''}`, tone: a.kind === 'red_flag' ? 'danger' : 'plain', quote: a.transcript || undefined });
+  for (const q of state.questions.filter((x) => x.patient_id === patientId))
+    out.push({ at: q.created_at, text: q.status === 'answered' ? 'Question, answered by the ward' : q.status === 'auto' ? 'Question, answered by voice' : 'Question for the ward', quote: q.transcript });
+  for (const d of state.doses.filter((x) => x.patient_id === patientId))
+    out.push({ at: d.created_at, text: `Dose reminder, ${d.medicine} (${d.slot}): ${d.status}`, tone: d.status === 'missed' ? 'danger' : 'plain' });
+  const { cases } = casesFrom(state);
+  for (const c of cases.filter((x) => x.patient_id === patientId))
+    for (const e of c.events) out.push({ at: e.at, text: `${OWNER_LABEL[e.who]}${e.verdict ? ` · ${e.verdict === 'understood' ? 'explained back' : e.verdict}` : ''}`, quote: e.text, tone: e.verdict === 'understood' ? 'good' : e.verdict === 'wrong' ? 'danger' : 'plain' });
+  out.sort((a, b) => b.at.localeCompare(a.at));
+  const shown = all ? out : out.slice(0, 5);
+  return (
+    <section className="mt-5 card" aria-labelledby="tl-h">
+      <header className="px-5 pt-4 pb-1">
+        <h2 id="tl-h" className="font-display text-lg text-ink">
+          What happened
+        </h2>
+      </header>
+      {out.length === 0 ? (
+        <p className="px-5 pb-5 text-sm text-ink-500">Nothing yet. Start the family check at the bedside.</p>
+      ) : (
+        <>
+          <ol className="px-5 pb-2">
+            {shown.map((t, i) => (
+              <li key={i} className="grid grid-cols-[minmax(0,auto)_1fr] sm:grid-cols-[140px_1fr] gap-x-3 gap-y-0.5 py-2 border-b border-paper-200 last:border-0 text-sm">
+                <span className="text-ink-500 tabular-nums whitespace-nowrap">{fmtDateTime(t.at)}</span>
+                <div>
+                  <p className={t.tone === 'danger' ? 'text-ember-700 font-medium' : 'text-ink-700'}>{t.text}</p>
+                  {t.quote && <p className="mt-0.5 text-ink-500">“{t.quote}”</p>}
+                </div>
+              </li>
+            ))}
+          </ol>
+          {out.length > 5 && (
+            <button className="mx-5 mb-4 text-sm font-semibold text-med-700 hover:underline" onClick={() => setAll((v) => !v)}>
+              {all ? 'Show fewer' : `Show all ${out.length}`}
+            </button>
+          )}
+        </>
+      )}
+    </section>
   );
 }
 

@@ -3,50 +3,40 @@
 @tailwind utilities;
 
 /* ------------------------------------------------------------------
-   SamjhaKya design language: clinical
-   Nurse side  — white surfaces on cool grey, navy text, hospital blue actions,
-                 standard red / amber / green for clinical status.
-   Family side — "night": a calm deep-navy stage for the voice orb.
+   SamjhaKya design language, shared with Aether Health
+   Hospital side — white surfaces on #F5F7FA, ink text, one hairline (#E5EAF0),
+                   teal for actions only, red only for danger, green only for "solved".
+   Family side   — "night": a calm deep teal-ink stage for the voice orb.
    ------------------------------------------------------------------ */
 
 html, body, #root { height: 100%; }
 
 body {
   @apply text-ink antialiased font-sans;
-  background-color: #F3F6FA;
-  /* soft clinical pastels: mint top-left, sky top-right, lavender bottom */
-  background-image:
-    radial-gradient(900px 620px at 0% 0%, rgba(167, 243, 208, 0.38), transparent 60%),
-    radial-gradient(900px 620px at 100% 0%, rgba(186, 214, 255, 0.45), transparent 60%),
-    radial-gradient(1100px 700px at 60% 110%, rgba(221, 214, 254, 0.45), transparent 60%);
-  background-attachment: fixed;
+  background-color: #F5F7FA;
   font-feature-settings: 'cv11', 'ss01', 'ss03', 'tnum' 0;
   -webkit-tap-highlight-color: transparent;
 }
 
-::selection { background: rgba(11, 92, 201, 0.18); }
+::selection { background: rgba(8, 111, 104, 0.18); }
 
-:focus-visible { outline: 2px solid #0B5CC9; outline-offset: 2px; border-radius: 6px; }
-.night :focus-visible { outline-color: #8DB8F6; }
+:focus-visible { outline: 2px solid #086F68; outline-offset: 2px; border-radius: 6px; }
+.night :focus-visible { outline-color: #8CCFC5; }
 
-select option { color: #0E1B2E; background-color: #ffffff; }
+select option { color: #172B36; background-color: #ffffff; }
 
-/* "display" is the same sans; headings are semibold and tight, never light or italic. */
-.font-display { letter-spacing: -0.015em; font-weight: 600; font-style: normal; }
+/* Headings use Manrope (as in Aether): bold and tight, never light or italic. */
+.font-display { letter-spacing: -0.02em; font-weight: 700; font-style: normal; }
 
+/* Small labels: sentence case, never uppercase mono. */
 .eyebrow {
-  @apply font-mono text-[11px] font-medium uppercase text-ink-400;
-  letter-spacing: 0.08em;
+  @apply text-xs font-medium text-ink-400;
 }
-/* Sidebar section label (mono, like an instrument panel) */
 .side-label {
-  @apply font-mono text-[11px] font-medium uppercase text-ink-300 px-2 mb-2;
-  letter-spacing: 0.1em;
+  @apply text-xs font-medium text-ink-400 px-2 mb-1.5;
 }
-/* KPI label inside a tile */
 .kpi-label {
-  @apply font-mono text-[11px] font-medium uppercase;
-  letter-spacing: 0.08em;
+  @apply text-xs font-medium;
 }
 
 /* ---------- motion ---------- */
@@ -91,7 +81,7 @@ select option { color: #0E1B2E; background-color: #ffffff; }
 
 /* ---------- buttons ---------- */
 .btn {
-  @apply inline-flex items-center justify-center gap-2 rounded-full px-4 min-h-[40px] text-sm font-semibold
+  @apply inline-flex items-center justify-center gap-2 rounded-lg px-4 min-h-[40px] text-sm font-semibold
     transition-colors duration-150 disabled:opacity-40 disabled:pointer-events-none;
 }
 .btn-primary {
@@ -109,31 +99,27 @@ select option { color: #0E1B2E; background-color: #ffffff; }
 
 /* ---------- surfaces ---------- */
 .card {
-  @apply rounded-[22px] bg-white text-ink transition-shadow duration-200;
-  border: 1px solid #E3E9F1;
-  box-shadow: 0 1px 2px rgba(14, 27, 46, 0.04), 0 12px 32px -24px rgba(14, 27, 46, 0.25);
+  @apply rounded-xl bg-white text-ink transition-shadow duration-200;
+  border: 1px solid #E5EAF0;
+  box-shadow: 0 1px 2px rgba(23, 43, 54, 0.04);
 }
 
-/* Pastel KPI tiles */
-.tile { @apply rounded-[22px] p-5 border transition-shadow duration-200 relative overflow-hidden; }
-.tile-mint { @apply tile; background: linear-gradient(160deg, #E7F8F0 0%, #F4FCF8 100%); border-color: #CDEFDF; }
-.tile-sky  { @apply tile; background: linear-gradient(160deg, #E6F0FF 0%, #F5F9FF 100%); border-color: #CFE0FB; }
-.tile-lav  { @apply tile; background: linear-gradient(160deg, #EFEBFF 0%, #F8F6FF 100%); border-color: #DFD7FB; }
-.tile-rose { @apply tile; background: linear-gradient(160deg, #FFE9E7 0%, #FFF6F5 100%); border-color: #F8CFCB; }
-.tile-plain { @apply tile bg-white; border-color: #E3E9F1; }
+/* Stat tiles: plain white, one hairline. (The old pastel variants all map here.) */
+.tile { @apply rounded-xl p-5 border bg-white transition-shadow duration-200 relative overflow-hidden; border-color: #E5EAF0; }
+.tile-mint, .tile-sky, .tile-lav, .tile-rose, .tile-plain { @apply tile; }
 a.card:hover, .card-hover:hover {
-  border-color: #C5D0DE;
-  box-shadow: 0 4px 14px -6px rgba(14, 27, 46, 0.18);
+  border-color: #D3DBE4;
+  box-shadow: 0 4px 14px -8px rgba(23, 43, 54, 0.16);
 }
 .liquid-bar {
   background: #FFFFFF;
-  border: 1px solid #D7DFE9;
+  border: 1px solid #E5EAF0;
 }
 .liquid-modal {
-  @apply text-ink rounded-[24px];
+  @apply text-ink rounded-2xl;
   background: #FFFFFF;
-  border: 1px solid #D7DFE9;
-  box-shadow: 0 24px 60px -20px rgba(14, 27, 46, 0.35);
+  border: 1px solid #E5EAF0;
+  box-shadow: 0 24px 60px -20px rgba(23, 43, 54, 0.35);
 }
 .glass-input {
   @apply rounded-lg bg-white border border-paper-300 text-ink placeholder:text-ink-400
@@ -160,7 +146,7 @@ a.card:hover, .card-hover:hover {
 
 /* Small square tag, e.g. CRITICAL */
 .tag {
-  @apply inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-[0.06em];
+  @apply inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[11px] font-semibold;
 }
 
 /* hairline divider */
@@ -169,10 +155,9 @@ a.card:hover, .card-hover:hover {
 /* ---------- night: the family stage ---------- */
 .night {
   @apply text-paper;
-  background-color: #061629;
-  background-image:
-    radial-gradient(900px 600px at 50% 38%, rgba(26, 111, 224, 0.20), transparent 65%),
-    radial-gradient(1400px 900px at 50% 120%, rgba(56, 189, 248, 0.07), transparent 60%);
+  background-color: #0A1B22;
+  /* one soft teal light behind the voice orb; nothing else */
+  background-image: radial-gradient(900px 600px at 50% 38%, rgba(19, 137, 127, 0.18), transparent 65%);
 }
 .night .card {
   @apply text-paper;
@@ -195,5 +180,5 @@ a.card:hover, .card-hover:hover {
 .night .liquid-modal .card {
   @apply text-ink;
   background: #FFFFFF;
-  border-color: #D7DFE9;
+  border-color: #E5EAF0;
 }
