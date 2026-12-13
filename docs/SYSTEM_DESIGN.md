@@ -53,15 +53,17 @@ Status: design v1 for the *India Runs on Voice* finale, 13 Dec 2026. Each compon
 | Remote monitoring / voice biomarkers | Device-based RPM; research voice-biomarker products | Physiological signals | Expensive, device-dependent, rarely in Indian languages |
 | Ambient clinical scribes | Doctor-side voice tools | Documentation for clinicians | Stops at the clinic door |
 | Hospital call centres | In-house teams | Human follow-up | Doesn't scale; no structured data; no risk ranking |
+| Caregiver training | Noora Health (Care Companion Program) | Trains family caregivers in hospital wards at very large scale, with WhatsApp follow-up | Teaches groups; we have seen no per-family check that the answer to *their* problem was understood |
+| Voice-agent platforms | Ringg (backed by Peak XV; follows up with Practo patients) | Automated calls at scale | A calling platform: the clinical triage, hand-offs and proof of understanding are for someone else to build |
+| Post-discharge call templates | Several Indian vendors sell day 1/3/7 AI calls | Scheduled check-in calls that flag warning signs | **Calling back is a commodity.** A flag is raised, but nothing proves the problem was solved |
 
-**The gap we fill.** We have not found a product that does all five of these:
-1. measures whether the family *understood*;
-2. predicts what they are *forgetting* and re-checks only that;
-3. runs over an *ordinary phone call in Indian languages*;
-4. answers questions *only from approved content* and learns from each nurse answer;
-5. closes the loop with *escalation and outcomes* for the ward.
+**The gap we fill: closing on understanding.** Every tool above ends when *staff* mark something done, or when the family says "yes". We have not found one that does this:
+1. turns a family's one spoken sentence into a **case** with an owner and a deadline;
+2. gets the answer from the right person, never from an AI;
+3. asks the family to **explain the answer back**, and closes only if they get it right;
+4. runs on an ordinary phone, in Hindi, Kannada or English.
 
-That combination is the product. Each piece alone exists somewhere; the loop does not.
+The pieces exist (teach-back is decades old, ticketing is everywhere, calls are cheap). Joining them so that *understanding* is what closes the case is the product. Code: `src/shared/cases/`, proof: `npm run simulate` and `src/shared/cases/cases.test.ts`.
 
 ---
 

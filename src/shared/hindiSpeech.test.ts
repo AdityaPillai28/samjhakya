@@ -5,6 +5,7 @@ import { HINDI_DEVANAGARI, toSpokenHindi } from './hindiSpeech';
 import { LINE_PHRASES } from './careLine';
 import { DOSE_PHRASES } from './doses';
 import { CONSENT_PROMPT, CONSENT_REPLY } from './consent';
+import { CASE_PHRASES, CRISIS_PROMISE, PLAYBOOKS, SITE_BLEED } from './cases/playbooks';
 
 const spokenHindi = (): string[] => {
   const out = new Set<string>();
@@ -15,6 +16,11 @@ const spokenHindi = (): string[] => {
   for (const k of Object.values(FOLLOWUPS)) for (const v of Object.values(k)) out.add((v as any).hi);
   for (const v of Object.values(PHRASES)) out.add((v as any).hi);
   for (const v of [...Object.values(LINE_PHRASES), ...Object.values(DOSE_PHRASES), CONSENT_PROMPT, ...Object.values(CONSENT_REPLY)]) out.add(v.hi);
+  for (const v of [...Object.values(CASE_PHRASES), CRISIS_PROMISE, SITE_BLEED]) out.add(v.hi);
+  for (const pb of Object.values(PLAYBOOKS)) {
+    out.add(pb.promise.hi);
+    if (pb.check) out.add(pb.check.question.hi);
+  }
   return [...out];
 };
 

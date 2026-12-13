@@ -1,6 +1,7 @@
 // Hospital-level outcomes: what the system measured, and what it saved. Every number is either
 // counted from real events in the store, or an estimate built from an assumption that is shown
 // next to it (ASSUMPTIONS below). Nothing here is a projection presented as a result.
+import { needsHospital } from './cases/engine';
 import { adherence } from './doses';
 import { wardRisk } from './risk';
 import type { DbState } from './types';
@@ -34,6 +35,33 @@ export interface Outcomes {
   highRiskNow: number;
   consentRate: number | null;
   nurseMinutesSaved: number;
+  /** Problems from home: closed only when the family explained the answer back (or confirmed a practical fix). */
+  cases: {
+    opened: number;
+    solved: number;
+    /** solved after the app heard the family explain the answer back correctly */
+    provenUnderstood: number;
+    /** explained it back wrongly at least once, and got it right before the case closed */
+    wrongThenRight: number;
+    /** median minutes from the family's first sentence to solved; null when none solved */
+    medianSolveMin: number | null;
+    overdue: number;
+  };
+}
+
+function caseOutcomes(s: DbState, nowMs: number): Outcomes['cases'] {
+  const cases = s.cases ?? [];
+  const solved = cases.filter((c) => c.status === 'solved');
+  const proven = solved.filter((c) => c.events.some((e) => e.verdict === 'understood'));
+  const mins = solved.map((c) => (Date.parse(c.solved_at!) - Date.parse(c.opened_at)) / 60_000).sort((a, b) => a - b);
+  return {
+    opened: cases.length,
+    solved: solved.length,
+    provenUnderstood: proven.length,
+    wrongThenRight: proven.filter((c) => c.events.some((e) => e.verdict === 'wrong' || e.verdict === 'partly')).length,
+    medianSolveMin: mins.length ? Math.round(mins[Math.floor(mins.length / 2)] * 10) / 10 : null,
+    overdue: cases.filter((c) => needsHospital(c) && nowMs >= Date.parse(c.due_at)).length,
+  };
 }
 
 export function computeOutcomes(s: DbState, nowMs = Date.now()): Outcomes {
@@ -103,5 +131,6 @@ export function computeOutcomes(s: DbState, nowMs = Date.now()): Outcomes {
     highRiskNow: [...risk.values()].filter((r) => r.tier === 'high').length,
     consentRate: consentAsked ? Math.round((withConsent / consentAsked) * 100) : null,
     nurseMinutesSaved,
+    cases: caseOutcomes(s, nowMs),
   };
 }

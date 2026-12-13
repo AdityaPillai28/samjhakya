@@ -68,6 +68,13 @@ export class NurseAuth {
     return false;
   }
 
+  /** Is this request from a signed-in nurse? `allowQuery` is only for EventSource, which cannot send headers. */
+  isNurse(req: Request, opts: { allowQuery?: boolean } = {}): boolean {
+    const header = String(req.get('authorization') ?? '');
+    const token = header.startsWith('Bearer ') ? header.slice(7).trim() : opts.allowQuery ? String(req.query.token ?? '') : '';
+    return !!token && this.verify(token);
+  }
+
   /** Express middleware for nurse-only routes. */
   require = (req: Request, res: Response, next: NextFunction) => {
     const header = String(req.get('authorization') ?? '');

@@ -12,7 +12,9 @@ import { LiveCallSlot } from '../LiveCall';
 import { playChime, Spinner } from '../common';
 import {
   answerCase,
-  casesFrom,
+  byPhone,
+  callWithAnswer,
+  confirmByPhone,
   dayAtHome,
   DICTATE_LANG,
   factsFor,
@@ -26,7 +28,8 @@ import {
   useNow,
   type Bucket,
 } from './cases';
-import { isStandIn, standInAlertId } from './standInCases';
+import { checkPoints } from '../../shared/cases/engine';
+import { findStopIntent } from '../../shared/cases/stopIntent';
 
 const BUCKETS: { id: Bucket; heading: string }[] = [
   { id: 'now', heading: 'Needs you now' },
@@ -43,7 +46,7 @@ export function Desk() {
   const selectedId = params.get('case');
   const caseRef = useRef<HTMLDivElement>(null);
 
-  const { cases, engine } = useMemo(() => (state ? casesFrom(state) : { cases: [], engine: false }), [state]);
+  const cases = useMemo(() => state?.cases ?? [], [state]);
   const groups = useMemo(() => groupCases(cases, now), [cases, now]);
   const ordered = useMemo(() => BUCKETS.flatMap((b) => (filter && filter !== b.id ? [] : groups[b.id])), [groups, filter]);
   const selected = ordered.find((c) => c.id === selectedId) ?? cases.find((c) => c.id === selectedId) ?? ordered[0];
@@ -75,17 +78,11 @@ export function Desk() {
     <div>
       <LiveCallSlot />
       <Headline counts={{ now: groups.now.length, waiting: groups.waiting.length, solved: groups.solved.length }} filter={filter} onFilter={(b) => set({ show: filter === b ? null : b })} />
-      {!engine && (
-        <p className="mt-3 text-sm text-ink-500 max-w-3xl">
-          Showing families’ words from today’s alerts and voice-line questions. Replies, say-back checks and “solved” arrive with the case engine, which
-          isn’t on this server yet.
-        </p>
-      )}
 
       <div className="mt-6 grid gap-5 lg:grid-cols-[minmax(300px,2fr)_minmax(0,3fr)] items-start">
         <CaseList groups={groups} filter={filter} selectedId={selected?.id} onPick={pick} state={state} now={now} onClearFilter={() => set({ show: null })} />
         <div ref={caseRef} className="scroll-mt-20 lg:sticky lg:top-6">
-          {selected ? <CasePanel key={selected.id} c={selected} state={state} now={now} engine={engine} /> : <NoCases />}
+          {selected ? <CasePanel key={selected.id} c={selected} state={state} now={now} /> : <NoCases />}
         </div>
       </div>
     </div>
@@ -182,8 +179,10 @@ function CaseRow({ c, p, selected, onPick, now }: { c: CareCase; p?: Patient; se
   const when =
     solved && c.solved_at
       ? `solved ${new Date(c.solved_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`
-      : c.status === 'answered'
-        ? `waiting for ${p ? firstName(p.caregiver) : 'the family'} to explain it back`
+      : byPhone(c)
+        ? 'phone them yourself'
+        : c.status === 'answered'
+        ? `waiting for ${p ? firstName(p.caregiver) : 'the family'} to ${c.check ? 'explain it back' : 'confirm it'}`
         : t.text;
   return (
     <button
@@ -232,7 +231,7 @@ function NoCases() {
 }
 
 // ---------- the open case ----------
-function CasePanel({ c, state, now, engine }: { c: CareCase; state: DbState; now: number; engine: boolean }) {
+function CasePanel({ c, state, now }: { c: CareCase; state: DbState; now: number }) {
   const p = state.patients.find((x) => x.id === c.patient_id);
   const t = timeLeft(c.due_at, now);
   const day = p ? dayAtHome(p, now) : null;
@@ -265,7 +264,7 @@ function CasePanel({ c, state, now, engine }: { c: CareCase; state: DbState; now
         )}
         {c.status === 'reopened' && <span className="rounded-md bg-amber-50 border border-amber-300 px-2 py-0.5 text-xs font-semibold text-amber-900">Reopened</span>}
         <span className="ml-auto">
-          <TakeButton c={c} engine={engine} />
+          <TakeButton c={c} />
         </span>
       </header>
 
@@ -276,7 +275,7 @@ function CasePanel({ c, state, now, engine }: { c: CareCase; state: DbState; now
         {p ? (
           <>
             {p.caregiver}, {p.caregiver_relation} · {LANG_NAME[c.lang]}
-            {day !== null && day >= 0 ? ` · ${day === 0 ? 'discharge day' : `day ${day} at home`}` : ''} ·{' '}
+            {day !== null && day > 0 ? ` · day ${day} at home` : ''} ·{' '}
             <Link to={`/patient/${p.id}`} className="font-medium text-med-700 hover:underline">
               {p.name}’s record
             </Link>
@@ -316,7 +315,8 @@ function CasePanel({ c, state, now, engine }: { c: CareCase; state: DbState; now
         )}
       </div>
 
-      {active && <ReplyBox c={c} p={p} engine={engine} />}
+      {active && <ReplyBox c={c} p={p} />}
+      {(byPhone(c) || (c.status === 'reopened' && c.check_attempts > 0)) && <PhoneConfirm c={c} p={p} />}
       {(answered || solved) && <AnsweredBlock c={c} p={p} />}
       {c.events.length > 0 && <Timeline events={c.events} lang={c.lang} />}
       <div className="h-5 sm:h-7" />
@@ -324,18 +324,15 @@ function CasePanel({ c, state, now, engine }: { c: CareCase; state: DbState; now
   );
 }
 
-function TakeButton({ c, engine }: { c: CareCase; engine: boolean }) {
+function TakeButton({ c }: { c: CareCase }) {
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
-  const alertId = standInAlertId(c);
   if (c.status !== 'open') return c.status === 'taken' ? <span className="text-sm text-ink-500">Taken</span> : null;
-  if (!engine && !alertId) return null;
   const run = async () => {
     setBusy(true);
     setErr('');
     try {
-      if (engine) await takeCase(c.id);
-      else await api.ackAlert(alertId!);
+      await takeCase(c.id);
     } catch (e) {
       setErr((e as Error).message);
     } finally {
@@ -353,8 +350,9 @@ function TakeButton({ c, engine }: { c: CareCase; engine: boolean }) {
 }
 
 // ---------- the reply: the centre of the screen ----------
-function ReplyBox({ c, p, engine }: { c: CareCase; p?: Patient; engine: boolean }) {
-  const points = c.check?.key_elements.map((k) => k.name) ?? [];
+function ReplyBox({ c, p }: { c: CareCase; p?: Patient }) {
+  // the playbook's points for this kind of problem; the engine keeps only the ones ticked
+  const points = checkPoints(c);
   const [text, setText] = useState('');
   const [ticked, setTicked] = useState<Set<string>>(() => new Set(points));
   const [checked, setChecked] = useState(false);
@@ -363,7 +361,8 @@ function ReplyBox({ c, p, engine }: { c: CareCase; p?: Patient; engine: boolean 
   const [err, setErr] = useState('');
   const box = useRef<HTMLTextAreaElement>(null);
   const who = p ? firstName(p.caregiver) : 'the family';
-  const standIn = isStandIn(c);
+  // Grading a family against "keep giving it" after the doctor said stop would be the worst mistake here.
+  const stops = c.kind === 'stop_medicine' && !!findStopIntent(text, true);
 
   useEffect(() => {
     if (window.matchMedia('(min-width: 1024px)').matches) box.current?.focus({ preventScroll: true });
@@ -384,8 +383,8 @@ function ReplyBox({ c, p, engine }: { c: CareCase; p?: Patient; engine: boolean 
     });
     setChecked(false);
   };
-  const needsCheck = points.length > 0;
-  const canSend = engine && !standIn && text.trim().length > 0 && (!needsCheck || checked) && !busy;
+  const needsCheck = points.length > 0 && !stops;
+  const canSend = text.trim().length > 0 && (!needsCheck || checked) && !busy;
 
   const send = async () => {
     if (!canSend) return;
@@ -430,7 +429,12 @@ function ReplyBox({ c, p, engine }: { c: CareCase; p?: Patient; engine: boolean 
         className="mt-2.5 block w-full rounded-xl border-2 border-paper-300 bg-white px-4 py-3 text-[17px] leading-relaxed text-ink placeholder:text-ink-400 focus:border-med-600 focus:outline-none focus:ring-4 focus:ring-med-100 transition"
       />
 
-      {needsCheck ? (
+      {stops ? (
+        <p role="status" className="mt-4 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-3.5 text-[15px] text-ink">
+          <b className="font-semibold">This answer stops or pauses the medicine.</b> SamjhaKya will not deliver or check it. After sending, phone {who} yourself and hear
+          them explain it back.
+        </p>
+      ) : needsCheck ? (
         <fieldset className={`mt-4 rounded-xl border-2 px-4 py-3.5 ${checked ? 'border-med-200 bg-med-50/60' : 'border-amber-400 bg-amber-50'}`}>
           <legend className="px-1 text-sm font-semibold text-ink">They must be able to say back</legend>
           <p className="text-sm text-ink-700">
@@ -458,23 +462,26 @@ function ReplyBox({ c, p, engine }: { c: CareCase; p?: Patient; engine: boolean 
             />
             <span>
               I checked these against my answer
-              {ticked.size === 0 && <span className="block font-normal text-sm text-ink-500">No points ticked: a plain yes from the family will close it.</span>}
+              {ticked.size === 0 && (
+                <span className="block font-normal text-sm text-ink-500">
+                  {c.kind === 'stop_medicine' ? `No points ticked: you will need to phone ${who} and hear it back.` : 'No points ticked: a plain yes from the family will close it.'}
+                </span>
+              )}
             </span>
           </label>
           {changedAfterCheck && !checked && <p className="mt-2 text-sm font-semibold text-amber-900">Your answer changed. Check the points again.</p>}
         </fieldset>
       ) : (
         <p className="mt-4 text-sm text-ink-500">
-          {standIn ? '' : 'No explain-back needed for this kind of case: it closes when the family confirms the fix.'}
+          No explain-back needed for this kind of case: it closes when the family confirms the fix.
         </p>
       )}
 
       <div className="mt-4 flex flex-wrap items-center gap-3">
         <button className="btn-primary !min-h-[44px] !px-5 text-[15px]" onClick={send} disabled={!canSend}>
-          {busy ? 'Sending…' : `Send to ${who}`}
+          {busy ? 'Saving…' : stops ? 'Record this answer' : `Send to ${who}`}
         </button>
-        {engine && !standIn && <span className="text-xs text-ink-400">Ctrl or ⌘ + Enter</span>}
-        {(!engine || standIn) && <span className="text-sm text-ink-500">Sending needs the case engine, which isn’t on this server yet.</span>}
+        <span className="text-xs text-ink-500">Ctrl or ⌘ + Enter</span>
         {err && (
           <span role="alert" className="text-sm font-semibold text-ember-700">
             {err}
@@ -485,9 +492,68 @@ function ReplyBox({ c, p, engine }: { c: CareCase; p?: Patient; engine: boolean 
   );
 }
 
+/** For what the app may not close: a person phones, and the family's own words are the proof. */
+function PhoneConfirm({ c, p }: { c: CareCase; p?: Patient }) {
+  const [said, setSaid] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState('');
+  const who = p ? firstName(p.caregiver) : 'the family';
+  const save = async () => {
+    setBusy(true);
+    setErr('');
+    try {
+      await confirmByPhone(c.id, said);
+    } catch (e) {
+      setErr((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="mx-5 sm:mx-7 mt-6 rounded-xl border-2 border-amber-400 bg-amber-50 px-4 py-4">
+      <h3 className="text-lg font-semibold text-ink">Phone {who} yourself</h3>
+      <p className="mt-1 text-sm text-ink-700">
+        {byPhone(c) ? 'This answer changes a medicine, so the app will not deliver it.' : 'They could not explain it back to the app.'} Ask what they will do now, and write their words.
+        {p && <> Number: <b className="font-semibold tabular-nums">{p.phone}</b></>}
+      </p>
+      <label htmlFor="phone-words" className="mt-3 block text-sm font-semibold text-ink">
+        What {who} said
+      </label>
+      <textarea id="phone-words" rows={2} value={said} onChange={(e) => setSaid(e.target.value)} className="mt-1 block w-full rounded-xl border-2 border-paper-300 bg-white px-3 py-2 text-[16px]" />
+      <button className="btn-primary mt-3" onClick={save} disabled={busy || !said.trim()}>
+        They explained it correctly
+      </button>
+      {err && <p role="alert" className="mt-2 text-sm font-semibold text-ember-700">{err}</p>}
+    </section>
+  );
+}
+
+function CallButton({ c, who }: { c: CareCase; who: string }) {
+  const [note, setNote] = useState('');
+  const [busy, setBusy] = useState(false);
+  const call = async () => {
+    setBusy(true);
+    try {
+      const r = await callWithAnswer(c.id);
+      setNote(r.mode === 'twilio' ? `Calling ${who} now.` : r.message ?? '');
+    } catch (e) {
+      setNote((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-3">
+      <button className="btn-secondary" onClick={call} disabled={busy}>Phone {who} with this answer</button>
+      {note && <span role="status" className="text-sm text-ink-700">{note}</span>}
+    </div>
+  );
+}
+
 function AnsweredBlock({ c, p }: { c: CareCase; p?: Patient }) {
   const who = p ? firstName(p.caregiver) : 'The family';
   const solved = c.status === 'solved';
+  const explained = c.events.some((e) => e.verdict === 'understood');
+  const phoned = c.next_step.includes('by phone');
   return (
     <section className="mx-5 sm:mx-7 mt-6" aria-live="polite">
       {solved ? (
@@ -496,18 +562,19 @@ function AnsweredBlock({ c, p }: { c: CareCase; p?: Patient }) {
             <CheckIcon width={14} height={14} />
           </span>
           <div>
-            <p className="text-lg font-semibold text-sage">Solved. {who} explained it back correctly.</p>
+            <p className="text-lg font-semibold text-sage">Solved. {phoned ? `${who} explained it back on the phone.` : explained ? `${who} explained it back correctly.` : `${who} confirmed it is done.`}</p>
             {c.solved_at && <p className="text-sm text-ink-700">{new Date(c.solved_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</p>}
           </div>
         </div>
-      ) : (
+      ) : byPhone(c) ? null : (
         <div className="rounded-xl border border-med-200 bg-med-50 px-4 py-3.5">
-          <p className="text-lg font-semibold text-med-800">Answered. Waiting for {who === 'The family' ? 'the family' : who} to explain it back.</p>
+          <p className="text-lg font-semibold text-med-800">Answered. Waiting for {who === 'The family' ? 'the family' : who} to {c.check ? 'explain it back' : 'confirm it'}.</p>
           {c.check_attempts > 0 && (
             <p className="text-sm text-ink-700 mt-0.5">
               {c.check_attempts} {c.check_attempts === 1 ? 'try' : 'tries'} so far.
             </p>
           )}
+          <CallButton c={c} who={who === 'The family' ? 'the family' : who} />
         </div>
       )}
       {c.answer && (

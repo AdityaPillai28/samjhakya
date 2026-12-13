@@ -60,7 +60,9 @@ export function connectSamjhaKya() {
   if (retry) clearTimeout(retry);
   retry = null;
   if (useSk.getState().conn !== 'online') useSk.setState({ conn: 'connecting' });
-  const es = new EventSource(`${API}/events`);
+  // Signed-out screens get masked numbers; the token (headers are impossible here) unlocks full data.
+  const token = useSk.getState().token;
+  const es = new EventSource(`${API}/events${token ? `?token=${encodeURIComponent(token)}` : ''}`);
   source = es;
   es.addEventListener('state', (e) => {
     try {
@@ -103,12 +105,14 @@ export async function signIn(pin: string): Promise<void> {
   writeToken(body.token);
   const pending = useSk.getState().pending;
   useSk.setState({ token: body.token, signInOpen: false, pending: null });
+  reconnectSamjhaKya();
   pending?.();
 }
 
 export function signOut() {
   writeToken(null);
   useSk.setState({ token: null });
+  reconnectSamjhaKya();
 }
 
 /** Runs fn now if signed in to SamjhaKya, otherwise after the nurse enters the PIN. */

@@ -1,5 +1,7 @@
 // Shared data model — used by the Express server, the session engine and the React UI.
 
+import type { CareCase } from './cases/types';
+
 export type Lang = 'hi' | 'kn' | 'en';
 export type Localized = Record<Lang, string>;
 export type Verdict = 'understood' | 'partly' | 'wrong';
@@ -263,6 +265,8 @@ export interface DbState {
   history: Attempt[];
   answers: ApprovedAnswer[];
   doses: DoseLog[];
+  /** Problems from home, open until the family explains the answer back (src/shared/cases). */
+  cases: CareCase[];
 }
 
 export interface RuleResult {
